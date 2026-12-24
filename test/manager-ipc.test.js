@@ -9,7 +9,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
  const app=new EventEmitter();Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){},isPackaged:false});
  class Window extends EventEmitter{constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{send(){},setZoomFactor(){},setWindowOpenHandler(){}});}loadFile(){}isDestroyed(){return false;}}
  class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
- const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(k,v)=>handlers.set(k,v)},nativeImage:{createFromDataURL:()=>({})},safeStorage:{isEncryptionAvailable:()=>true,decryptString:x=>x.toString(),encryptString:x=>Buffer.from(x)},Notification:{isSupported:()=>false},dialog:{},shell:{},clipboard:{}};
+ const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(k,v)=>handlers.set(k,v)},nativeImage:{createFromDataURL:()=>({})},safeStorage:{isEncryptionAvailable:()=>true,decryptString:x=>x.toString(),encryptString:x=>Buffer.from(x)},Notification:{isSupported:()=>false},dialog:{showMessageBox:async()=>({response:1})},shell:{},clipboard:{}};
  const load=Module._load;
  const token='oauth:secret123456';
  fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({autoStartBot:false,oauthEncrypted:Buffer.from(token).toString('base64'),botUsername:'demo_bot',providerKeys:{deepl:Buffer.from('provider-secret').toString('base64')}}));
@@ -26,7 +26,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   await new Promise(r=>setImmediate(r));
   const call=(key,v)=>handlers.get(key)({},v);
   const initial=await call('get-initial');
-  assert.equal(initial.version,'1.4.0');assert.equal(initial.settings.hasToken,true);assert.ok(!JSON.stringify(initial).includes('secret123456'));assert.match(initial.logs[0].message,/скрыто/);
+  assert.equal(initial.version,require('../package.json').version);assert.equal(initial.settings.hasToken,true);assert.ok(!JSON.stringify(initial).includes('secret123456'));assert.match(initial.logs[0].message,/скрыто/);
   assert.equal((await call('quick-settings',{commandsEnabled:false})).ok,true);
   assert.equal((await call('quick-settings',{oauth:'bad'})).ok,false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).commandsEnabled,false);
@@ -35,6 +35,12 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings-before-update.json'))).format,'cgamer-preferences');
   const diag=await call('twitch-diagnostic');
   assert.equal(diag.result.token.ok,true);assert.equal(diag.result.joined,false);assert.equal((await call('twitch-diagnostic')).ok,false);
+  assert.equal((await call('platform-logout','twitch')).ok,true);
+  const after=await call('get-initial');
+  assert.equal(after.settings.hasToken,false);assert.equal(after.platforms.twitch.hasToken,false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).oauthEncrypted,'');
+  assert.equal((await call('bot-start')).ok,false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).providerKeys.deepl,Buffer.from('provider-secret').toString('base64'));
  }finally{
   app.emit('before-quit',{preventDefault(){}});
   await new Promise(r=>setImmediate(r));

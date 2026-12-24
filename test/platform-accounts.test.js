@@ -1,0 +1,79 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
+const {createPlatformAccounts,verifyKick,parseKick,normalChat}=require('../platform-accounts');
+const {safePreferences}=require('../manager-resilience');
+function fixture(t){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-platform-'));
+ const file=path.join(dir,'accounts.json'),events=[],calls=[];
+ const {publicKey,privateKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
+ const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).map(b=>b^123),decryptString:b=>Buffer.from(b).map(x=>x^123).toString()};
+ const api={get:async(url,options)=>{calls.push({url,options});if(url.endsWith('/users'))return {data:{data:[{user_id:123,name:'my_kick'}]}};
+  if(url.endsWith('/token'))return {data:{data:{type:'user',expired_at:Math.floor(Date.now()/1000)+1000}}};
+  if(url.endsWith('/public-key'))return {data:{data:{public_key:publicKey.export({type:'spki',format:'pem'})}}};throw Error('unexpected');},
+  post:async(url,input,options)=>{calls.push({url,input,options});return {data:{data:url.endsWith('/subscriptions')?[{subscription_id:'abc'}]:{is_sent:true}}};}};
+ const options={axios:api,safeStorage:storage,file,onChat:e=>events.push(e),port:0};
+ const manager=createPlatformAccounts(options);t.after(()=>{manager.shutdown();fs.rmSync(dir,{recursive:true,force:true});});
+ return {manager,options,file,events,calls,publicKey,privateKey};
+}
+function signed(privateKey,body,key='evt-1',stamp=new Date().toISOString()){
+ const raw=Buffer.from(JSON.stringify(body));const signature=crypto.sign('RSA-SHA256',Buffer.concat([Buffer.from(key+'.'+stamp+'.'),raw]),privateKey).toString('base64');
+ return {body:raw,headers:{'Kick-Event-Message-Id':key,'Kick-Event-Message-Timestamp':stamp,'Kick-Event-Signature':signature,'Kick-Event-Type':'chat.message.sent','Kick-Event-Version':'1'}};
+}
+const payload={broadcaster:{user_id:123,channel_slug:'my_kick'},sender:{user_id:8,username:'viewer'},content:'Hello'};
+test('account verification, encryption, independent logout and backup isolation',async t=>{
+ const {manager,file,calls,options}=fixture(t);
+ assert.equal((await manager.connect('kick',{token:'kick-secret-test'})).ok,true);
+ assert.equal((await manager.connect('vk',{token:'vk-secret-test',channel:'my-vk'})).ok,true);
+ assert.doesNotMatch(fs.readFileSync(file,'utf8'),/kick-secret-test|vk-secret-test/);
+ assert.doesNotMatch(JSON.stringify(manager.snapshot()),/encrypted|secret-test/);
+ assert.doesNotMatch(JSON.stringify(safePreferences({platformAccounts:JSON.parse(fs.readFileSync(file))})),/encrypted|secret-test|platformAccounts/);
+ assert.equal(calls[0].options.maxRedirects,0);
+ const loaded=createPlatformAccounts(options);t.after(()=>loaded.shutdown());
+ assert.equal(loaded.snapshot().kick.targetId,123);
+ assert.equal(manager.logout('kick').ok,true);
+ assert.equal(manager.snapshot().kick.hasToken,false);assert.equal(manager.snapshot().vk.hasToken,true);
+ assert.equal(JSON.parse(fs.readFileSync(file)).kick,undefined);
+});
+test('Kick verifies real RSA signature, rejects modification and stale events',t=>{
+ const {publicKey,privateKey}=fixture(t);
+ const signedEvent=signed(privateKey,payload);
+ const headers=Object.fromEntries(Object.entries(signedEvent.headers).map(([k,v])=>[k.toLowerCase(),v]));
+ assert.equal(verifyKick(headers,signedEvent.body,publicKey),true);
+ assert.equal(verifyKick(headers,Buffer.from('{}'),publicKey),false);
+ assert.equal(verifyKick(headers,signedEvent.body,publicKey,Date.now()+360000),false);
+ assert.equal(parseKick(payload,456),null);assert.equal(parseKick(payload,123).username,'viewer');
+ assert.equal(normalChat('unknown',payload),null);
+});
+test('Kick local HTTP listener delivers authenticated own-channel chat once, sends and subscribes',async t=>{
+ const {manager,events,calls,privateKey}=fixture(t);
+ assert.equal((await manager.start()).ok,false);
+ await manager.connect('kick',{token:'kick-secret-test'});
+ assert.equal((await manager.start()).ok,true);
+ const endpoint='http://127.0.0.1:'+manager.snapshot().kick.listenerPort+'/kick/events';
+ const post=async event=>fetch(endpoint,{method:'POST',...event});
+ assert.equal((await post(signed(privateKey,payload))).status,204);
+ assert.equal((await post(signed(privateKey,payload))).status,204);
+ // The signature uses the timestamp, but the deduplication key stays the same.
+ assert.equal(events.length,1);assert.equal(events[0].text,'Hello');
+ assert.equal(manager.snapshot().kick.listenerStatus,'receiving');
+ const forged=signed(privateKey,payload,'evt-forged');forged.body=Buffer.from('{}');
+ assert.equal((await post(forged)).status,401);
+ assert.equal((await post(signed(privateKey,{...payload,broadcaster:{user_id:999}},'evt-other'))).status,204);
+ assert.equal(events.length,1);
+ assert.equal((await manager.subscribe()).ok,true);
+ assert.equal((await manager.send('hi from bot')).ok,true);
+ assert.equal((await manager.send('again')).ok,false);
+ assert.ok(calls.some(c=>c.input?.broadcaster_user_id===123&&c.input?.type==='user'));
+ assert.equal(manager.logout('kick').ok,true);
+ assert.equal(manager.snapshot().kick.listenerStatus,'stopped');
+ assert.equal((await manager.send('after logout')).ok,false);
+});
+test('invalid token is not stored and network errors do not reveal credentials',async t=>{
+ const {options,file}=fixture(t);
+ const manager=createPlatformAccounts({...options,axios:{get:async()=>{throw Error('secret token in network error')}}});
+ t.after(()=>manager.shutdown());
+ const result=await manager.connect('kick',{token:'secret-token-test'});
+ assert.equal(result.ok,false);assert.doesNotMatch(result.message,/secret/);assert.equal(fs.existsSync(file),false);
+ assert.equal((await manager.connect('vk',{token:'bad token',channel:'a'})).ok,false);
+});

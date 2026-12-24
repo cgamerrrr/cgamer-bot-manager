@@ -8,13 +8,13 @@ const dir=path.resolve(__dirname,'../renderer');
 test('renderer initializes, quick toggles synchronize, diagnostics and backup work with mocked IPC',async()=>{
  const dom=new JSDOM(fs.readFileSync(path.join(dir,'index.html'),'utf8'),{runScripts:'outside-only'}),w=dom.window;
  const settings=preferences({botUsername:'demo_bot',twitchChannel:'demo',timers:[{text:'Example',minutes:2,minMessages:3,activityWindow:5,enabled:true}]});
- let patches=[],backups=0;const data={version:'1.4.0',status:{running:false,twitchChannel:'demo',botUsername:'demo_bot',connectionState:'stopped'},update:{status:'dev'},settings,metrics:{},faults:[],languages:[{code:'ru',name:'Русский'}],logs:[{id:1,time:'2026-12-23T10:00:00Z',level:'info',message:'Сохранённое событие'}],translations:[]};
+ let patches=[],backups=0;const data={version:require('../package.json').version,status:{running:false,twitchChannel:'demo',botUsername:'demo_bot',connectionState:'stopped'},update:{status:'dev'},settings,metrics:{},faults:[],languages:[{code:'ru',name:'Русский'}],logs:[{id:1,time:'2026-12-23T10:00:00Z',level:'info',message:'Сохранённое событие'}],translations:[]};
  const mock={initial:async()=>data,quickSettings:async v=>{patches.push(v);return {ok:true,value:Object.values(v)[0],message:'OK'};},twitchDiagnostic:async()=>({ok:true,result:{token:{ok:true,message:'Токен действителен.',expiresIn:3600},state:'connected',joined:true,latency:42,advice:'OK',checkedAt:new Date().toISOString()}}),settingsBackup:async()=>{backups++;return {ok:true,message:'OK'};}};
  w.cgamer=new Proxy(mock,{get:(o,k)=>o[k]||(()=>{})});
  const wait=()=>new Promise(r=>setImmediate(r)), $=id=>w.document.getElementById(id);
  try{
   w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
-  assert.equal($('appVersion').textContent,'Версия 1.4.0');assert.equal($('quickTranslationEnabled').disabled,false);
+  assert.equal($('appVersion').textContent,'Версия '+require('../package.json').version);assert.equal($('quickTranslationEnabled').disabled,false);
   $('quickTranslationEnabled').click();await wait();
   assert.equal(patches.length,1);assert.equal(patches[0].translationEnabled,true);assert.equal($('translationEnabled').checked,true);assert.match($('translationStatus').textContent,/включён/);
   $('quickCommandsEnabled').click();await wait();assert.equal(patches[1].commandsEnabled,false);
@@ -23,5 +23,30 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   assert.equal(w.document.querySelector('[data-field=activityWindow]').value,'5');
   assert.match($('allLogs').textContent,/Сохранённое событие/);
   $('clearLogs').click();assert.doesNotMatch($('allLogs').textContent,/Сохранённое событие/);
+ }finally{w.close();}
+});
+
+test('platform dashboard and multichat: account actions, filters, text-safe rendering and logout',async()=>{
+ const dom=new JSDOM(fs.readFileSync(path.join(dir,'index.html'),'utf8'),{runScripts:'outside-only'}),w=dom.window;
+ const settings={...preferences({botUsername:'demo',twitchChannel:'demo'}),hasToken:true};
+ const state={twitch:{hasToken:true,username:'demo'},kick:{hasToken:true,username:'kick_demo',targetId:123,listenerStatus:'waiting'},vk:{hasToken:false}};
+ const data={version:require('../package.json').version,status:{running:false,twitchChannel:'demo',botUsername:'demo',connectionState:'stopped'},update:{status:'dev'},settings,metrics:{},faults:[],languages:[{code:'ru',name:'Русский'}],logs:[],translations:[],platforms:state,platformChat:[{id:1,platform:'twitch',username:'test',text:'hello',time:new Date().toISOString()}]};
+ let stateCb,chatCb,clearCb,logoutCb;const calls=[];
+ const mock={initial:async()=>data,onPlatformState:cb=>stateCb=cb,onPlatformChat:cb=>chatCb=cb,onPlatformChatClear:cb=>clearCb=cb,onTwitchSignedOut:cb=>logoutCb=cb,
+  kickSend:async text=>{calls.push(text);return {ok:true,message:'OK'};},
+  platformLogout:async platform=>{calls.push(platform);stateCb({...state,twitch:{hasToken:false}});clearCb('twitch');logoutCb();return {ok:true,message:'OK'};}};
+ w.cgamer=new Proxy(mock,{get:(o,k)=>o[k]||(()=>{})});
+ const $=id=>w.document.getElementById(id),wait=()=>new Promise(r=>setImmediate(r));
+ try{
+  w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
+  assert.equal($('twitchLogout').disabled,false);assert.equal($('kickSubscribe').disabled,false);assert.equal($('vkLogout').disabled,true);
+  chatCb({id:2,platform:'kick',username:'viewer',text:'<img src=x onerror=alert(1)>',time:new Date().toISOString()});
+  assert.equal($('multiChatFeed').querySelectorAll('img').length,0);
+  assert.match($('multiChatFeed').textContent,/<img src=x/);
+  $('platformFilter').value='kick';$('platformFilter').dispatchEvent(new w.Event('change'));
+  assert.doesNotMatch($('multiChatFeed').textContent,/hello/);
+  $('kickOutgoing').value='hi';$('kickSend').click();await wait();assert.equal(calls[0],'hi');assert.equal($('kickOutgoing').value,'');
+  $('oauth').value='old-token';$('twitchLogout').click();await wait();assert.equal(calls[1],'twitch');assert.equal($('twitchLogout').disabled,true);assert.equal($('oauth').value,'');
+  $('platformFilter').value='all';$('platformFilter').dispatchEvent(new w.Event('change'));assert.doesNotMatch($('multiChatFeed').textContent,/hello/);
  }finally{w.close();}
 });

@@ -64,7 +64,7 @@ function addLog(entry){if(logEntries.some(e=>e.id===entry.id))return;logEntries.
 $('logLevel').onchange=renderLogs;$('logQuery').oninput=renderLogs;
 $('exportLogs').onclick=async()=>{try{toast((await window.cgamer.exportLogs({level:$('logLevel').value,query:$('logQuery').value})).message);}catch{toast('Не удалось экспортировать журнал.');}};
 function updateStatus(s){currentStatus=s;$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5'}
-function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${name}`));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page===name));const titles={overview:'Панель управления',commands:'Команды бота',translations:'Переводы чата',automation:'Автоматизация',logs:'Журнал событий',settings:'Настройки'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager'}
+function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${name}`));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page===name));const titles={overview:'Панель управления',commands:'Команды бота',translations:'Переводы чата',automation:'Автоматизация',logs:'Журнал событий',settings:'Настройки',platforms:'Платформы',multichat:'Мультичат'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager'}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
 function roleSelect(value='all'){const el=document.createElement('select');for(const [v,t] of [['all','Все'],['subscriber','Подписчики'],['moderator','Модераторы'],['owner','Владелец']])el.add(new Option(t,v));el.value=value||'all';return el;}
 function field(label,control){const el=document.createElement('label');el.append(document.createTextNode(label),control);return el;}
@@ -204,6 +204,8 @@ window.cgamer.initial().then(data => {
   $('profileState').textContent = 'Локально';
   if (data.logs.length) { for(const entry of data.logs)if(!logEntries.some(e=>e.id===entry.id))logEntries.push(entry); logEntries.sort((a,b)=>a.id-b.id);logEntries=logEntries.slice(-2000); $('recentLogs').replaceChildren(...logEntries.slice(-5).map(logRow));renderLogs(); }
   data.translations.forEach(addTranslation);
+  applyPlatformState(data.platforms||{twitch:{hasToken:data.settings.hasToken,username:data.settings.botUsername}});
+  (data.platformChat||[]).forEach(addPlatformChat);
 }).catch(()=>toast('Не удалось загрузить интерфейс. Перезапусти менеджер.'));
 
 function updateUpdateUI(u) {
@@ -229,3 +231,67 @@ $('installUpdateBtn').addEventListener('click', async () => {
   toast(r.message);
 });
 window.cgamer.onUpdateStatus(updateUpdateUI);
+
+// Платформы: никакие сохранённые токены не передаются renderer.
+let platformState={},platformBusy=false,multiEntries=[],multiCursor=0;
+function applyPlatformState(state){
+ if(!state)return;platformState=state;
+ const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{};
+ $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
+ $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
+ $('vkAccountStatus').textContent=vk.hasToken?'API-токен сохранён · '+vk.channel:'Токен не сохранён';
+ if(vk.channel&&!$('vkChannel').value)$('vkChannel').value=vk.channel;
+ $('kickListener').textContent=({waiting:'Локальный порт открыт. Ожидаются подписанные события.',receiving:'Получено подлинное событие чата.',stopped:'Приём остановлен.'})[kick.listenerStatus]||'Приём остановлен.';
+ $('setupPrompt').hidden=!!tw.hasToken;
+ $('tokenHint').textContent=tw.hasToken?'OAuth-токен сохранён в защищённом хранилище Windows.':'Токен не добавлен. Вставь значение oauth:…';
+ for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).disabled=platformBusy||!tw.hasToken;
+ $('kickConnect').disabled=platformBusy||['waiting','receiving'].includes(kick.listenerStatus);
+ $('vkConnect').disabled=platformBusy;
+ $('kickLogout').disabled=platformBusy||!kick.hasToken;
+ $('vkLogout').disabled=platformBusy||!vk.hasToken;
+ $('kickStart').disabled=platformBusy||!kick.hasToken||['waiting','receiving'].includes(kick.listenerStatus);
+ $('kickStop').disabled=platformBusy||!['waiting','receiving'].includes(kick.listenerStatus);
+ $('kickSubscribe').disabled=platformBusy||!['waiting','receiving'].includes(kick.listenerStatus);
+ $('kickSend').disabled=platformBusy||!kick.hasToken;
+}
+async function platformAction(fn,onSuccess){
+ if(platformBusy)return;platformBusy=true;applyPlatformState(platformState);
+ try{const result=await fn();if(result?.ok)onSuccess?.();if(result?.message)toast(result.message);}
+ catch{toast('Не удалось выполнить операцию платформы.');}
+ finally{platformBusy=false;applyPlatformState(platformState);}
+}
+function addPlatformChat(entry){
+ if(!entry||!Number.isSafeInteger(entry.id)||entry.id<=multiCursor||multiEntries.some(x=>x.id===entry.id)||!['twitch','kick'].includes(entry.platform))return;
+ multiEntries.push(entry);multiEntries.sort((a,b)=>a.id-b.id);multiEntries=multiEntries.slice(-300);renderPlatformChat();
+}
+function renderPlatformChat(){
+ const feed=$('multiChatFeed'),selected=$('platformFilter').value,rows=multiEntries.filter(x=>selected==='all'||x.platform===selected);
+ const atBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<50;
+ feed.replaceChildren(...rows.map(entry=>{
+  const row=document.createElement('article');row.className='multi-chat-row';
+  const head=document.createElement('div');head.className='multi-chat-head';
+  const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;platform.textContent=entry.platform==='kick'?'Kick':'Twitch';
+  const author=document.createElement('b');author.textContent=entry.username;
+  const time=document.createElement('time');time.textContent=new Date(entry.time).toLocaleTimeString('ru-RU');
+  const text=document.createElement('p');text.textContent=entry.text;
+  head.append(platform,author,time);row.append(head,text);return row;
+ }));
+ if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Нет сообщений по выбранному фильтру.';feed.append(empty);}
+ if(atBottom)feed.scrollTop=feed.scrollHeight;
+}
+$('platformFilter').onchange=renderPlatformChat;
+$('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderPlatformChat();};
+for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).onclick=()=>platformAction(()=>window.cgamer.platformLogout('twitch'));
+$('kickLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('kick'),()=>{$('kickToken').value='';});
+$('vkLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('vk'),()=>{$('vkToken').value='';});
+$('kickConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'kick',token:$('kickToken').value.trim()}),()=>{$('kickToken').value='';});
+$('vkConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'vk',token:$('vkToken').value.trim(),channel:$('vkChannel').value.trim()}),()=>{$('vkToken').value='';});
+for(const [id,platform] of [['kickDocs','kickDocs'],['vkDocs','vkDocs'],['kickOpen','kick'],['vkOpen','vk']])$(id).onclick=()=>platformAction(()=>window.cgamer.platformOpen(platform));
+$('kickStart').onclick=()=>platformAction(()=>window.cgamer.kickStart());
+$('kickStop').onclick=()=>platformAction(()=>window.cgamer.kickStop());
+$('kickSubscribe').onclick=()=>platformAction(()=>window.cgamer.kickSubscribe());
+$('kickSend').onclick=()=>platformAction(()=>window.cgamer.kickSend($('kickOutgoing').value),()=>{$('kickOutgoing').value='';});
+window.cgamer.onPlatformState(applyPlatformState);
+window.cgamer.onPlatformChat(addPlatformChat);
+window.cgamer.onPlatformChatClear(platform=>{multiEntries=multiEntries.filter(x=>x.platform!==platform);renderPlatformChat();});
+window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').click();});

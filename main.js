@@ -1,6 +1,7 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, safeStorage, dialog, Notification, shell, clipboard } = require('electron');
 const axios=require('axios');
+const {createPlatformAccounts,normalChat,channelName}=require('./platform-accounts');
 const {normalizeAutomation}=require('./automation');
 const {preferences,redact,readJson,atomicJson,validateProfiles,exportPreferences,importPreferences}=require('./data-safety');
 const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis}=require('./manager-resilience');
@@ -49,6 +50,17 @@ const journalPath=path.join(dataDir,'events.json');
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 let settings = {oauthEncrypted:'',providerKeys:{},...preferences()};
+let twitchSigningOut=false, platformAccounts=null, chatBuffer=[], chatId=0;
+function publishChat(platform,row){
+ const entry=normalChat(platform,row);if(!entry)return;
+ const safe={...entry,id:++chatId,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)};
+ chatBuffer.push(safe);if(chatBuffer.length>300)chatBuffer.shift();
+ if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
+}
+function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel},...platformAccounts?.snapshot()};}
+function publishPlatforms(){if(win&&!win.isDestroyed())win.webContents.send('platform-state',platformSnapshot());}
+function clearPlatformChat(platform){chatBuffer=chatBuffer.filter(x=>x.platform!==platform);if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);}
+
 
 function flushJournal(){
  clearTimeout(logTimer);logTimer=null;
@@ -159,6 +171,7 @@ function botStatus() {
  return {running:!!bot&&bot.exitCode===null,pid:bot?.pid||null,autoStartBot:settings.autoStartBot,twitchConnected,twitchState:labels[connectionState]||labels.stopped,connectionState,botUsername:settings.botUsername,twitchChannel:settings.twitchChannel};
 }
 function startBot(isAutomaticRestart = false) {
+  if(twitchSigningOut||quitting)return {ok:false,message:'Подожди завершения выхода или закрытия.'};
   if (bot && bot.exitCode === null) return { ok: true, message: bot.killed ? 'Бот завершает остановку. Подожди несколько секунд.' : 'Бот уже работает.' };
   const token = getToken();
   if (!token) return { ok: false, message: 'Сначала добавь OAuth-токен Twitch в настройках.' };
@@ -186,6 +199,7 @@ function startBot(isAutomaticRestart = false) {
     readline.createInterface({ input: child.stderr }).on('line', line => { if (line) log('error', line); });
     child.on('message', message => {
       if(child!==bot)return;
+      if(message?.type==='chat'){if(!stoppingByUser&&!twitchSigningOut)publishChat('twitch',message.entry);return;}
       if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;sendMetrics();return;}
       if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
       if(message?.type==='connection'){if(!stoppingByUser)handleConnection(message.state,message.detail);return;}
@@ -290,7 +304,7 @@ const updates = createUpdateController({
     atomicJson(path.join(dataDir,'settings-before-update.json'),safePreferences(settings,secretValues));
     if(!automaticSettingsBackup())throw Error('Не удалось создать копию настроек; установка отменена.');
     flushJournal();
-    quitting=true;quitReady=true;
+    platformAccounts?.shutdown();quitting=true;quitReady=true;
   }
 });
 function safeHandle(channel,handler){
@@ -301,13 +315,42 @@ safeHandle('get-initial', () => ({
   logs: logBuffer, translations: translationBuffer, languages: LANGUAGES,metrics:{...metrics,connectionSince},faults,
   settings: {...preferences(settings),hasToken:!!settings.oauthEncrypted,hasProviderKey:!!settings.providerKeys?.[settings.translationProvider]},
 
-  profileFile: profilesPath, commandGroups:COMMAND_GROUPS
+  profileFile: profilesPath, commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
 }));
+safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAccounts.connect(input.platform,input);if(result.ok)clearPlatformChat(input.platform);return result;});
+safeHandle('kick-start',()=>platformAccounts.start());
+safeHandle('kick-stop',()=>platformAccounts.stop());
+safeHandle('kick-subscribe',()=>platformAccounts.subscribe());
+safeHandle('kick-send',(_e,text)=>platformAccounts.send(text));
+safeHandle('platform-open',(_e,platform)=>{
+ const urls={kick:'https://kick.com/',vk:'https://live.vkvideo.ru/',kickDocs:'https://docs.kick.com/',vkDocs:'https://dev.live.vkvideo.ru/docs/'};
+ if(!Object.hasOwn(urls,platform))return {ok:false,message:'Неизвестная платформа.'};
+ const channel=platform==='vk'?channelName(platformAccounts.snapshot().vk.channel):'';
+ return shell.openExternal(urls[platform]+(channel?encodeURIComponent(channel):''));
+});
+safeHandle('platform-logout',async(_e,platform)=>{
+ if(!['twitch','kick','vk'].includes(platform))return {ok:false,message:'Неизвестная платформа.'};
+ if(platform==='twitch'&&twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
+ const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Выйти из '+({twitch:'Twitch',kick:'Kick',vk:'VK Видео Live'})[platform]+'?',detail:'Будет остановлено подключение этой платформы и удалён сохранённый локальный токен. Остальные настройки останутся. Токен на стороне сервиса отзывается отдельно.',buttons:['Отмена','Выйти'],defaultId:0,cancelId:0});
+ if(confirm.response!==1)return {ok:false,message:'Выход отменён.'};
+ if(platform!=='twitch'){const result=platformAccounts.logout(platform);if(result.ok)clearPlatformChat(platform);return result;}
+ if(twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
+ twitchSigningOut=true;
+ try{
+  await stopAndWait();
+  const previous=settings;settings={...settings,oauthEncrypted:''};
+  try{saveSettings();}catch{settings=previous;return {ok:false,message:'Не удалось удалить токен с диска. Бот остановлен.'};}
+  translationBuffer=[];clearPlatformChat('twitch');publishPlatforms();sendStatus();
+  if(win&&!win.isDestroyed())win.webContents.send('twitch-signed-out');
+  log('info','Локальная авторизация Twitch удалена.');return {ok:true,message:'Выход из Twitch выполнен. Для входа добавь новый токен в настройках.'};
+ }finally{twitchSigningOut=false;}
+});
 safeHandle('update-check', () => updates.check());
 safeHandle('update-install', () => updates.install());
 safeHandle('bot-start', () => startBot());
 safeHandle('bot-stop', () => stopBot());
 safeHandle('settings-save', (_e, input) => {
+  if(twitchSigningOut)return {ok:false,message:'Дождись завершения выхода из Twitch.'};
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, message: 'Некорректные настройки.' };
   if (!LANGUAGES.some(language => language.code === input.translationTarget)) {
     return { ok: false, message: 'Выбери поддерживаемый язык перевода.' };
@@ -341,7 +384,7 @@ safeHandle('settings-save', (_e, input) => {
   Object.assign(settings, preferences(input),provider);
   try { saveSettings(); }
   catch { settings = previous; return { ok: false, message: 'Не удалось сохранить настройки.' }; }
-  refreshSecrets();automaticSettingsBackup();setLoginStartup(settings.launchAtLogin);
+  refreshSecrets();automaticSettingsBackup();setLoginStartup(settings.launchAtLogin);publishPlatforms();
   try{win?.webContents.setZoomFactor(settings.zoom/100);}catch{}
   const restartRequired=['botUsername','twitchChannel','translationProvider','fallbackProvider','libreEndpoint','autoReconnect','oauthEncrypted'].some(k=>previous[k]!==settings[k])||JSON.stringify(previous.providerKeys)!==JSON.stringify(settings.providerKeys);
   if(bot?.connected){sendLive('runtime-settings',normalizeRuntime(settings));sendLive('automation-settings',normalizeAutomation(settings));}
@@ -435,6 +478,7 @@ if(!primary)app.quit();
 else {app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.show();win.focus();}});
 app.whenReady().then(() => {
   loadSettings();
+  platformAccounts=createPlatformAccounts({axios,safeStorage,file:path.join(dataDir,'platform-accounts.json'),onChat:entry=>publishChat(entry.platform,entry),onChange:publishPlatforms,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
   startBackupSchedule();
   updates.start();
@@ -444,7 +488,7 @@ app.whenReady().then(() => {
 app.on('before-quit', e => {
  if(quitReady)return;
  e.preventDefault();if(quitting)return;
- quitting=true;stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);updates.stop();
+ quitting=true;platformAccounts?.shutdown();stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);updates.stop();
  stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(()=>{flushJournal();quitReady=true;app.quit();});
 });}
 app.on('window-all-closed', () => {});

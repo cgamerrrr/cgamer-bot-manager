@@ -1,6 +1,17 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
+  platformConnect: input=>ipcRenderer.invoke('platform-connect',input),
+  platformLogout: platform=>ipcRenderer.invoke('platform-logout',platform),
+  platformOpen: platform=>ipcRenderer.invoke('platform-open',platform),
+  kickStart: ()=>ipcRenderer.invoke('kick-start'),
+  kickStop: ()=>ipcRenderer.invoke('kick-stop'),
+  kickSubscribe: ()=>ipcRenderer.invoke('kick-subscribe'),
+  kickSend: text=>ipcRenderer.invoke('kick-send',text),
+  onPlatformState: cb=>ipcRenderer.on('platform-state',(_e,v)=>cb(v)),
+  onPlatformChat: cb=>ipcRenderer.on('platform-chat',(_e,v)=>cb(v)),
+  onPlatformChatClear: cb=>ipcRenderer.on('platform-chat-clear',(_e,v)=>cb(v)),
+  onTwitchSignedOut: cb=>ipcRenderer.on('twitch-signed-out',()=>cb()),
   quickSettings: value=>ipcRenderer.invoke('quick-settings',value),
   twitchDiagnostic: ()=>ipcRenderer.invoke('twitch-diagnostic'),
   settingsBackup: ()=>ipcRenderer.invoke('settings-backup'),

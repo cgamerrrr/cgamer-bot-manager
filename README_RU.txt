@@ -1,4 +1,4 @@
-CGamer Bot Manager 1.4.0 Beta — актуальная документация: README.md, CHANGELOG.md, FAQ.md, TWITCH_SETUP.md.
+CGamer Bot Manager 1.6.0 Beta — актуальная документация: README.md, CHANGELOG.md, FAQ.md, TWITCH_SETUP.md.
 
 Версия 1.2.3: см. README.md, FAQ.md, TWITCH_SETUP.md и CHANGELOG.md в репозитории.
 
@@ -109,3 +109,6 @@ CGAMER BOT MANAGER 1.2.3 — ИСХОДНЫЙ ПРОЕКТ
 - fish_data.json, резервные копии и настройки сохраняются в userData.
 - Не удаляйте папку пользовательских данных при установке новой версии.
 - Приложению нужен интернет для Twitch и переводов.
+
+
+1.6.0 Beta: локальный выход Twitch, раздельные аккаунты Kick/VK, мультичат Twitch/Kick. Kick требует подготовки HTTPS webhook; VK API проверяется экспериментально, встроенного чата VK пока нет. Подробности: PLATFORMS_SETUP.md.

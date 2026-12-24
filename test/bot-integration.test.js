@@ -43,6 +43,8 @@ test('real bot message handler and child IPC: settings live, chat and manager ou
   await send({type:'test-chat',username:'viewer',text:'Hello, how are you today?'});
   const entry=await until(()=>messages.find(x=>x.type==='translation'));
   assert.equal(entry.entry.translated,'Это тестовый перевод');
+  assert.ok(messages.some(x=>x.type==='chat'&&x.entry.username==='viewer'&&x.entry.text.includes('Hello')));
+  assert.ok(!messages.some(x=>x.type==='chat'&&x.entry.username==='cgamer_bot'));
   assert.equal(entry.entry.sentToChat,true);
   assert.ok(messages.some(x=>x.type==='test-chat-output'&&x.text.includes('Это тестовый перевод')));
   assert.deepEqual(messages.filter(x=>x.type==='test-provider-request').map(x=>x.pair),['en|ru']);

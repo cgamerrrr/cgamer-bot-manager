@@ -972,6 +972,7 @@ client.on('message', async (channel, tags, message, self) => {
     return;
   }
 
+  if(process.connected)process.send({type:'chat',entry:{username,text,channel:String(channel).replace(/^#/,'')}},()=>{});
   if(!automation.chat(username,text,tags))return;
   // Обычные сообщения: автоматический перевод
   if (!text.startsWith('!')) {

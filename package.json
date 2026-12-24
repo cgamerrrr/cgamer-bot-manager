@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -55,7 +55,9 @@
       "data-safety.js",
       "token-check.js",
       "manager-resilience.js",
-      "manager-features.js"
+      "manager-features.js",
+      "platform-accounts.js",
+      "PLATFORMS_SETUP.md"
     ],
     "win": {
       "target": [
