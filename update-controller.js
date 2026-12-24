@@ -2,19 +2,18 @@
 const semver = require('semver');
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-function isNewerVersion(current, candidate) {
-  // Разрешаем обновление на prerelease (например, 1.6.0-beta) из стабильной версии.
-  // semver.gt не допускает откат на более старую версию.
+function isNewerStable(current, candidate) {
+  // Beta releases are valid updates when their semantic version is newer.
+  // This allows 1.5.0 -> 1.6.0-beta while still rejecting older versions.
   return !!(semver.valid(current) && semver.valid(candidate) && semver.gt(candidate, current));
 }
-const isNewerStable = isNewerVersion; // Совместимость с существующими импортами.
 
 function createUpdateController({ app, updater, onState = () => {}, onReady = () => {}, beforeInstall = () => {},
   schedule = setInterval, unschedule = clearInterval, sanitizeError=e=>e?.message||String(e) }) {
   let state = { status: 'idle', message: 'Проверка обновлений ещё не выполнялась.', version: null, percent: 0 };
   let timer = null, checking = false, installing = false, setup = false;
   const current = () => app.getVersion();
-  const isNew = version => isNewerVersion(current(), version);
+  const isNew = version => isNewerStable(current(), version);
   function update(status, message, extra = {}) {
     state = { status, message, version: null, percent: 0, ...extra };
     onState(state);
@@ -100,4 +99,4 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
   function stop() { if (timer !== null) unschedule(timer); timer = null; }
   return { start, check, install, stop, getState: () => ({ ...state }) };
 }
-module.exports = { createUpdateController, isNewerVersion, isNewerStable, CHECK_INTERVAL_MS };
+module.exports = { createUpdateController, isNewerStable, CHECK_INTERVAL_MS };
