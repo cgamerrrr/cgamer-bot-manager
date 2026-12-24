@@ -40,5 +40,10 @@ module.exports = {
   lv: 'Liels paldies par brīnišķīgo pārraidi, novēlu ikvienam skaistu un patīkamu dienu.',
   lt: 'Labai ačiū už nuostabią transliaciją, linkiu visiems gražios ir malonios dienos.',
   af: "Baie dankie vir die wonderlike uitsending, ek wens julle almal 'n baie mooi dag toe.",
-  is: 'Kærar þakkir fyrir þessa frábæru útsendingu, ég óska ykkur öllum góðs dags.'
+  is: 'Kærar þakkir fyrir þessa frábæru útsendingu, ég óska ykkur öllum góðs dags.',
+ mk:'Добро утро на сите, се надевам дека сте добро денес.',
+ bn:'সবাইকে শুভ সকাল, আশা করি আজ সবাই ভালো আছেন।',
+ ta:'அனைவருக்கும் காலை வணக்கம், இன்று நீங்கள் நலமாக இருக்கிறீர்கள் என்று நம்புகிறேன்.',
+ ur:'سب کو صبح بخیر، امید ہے آج آپ سب خیریت سے ہوں گے۔',
+ tl:'Magandang umaga sa inyong lahat, sana ay mabuti ang inyong kalagayan ngayon.'
 };

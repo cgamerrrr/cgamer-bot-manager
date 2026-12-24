@@ -1,4 +1,6 @@
-CGAMER BOT MANAGER 1.2.2 — ИСХОДНЫЙ ПРОЕКТ
+Версия 1.2.3: см. README.md, FAQ.md, TWITCH_SETUP.md и CHANGELOG.md в репозитории.
+
+CGAMER BOT MANAGER 1.2.3 — ИСХОДНЫЙ ПРОЕКТ
 ========================================
 
 НОВОЕ В 1.2.2

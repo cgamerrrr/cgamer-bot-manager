@@ -14,8 +14,11 @@ const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_T
 // НАСТРОЙКИ
 // ==================================================
 
-const BOT_USERNAME = 'cgamer_bot';
-const CHANNEL = 'cgamer__';
+const {normalizeRuntime,commandPolicy,createReconnectController,COMMAND_GROUPS}=require('./runtime-config');
+const {createProviderRequester}=require('./translation-providers');
+let runtime=normalizeRuntime(JSON.parse(process.env.CGAMER_RUNTIME||'{}'));
+const BOT_USERNAME = runtime.botUsername;
+const CHANNEL = runtime.twitchChannel;
 const OAUTH = process.env.TWITCH_OAUTH;
 
 const requestedPort = process.env.PORT === undefined || process.env.PORT === '' ? 10000 : Number(process.env.PORT);
@@ -92,8 +95,8 @@ const client = new tmi.Client({
   },
 
   connection: {
-    reconnect: true,
-    maxReconnectAttempts: Infinity,
+    reconnect: false,
+    timeout: 15000,
     reconnectInterval: 1000,
     secure: true
   },
@@ -527,7 +530,7 @@ async function publishTranslation(entry) {
 }
 const translator = createTranslator({
   detectAll,
-  request: createMyMemoryRequester(axios),
+  request: createProviderRequester(axios,JSON.parse(process.env.CGAMER_PROVIDER||'{}'),process.env.CGAMER_PROVIDER_KEY),
   publish: publishTranslation,
   initial: {
     translationEnabled: process.env.CGAMER_AUTO_TRANSLATE === 'true',
@@ -536,6 +539,8 @@ const translator = createTranslator({
 });
 if (process.connected) {
   process.on('message', message => {
+    if (message?.type === 'runtime-settings') runtime=normalizeRuntime(message.settings);
+    if (message?.type === 'shutdown') shutdown('manager stop');
     if (message?.type === 'translation-settings') {
       const config = translator.configure(message.settings || {});
       console.log('Автоперевод: ' + (config.translationEnabled ? 'включён (' + config.translationTarget + ')' : 'выключен'));
@@ -896,7 +901,7 @@ function timeCommand(username, city) {
 // ==================================================
 
 function helpCommand() {
-  say('📚 Команды: !профиль, !баланс, !рыбалка, !ежедневно, !магазин, !купить улучшенная, !купить золотая, !топ, !топрыбаки, !погода город, !время город, !курс USD, !конверт 100 USD, !перевод текст, !на английский текст.');
+  say('📚 Команды: '+COMMAND_GROUPS.filter(group=>commandPolicy(group[0],runtime).enabled).map(group=>group[0]).join(', '));
 }
 
 // ==================================================
@@ -936,7 +941,7 @@ client.on('message', async (channel, tags, message, self) => {
 
   const username = String(tags.username || '').toLowerCase();
 
-  if (!username || IGNORED_USERS.has(username)) return;
+  if (!username || username===BOT_USERNAME || IGNORED_USERS.has(username)) return;
 
   const text = cleanText(message);
 
@@ -959,7 +964,8 @@ client.on('message', async (channel, tags, message, self) => {
   const command = parts[0].toLowerCase();
   const args = parts.slice(1);
 
-  if (isOnCooldown(username, command)) return;
+  const policy=commandPolicy(command,runtime);
+  if (!policy?.enabled || isOnCooldown(username, policy.key, policy.cooldown)) return;
 
   try {
     switch (command) {
@@ -1083,26 +1089,46 @@ client.on('message', async (channel, tags, message, self) => {
 
 loadProfiles();
 
+function connectionEvent(state,detail={}) {
+ if(process.connected)process.send({type:'connection',state,detail},()=>{});
+ if(state==='reconnecting')console.log('Переподключение Twitch через '+Math.round(detail.delay/1000)+' сек., попытка '+detail.attempt);
+ if(state==='auth-error')console.error('Ошибка Twitch: проверь логин и OAuth-токен. Повторные попытки остановлены.');
+}
+async function connectTwitch(){
+ const state=client.readyState?.();
+ if(state==='OPEN'||state==='CONNECTING')return;
+ let timer;
+ try{
+  await Promise.race([client.connect(),new Promise((_,reject)=>{timer=setTimeout(()=>{
+   try{client.ws?.terminate?.();}catch{}
+   reject(new Error('Connection timeout'));
+  },20000);})]);
+ }finally{clearTimeout(timer);}
+}
+const reconnect = createReconnectController({connect:connectTwitch,emit:connectionEvent,enabled:runtime.autoReconnect});
+const authError = reason=>/login authentication failed|improperly formatted auth|invalid nick|invalid oauth|authentication failed|login unsuccessful|error logging in/i.test(String(reason||''));
 client.on('connected', (address, port) => {
+  reconnect.connected();
   console.log(`Подключено к Twitch: ${address}:${port}`);
   console.log(`Бот работает в канале ${CHANNEL}`);
 });
 
 client.on('disconnected', reason => {
-  console.log('Отключение от Twitch:', reason);
+  console.log('Отключение от Twitch:', authError(reason)?'Ошибка авторизации':'соединение потеряно');
+  if(authError(reason))reconnect.authFailed();else reconnect.disconnected(String(reason)==='Connection closed.'?'server-reconnect':'offline');
 });
 
 client.on('notice', (channel, msgid, message) => {
-  console.log('Twitch notice:', msgid, message);
+  if(authError(message))reconnect.authFailed();
+  console.log('Twitch notice:', msgid);
 });
 
 client.on('error', error => {
-  console.error('Ошибка Twitch:', error);
+  console.error('Ошибка Twitch: соединение или протокол.');
+  if(authError(error))reconnect.authFailed();
 });
 
-client.connect().catch(error => {
-  console.error('Не удалось подключиться к Twitch:', error);
-});
+void reconnect.start();
 
 // ==================================================
 // ЗАВЕРШЕНИЕ РАБОТЫ
@@ -1112,6 +1138,7 @@ function shutdown(signal) {
   if (isShuttingDown) return;
 
   isShuttingDown = true;
+  reconnect.stop();
 
   console.log(`Получен ${signal}. Сохраняю данные и отключаю бота...`);
 
@@ -1134,11 +1161,11 @@ function shutdown(signal) {
     .finally(() => {
       server.close(() => {
         clearTimeout(forceExit);
-        process.exit(0);
+        process.exit(signal==='uncaughtException'?1:0);
       });
 
       setTimeout(() => {
-        process.exit(0);
+        process.exit(signal==='uncaughtException'?1:0);
       }, 1500).unref();
     });
 }
@@ -1147,10 +1174,10 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 process.on('uncaughtException', error => {
-  console.error('Критическая ошибка:', error);
+  console.error('Критическая ошибка:', error?.name || 'Error');
   shutdown('uncaughtException');
 });
 
 process.on('unhandledRejection', reason => {
-  console.error('Необработанная ошибка Promise:', reason);
+  console.error('Необработанная ошибка Promise:', reason?.name || 'Error');
 });

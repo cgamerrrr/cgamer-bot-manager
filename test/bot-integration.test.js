@@ -32,7 +32,8 @@ test('real bot message handler and child IPC: settings live, chat and manager ou
   await until(()=>logs.includes('Подключено к Twitch'));
   await send({type:'test-chat',username:'viewer',text:'Hello, how are you today?'});
   await new Promise(r=>setTimeout(r,120));
-  assert.equal(messages.length,0,'off by default');
+  assert.equal(messages.filter(x=>x.type==='translation'||x.type==='test-provider-request').length,0,'off by default');
+  assert.ok(messages.some(x=>x.type==='connection'&&x.state==='connected'));
   await send({type:'translation-settings',settings:{translationEnabled:true,translationTarget:'ru'}});
   await until(()=>logs.includes('Автоперевод: включён (ru)'));
   await send({type:'test-chat',username:'cgamer_bot',text:'Hello from the bot'});
@@ -54,4 +55,13 @@ test('real bot message handler and child IPC: settings live, chat and manager ou
   await until(()=>messages.filter(x=>x.type==='translation').length===2);
   assert.equal(messages.filter(x=>x.type==='translation').at(-1).entry.to,'en');
   assert.equal(messages.filter(x=>x.type==='translation').at(-1).entry.mode,'manual');
+  await send({type:'runtime-settings',settings:{disabledCommands:['!help']}});
+  const before=messages.filter(x=>x.type==='test-chat-output').length;
+  await send({type:'test-chat',username:'visitor',text:'!помощь'});
+  await new Promise(r=>setTimeout(r,120));
+  assert.equal(messages.filter(x=>x.type==='test-chat-output').length,before);
+  await send({type:'runtime-settings',settings:{disabledCommands:[]}});
+  await send({type:'test-chat',username:'visitor',text:'!help'});
+  await until(()=>messages.filter(x=>x.type==='test-chat-output').length>before);
+
 });

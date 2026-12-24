@@ -11,7 +11,7 @@ const nextTick=()=>new Promise(r=>setImmediate(r));
 test('semantic comparison incl 1.2.10, equal, older, invalid, build metadata and prereleases',()=>{
   for(const [current,next,expected] of [
     ['1.2.0','1.2.1',true],['1.2.1','1.2.1',false],['1.2.1','1.2.0',false],
-    ['1.2.0','1.2.2',true],['1.2.1','1.2.2',true],['1.2.2','1.2.2',false],['1.2.2','1.2.1',false],
+    ['1.2.0','1.2.2',true],['1.2.1','1.2.2',true],['1.2.2','1.2.2',false],['1.2.2','1.2.3',true],['1.2.3','1.2.2',false],['1.2.2','1.2.1',false],
     ['1.2.9','1.2.10',true],['1.9.9','1.10.0',true],['1.2.1','foo',false],
     ['1.2.1','1.2.1+new',false],['1.2.1','1.2.2-beta.1',false]
   ]) assert.equal(isNewerStable(current,next),expected);
@@ -84,7 +84,7 @@ test('dev mode has no auto update',()=>{
 test('real electron-updater NsisUpdater comparison with stable release metadata',async()=>{
   for(const [installed,available,expected] of [
     ['1.2.0','1.2.1',true],['1.2.1','1.2.1',false],['1.2.2','1.2.1',false],['1.2.9','1.2.10',true],
-    ['1.2.0','1.2.2',true],['1.2.1','1.2.2',true],['1.2.2','1.2.2',false]
+    ['1.2.0','1.2.2',true],['1.2.1','1.2.2',true],['1.2.2','1.2.2',false],['1.2.2','1.2.3',true],['1.2.3','1.2.2',false]
   ]) {
     const updater=new NsisUpdater(null,{version:installed,isPackaged:true,name:'CGamer test'});
     updater.allowDowngrade=false;

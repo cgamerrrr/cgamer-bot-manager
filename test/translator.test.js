@@ -19,9 +19,9 @@ function fixture(overrides = {}) {
   });
   return { translator, sent, calls, advance: ms => { time += ms; } };
 }
-test('41 supported languages and real local detection on representative text', () => {
-  assert.equal(LANGUAGES.length, 41);
-  assert.equal(new Set(LANGUAGES.map(x => x.code)).size, 41);
+test('46 supported languages and real local detection on representative text', () => {
+  assert.equal(LANGUAGES.length, 46);
+  assert.equal(new Set(LANGUAGES.map(x => x.code)).size, 46);
   for (const {code} of LANGUAGES) assert.equal(detectLanguage(samples[code], detectAll), code, samples[code]);
   assert.equal(detectLanguage('Hello', detectAll), 'en');
   assert.equal(detectLanguage('Привет, как дела?', detectAll), 'ru');

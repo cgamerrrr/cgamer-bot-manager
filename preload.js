@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   start: () => ipcRenderer.invoke('bot-start'),
   stop: () => ipcRenderer.invoke('bot-stop'),
   saveSettings: value => ipcRenderer.invoke('settings-save', value),
+  exportLogs: filter=>ipcRenderer.invoke('logs-export',filter),
   backup: () => ipcRenderer.invoke('backup-create'),
   checkUpdates: () => ipcRenderer.invoke('update-check'),
   installUpdate: () => ipcRenderer.invoke('update-install'),

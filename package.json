@@ -1,15 +1,15 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "dev": "npm run build:bot && electron .",
     "build:bot": "esbuild bot.js --bundle --platform=node --format=cjs --target=node20 --outfile=dist/bot.bundle.cjs",
     "build": "npm test && npm run build:bot && electron-builder --win nsis --x64 --publish never",
-    "test": "node --test test/translator.test.js test/update-controller.test.js test/bot-integration.test.js",
+    "test": "node --test test/*.test.js",
     "verify:release": "node scripts/verify-release.js"
   },
   "dependencies": {
@@ -41,7 +41,15 @@
       "dist/bot.bundle.cjs",
       "package.json",
       "README_RU.txt",
-      "CHANGELOG_RU.txt"
+      "CHANGELOG_RU.txt",
+      "runtime-config.js",
+      "translation-providers.js",
+      "translator.js",
+      "LICENSE",
+      "README.md",
+      "CHANGELOG.md",
+      "FAQ.md",
+      "TWITCH_SETUP.md"
     ],
     "win": {
       "target": [

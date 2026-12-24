@@ -152,7 +152,7 @@ function createTranslator({
         if (now() - budgetStart >= 24 * 60 * 60 * 1000) { budgetUsed = 0; budgetStart = now(); }
         const cost = Array.from(job.text).length;
         if (budgetUsed + cost > limits.dailyChars) {
-          warn('Локальный лимит MyMemory за 24 часа исчерпан; доступны переводы из кэша.');
+          warn('Локальный лимит переводчика за 24 часа исчерпан; доступны переводы из кэша.');
           finish(job, null); continue;
         }
         budgetUsed += cost;
@@ -169,7 +169,7 @@ function createTranslator({
           // Never log URLs with viewer text or other provider request data.
           const rateLimited = error.isRateLimit || Number(error.response?.status) === 429;
           pauseUntil = now() + (rateLimited ? retryPause(error, now()) : limits.errorPause);
-          warn(rateLimited ? 'MyMemory ограничил запросы. Временная пауза перевода.' : 'Сервис MyMemory недоступен. Временная пауза перевода.');
+          warn(rateLimited ? 'Сервис перевода ограничил запросы. Временная пауза перевода.' : 'Сервис перевода недоступен. Временная пауза перевода.');
           finish(job, null);
         }
       }
