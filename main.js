@@ -4,6 +4,9 @@ const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
 const fs = require('fs');
 const path = require('path');
+const readline = require('node:readline');
+const { LANGUAGES, normalizeTranslationSettings } = require('./translation-config');
+const { createUpdateController } = require('./update-controller');
 
 let win = null;
 let tray = null;
@@ -17,6 +20,9 @@ let twitchWasDisconnected = false;
 let twitchConnected = false;
 const notificationTimes = new Map();
 let logBuffer = [];
+let translationBuffer = [];
+let translationId = 0;
+const MAX_TRANSLATION_LINES = 200;
 const MAX_LOG_LINES = 800;
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
@@ -24,7 +30,7 @@ const MAX_AUTO_BACKUPS = 7;
 const dataDir = app.getPath('userData');
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
-let settings = { autoStartBot: true, autoRestartBot: true, launchAtLogin: false, startMinimized: false, oauthEncrypted: '' };
+let settings = { autoStartBot: true, autoRestartBot: true, launchAtLogin: false, startMinimized: false, oauthEncrypted: '', ...normalizeTranslationSettings() };
 
 function log(level, message) {
   const entry = { time: new Date().toLocaleTimeString('ru-RU'), level, message: String(message).slice(0, 2000) };
@@ -85,6 +91,7 @@ function loadSettings() {
   try {
     if (fs.existsSync(configPath)) settings = { ...settings, ...JSON.parse(fs.readFileSync(configPath, 'utf8')) };
   } catch (e) { log('error', `Не удалось прочитать настройки: ${e.message}`); }
+  settings = { ...settings, ...normalizeTranslationSettings(settings) };
 }
 function saveSettings() {
   fs.mkdirSync(dataDir, { recursive: true });
@@ -117,14 +124,33 @@ function startBot(isAutomaticRestart = false) {
   clearTimeout(restartTimer);
   if (!isAutomaticRestart) restartAttempt = 0;
   twitchConnected = false;
-  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1' };
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1',
+    CGAMER_AUTO_TRANSLATE: String(settings.translationEnabled),
+    CGAMER_TRANSLATION_TARGET: settings.translationTarget
+  };
   try {
-    const child = spawn(process.execPath, [file], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [file], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
     bot = child;
     const startedAt = Date.now();
     log('info', 'Запуск cgamer_bot…');
-    child.stdout.on('data', d => d.toString('utf8').split(/\r?\n/).filter(Boolean).forEach(line => log('info', line)));
-    child.stderr.on('data', d => d.toString('utf8').split(/\r?\n/).filter(Boolean).forEach(line => log('error', line)));
+    // readline сохраняет UTF-8 и целые строки при разделении stdout на части.
+    readline.createInterface({ input: child.stdout }).on('line', line => { if (line) log('info', line); });
+    readline.createInterface({ input: child.stderr }).on('line', line => { if (line) log('error', line); });
+    child.on('message', message => {
+      if (child !== bot || message?.type !== 'translation' || !message.entry) return;
+      const item = message.entry;
+      const entry = {
+        id: ++translationId, time: new Date().toLocaleTimeString('ru-RU'),
+        username: String(item.username || '').slice(0, 50),
+        text: String(item.text || '').slice(0, 500), translated: String(item.translated || '').slice(0, 4000),
+        from: String(item.from || '').slice(0, 15), to: String(item.to || '').slice(0, 15),
+        mode: item.mode === 'manual' ? 'manual' : 'auto', sentToChat: item.sentToChat === true,
+        chatText: String(item.chatText || '').slice(0, 500)
+      };
+      translationBuffer.push(entry);
+      if (translationBuffer.length > MAX_TRANSLATION_LINES) translationBuffer.shift();
+      if (win && !win.isDestroyed()) win.webContents.send('translation-entry', entry);
+    });
     child.on('error', e => { log('error', `Ошибка запуска процесса: ${e.message}`); notify('Ошибка запуска CGamer Bot', e.message); });
     child.on('exit', (code, signal) => {
       log(code === 0 ? 'info' : 'error', `Процесс бота завершился (код ${code}, сигнал ${signal || 'нет'}).`);
@@ -178,83 +204,47 @@ function createTray() {
 }
 
 
-let updateCheckTimer = null;
-let updateState = { status: 'idle', message: 'Проверка обновлений ещё не выполнялась.', version: null, percent: 0 };
-function sendUpdateState() {
-  if (win && !win.isDestroyed()) win.webContents.send('update-status', updateState);
-}
-function setUpdateState(status, message, extra = {}) {
-  updateState = { ...updateState, status, message, ...extra };
-  log(status === 'error' ? 'error' : 'info', `[Обновление] ${message}`);
-  sendUpdateState();
-}
-function setupAutoUpdater() {
-  if (!app.isPackaged) {
-    setUpdateState('dev', 'Проверка обновлений доступна только в установленной версии.');
-    return;
+const updates = createUpdateController({
+  app, updater: autoUpdater,
+  onState(state) {
+    if (state.status !== 'downloading') log(state.status === 'error' ? 'error' : 'info', `[Обновление] ${state.message}`);
+    if (win && !win.isDestroyed()) win.webContents.send('update-status', state);
+  },
+  onReady(info, install) {
+    if (!win || win.isDestroyed()) return;
+    dialog.showMessageBox(win, {
+      type: 'info', title: 'Обновление готово',
+      message: `CGamer Bot Manager ${info.version} загружен.`,
+      detail: 'Приложение будет перезапущено для установки обновления.',
+      buttons: ['Установить и перезапустить', 'Позже'], defaultId: 0, cancelId: 1
+    }).then(({ response }) => { if (response === 0) install(); })
+      .catch(e => log('error', `Не удалось показать диалог обновления: ${e.message}`));
+  },
+  beforeInstall() {
+    quitting = true;
+    stopBot();
   }
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.allowPrerelease = false;
-  autoUpdater.on('checking-for-update', () => setUpdateState('checking', 'Проверяем наличие новой версии…'));
-  autoUpdater.on('update-available', info => setUpdateState('available', `Найдена версия ${info.version}. Начинается загрузка…`, { version: info.version, percent: 0 }));
-  autoUpdater.on('update-not-available', info => setUpdateState('current', `Установлена последняя версия (${info.version || app.getVersion()}).`, { version: info.version || app.getVersion(), percent: 0 }));
-  autoUpdater.on('download-progress', progress => {
-    updateState = { ...updateState, status: 'downloading', message: `Загрузка обновления: ${Math.round(progress.percent)}%`, percent: Math.round(progress.percent) };
-    sendUpdateState();
-  });
-  autoUpdater.on('update-downloaded', info => {
-    setUpdateState('downloaded', `Версия ${info.version} загружена. Можно установить обновление.`, { version: info.version, percent: 100 });
-    if (win && !win.isDestroyed()) {
-      dialog.showMessageBox(win, {
-        type: 'info',
-        title: 'Обновление готово',
-        message: `CGamer Bot Manager ${info.version} загружен.`,
-        detail: 'Приложение будет перезапущено для установки обновления.',
-        buttons: ['Установить и перезапустить', 'Позже'],
-        defaultId: 0,
-        cancelId: 1
-      }).then(({ response }) => {
-        if (response === 0) {
-          quitting = true;
-          stoppingByUser = true;
-          if (bot) { try { bot.kill(); } catch {} }
-          autoUpdater.quitAndInstall();
-        }
-      }).catch(e => log('error', `Не удалось показать диалог обновления: ${e.message}`));
-    }
-  });
-  autoUpdater.on('error', error => setUpdateState('error', `Ошибка обновления: ${error.message}`));
-  checkForUpdates();
-  updateCheckTimer = setInterval(checkForUpdates, 6 * 60 * 60 * 1000);
-  updateCheckTimer.unref?.();
-}
-function checkForUpdates() {
-  if (!app.isPackaged) return { ok: false, message: 'Проверка обновлений доступна только в установленной версии.' };
-  try {
-    autoUpdater.checkForUpdates().catch(error => setUpdateState('error', `Не удалось проверить обновления: ${error.message}`));
-    return { ok: true, message: 'Проверка обновлений запущена.' };
-  } catch (error) {
-    setUpdateState('error', `Не удалось проверить обновления: ${error.message}`);
-    return { ok: false, message: error.message };
-  }
-}
-function installDownloadedUpdate() {
-  if (updateState.status !== 'downloaded') return { ok: false, message: 'Обновление ещё не загружено.' };
-  quitting = true;
-  stoppingByUser = true;
-  if (bot) { try { bot.kill(); } catch {} }
-  autoUpdater.quitAndInstall();
-  return { ok: true, message: 'Перезапуск для установки обновления.' };
-}
-
-ipcMain.handle('get-initial', () => ({ status: botStatus(), update: updateState, logs: logBuffer, settings: { autoStartBot: settings.autoStartBot, autoRestartBot: settings.autoRestartBot, launchAtLogin: settings.launchAtLogin, startMinimized: settings.startMinimized, hasToken: !!settings.oauthEncrypted }, profileFile: profilesPath }));
-ipcMain.handle('update-check', () => checkForUpdates());
-ipcMain.handle('update-install', () => installDownloadedUpdate());
+});
+ipcMain.handle('get-initial', () => ({
+  version: app.getVersion(), status: botStatus(), update: updates.getState(),
+  logs: logBuffer, translations: translationBuffer, languages: LANGUAGES,
+  settings: {
+    autoStartBot: settings.autoStartBot, autoRestartBot: settings.autoRestartBot,
+    launchAtLogin: settings.launchAtLogin, startMinimized: settings.startMinimized,
+    hasToken: !!settings.oauthEncrypted, ...normalizeTranslationSettings(settings)
+  },
+  profileFile: profilesPath
+}));
+ipcMain.handle('update-check', () => updates.check());
+ipcMain.handle('update-install', () => updates.install());
 ipcMain.handle('bot-start', () => startBot());
 ipcMain.handle('bot-stop', () => stopBot());
 ipcMain.handle('settings-save', (_e, input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, message: 'Некорректные настройки.' };
+  if (!LANGUAGES.some(language => language.code === input.translationTarget)) {
+    return { ok: false, message: 'Выбери поддерживаемый язык перевода.' };
+  }
+  const previous = { ...settings };
   if (typeof input.oauth === 'string' && input.oauth.trim()) {
     const token = input.oauth.trim();
     if (!/^oauth:[A-Za-z0-9]+$/i.test(token)) return { ok: false, message: 'Неверный формат токена. Вставь Twitch OAuth-токен, начинающийся с oauth:.' };
@@ -265,9 +255,17 @@ ipcMain.handle('settings-save', (_e, input) => {
   settings.autoRestartBot = input.autoRestartBot !== false;
   settings.launchAtLogin = input.launchAtLogin === true;
   settings.startMinimized = input.startMinimized === true;
+  Object.assign(settings, normalizeTranslationSettings(input));
   try { saveSettings(); setLoginStartup(settings.launchAtLogin); }
-  catch (e) { return { ok: false, message: `Не удалось сохранить настройки: ${e.message}` }; }
-  return { ok: true, message: 'Настройки сохранены.' };
+  catch (e) { settings = previous; return { ok: false, message: `Не удалось сохранить настройки: ${e.message}` }; }
+  const changed = previous.translationEnabled !== settings.translationEnabled || previous.translationTarget !== settings.translationTarget;
+  if (changed && bot && !bot.killed) {
+    if (!bot.connected) return { ok: true, hasToken: !!settings.oauthEncrypted, message: 'Настройки сохранены. Перезапусти бота для применения перевода.' };
+    bot.send({ type: 'translation-settings', settings: normalizeTranslationSettings(settings) }, error => {
+      if (error) log('warn', 'Не удалось применить настройки перевода к процессу. Перезапусти бота.');
+    });
+  }
+  return { ok: true, hasToken: !!settings.oauthEncrypted, message: 'Настройки сохранены.' };
 });
 ipcMain.handle('backup-create', async () => {
   if (!fs.existsSync(profilesPath)) return { ok: false, message: 'Файл профилей пока не создан.' };
@@ -281,9 +279,9 @@ app.whenReady().then(() => {
   loadSettings();
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
   startBackupSchedule();
-  setupAutoUpdater();
+  updates.start();
   if (settings.autoStartBot && getToken()) startBot();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else { win.show(); win.focus(); } });
 });
-app.on('before-quit', () => { quitting = true; stoppingByUser = true; clearTimeout(restartTimer); clearInterval(backupTimer); clearInterval(updateCheckTimer); if (bot) { try { bot.kill(); } catch {} } });
+app.on('before-quit', () => { quitting = true; stoppingByUser = true; clearTimeout(restartTimer); clearInterval(backupTimer); updates.stop(); if (bot) { try { bot.kill(); } catch {} } });
 app.on('window-all-closed', () => {});

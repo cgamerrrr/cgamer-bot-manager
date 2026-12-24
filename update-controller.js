@@ -1,0 +1,101 @@
+'use strict';
+const semver = require('semver');
+
+const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+function isNewerStable(current, candidate) {
+  return !!(semver.valid(current) && semver.valid(candidate) &&
+    !semver.prerelease(candidate) && semver.gt(candidate, current));
+}
+
+function createUpdateController({ app, updater, onState = () => {}, onReady = () => {}, beforeInstall = () => {},
+  schedule = setInterval, unschedule = clearInterval }) {
+  let state = { status: 'idle', message: 'Проверка обновлений ещё не выполнялась.', version: null, percent: 0 };
+  let timer = null, checking = false, installing = false, setup = false;
+  const current = () => app.getVersion();
+  const isNew = version => isNewerStable(current(), version);
+  function update(status, message, extra = {}) {
+    state = { status, message, version: null, percent: 0, ...extra };
+    onState(state);
+  }
+  function noUpdate(info) {
+    const older = info?.version && semver.valid(info.version) && semver.valid(current()) && semver.lt(info.version, current());
+    update('current', older
+      ? 'Установленная версия (' + current() + ') новее опубликованной (' + info.version + ').'
+      : 'Установлена актуальная версия (' + current() + ').', { version: current() });
+  }
+  function fail(error) {
+    checking = false;
+    const message = 'Ошибка обновления: ' + (error?.message || String(error));
+    if (state.status !== 'error' || state.message !== message) update('error', message);
+  }
+  function check() {
+    if (!app.isPackaged) return { ok: false, message: 'Проверка обновлений доступна только в установленной версии.' };
+    if (state.status === 'downloaded') return { ok: true, message: 'Обновление уже загружено. Нажми «Установить сейчас».' };
+    if (checking || installing || ['checking', 'available', 'downloading'].includes(state.status)) {
+      return { ok: true, message: 'Проверка или загрузка уже выполняется.' };
+    }
+    checking = true;
+    update('checking', 'Проверяем наличие новой версии…');
+    try {
+      Promise.resolve(updater.checkForUpdates()).then(result => {
+        if (result?.downloadPromise) Promise.resolve(result.downloadPromise).catch(fail);
+        checking = false;
+        // Некоторые провайдеры возвращают null (например, неподдерживаемая среда).
+        if (state.status === 'checking') update('idle', 'Сервис обновлений не вернул результат. Можно повторить проверку.');
+      }, fail);
+      return { ok: true, message: 'Проверка обновлений запущена.' };
+    } catch (error) { fail(error); return { ok: false, message: state.message }; }
+  }
+  function install() {
+    if (state.status !== 'downloaded' || !isNew(state.version) || installing) {
+      return { ok: false, message: 'Новое обновление ещё не загружено.' };
+    }
+    installing = true;
+    try {
+      beforeInstall();
+      // Electron-updater проверяет собственные метаданные, хэш и подпись до установки.
+      updater.quitAndInstall(false, true);
+      return { ok: true, message: 'Перезапуск для установки обновления.' };
+    } catch (error) {
+      installing = false; fail(error);
+      return { ok: false, message: state.message };
+    }
+  }
+  function start() {
+    if (setup) return;
+    setup = true;
+    if (!app.isPackaged) { update('dev', 'Проверка обновлений доступна только в установленной версии.'); return; }
+    updater.autoDownload = true;
+    updater.autoInstallOnAppQuit = true;
+    updater.allowPrerelease = false;
+    updater.allowDowngrade = false;
+    updater.disableWebInstaller = true;
+    const baseSupports = updater.isUpdateSupported;
+    updater.isUpdateSupported = info => isNew(info?.version) &&
+      (typeof baseSupports === 'function' ? baseSupports.call(updater, info) : true);
+    // Сравнение версий и скачивание выполняет electron-updater.
+    // Дополнительная проверка защищает интерфейс и ручную установку от старых/предварительных релизов.
+    updater.on('update-available', info => {
+      if (!isNew(info?.version)) { noUpdate(info); return; }
+      update('available', 'Найдена версия ' + info.version + '. Начинается загрузка…', { version: info.version });
+    });
+    updater.on('update-not-available', noUpdate);
+    updater.on('download-progress', progress => {
+      if (!isNew(state.version) || !['available', 'downloading'].includes(state.status)) return;
+      const percent = Math.max(0, Math.min(100, Math.round(Number(progress.percent) || 0)));
+      update('downloading', 'Загрузка обновления: ' + percent + '%', { version: state.version, percent });
+    });
+    updater.on('update-downloaded', info => {
+      if (!isNew(info?.version)) { noUpdate(info); return; }
+      update('downloaded', 'Версия ' + info.version + ' загружена. Можно установить обновление.', { version: info.version, percent: 100 });
+      onReady(info, install);
+    });
+    updater.on('error', fail);
+    check();
+    timer = schedule(check, CHECK_INTERVAL_MS);
+    timer?.unref?.();
+  }
+  function stop() { if (timer !== null) unschedule(timer); timer = null; }
+  return { start, check, install, stop, getState: () => ({ ...state }) };
+}
+module.exports = { createUpdateController, isNewerStable, CHECK_INTERVAL_MS };

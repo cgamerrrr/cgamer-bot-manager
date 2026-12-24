@@ -6,6 +6,9 @@ const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const { detectAll } = require('tinyld');
+const { languageCode, parseLanguageAndText } = require('./translation-config');
+const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_TRANSLATE_LENGTH, IGNORED_USERS } = require('./translator');
 
 // ==================================================
 // НАСТРОЙКИ
@@ -15,34 +18,15 @@ const BOT_USERNAME = 'cgamer_bot';
 const CHANNEL = 'cgamer__';
 const OAUTH = process.env.TWITCH_OAUTH;
 
-const PORT = Number(process.env.PORT) || 10000;
+const requestedPort = process.env.PORT === undefined || process.env.PORT === '' ? 10000 : Number(process.env.PORT);
+const PORT = Number.isInteger(requestedPort) && requestedPort >= 0 && requestedPort <= 65535 ? requestedPort : 10000;
 const HOST = process.env.HOST || '0.0.0.0';
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'fish_data.json');
 
 const FISH_COOLDOWN = 15 * 1000;
 const COMMAND_COOLDOWN = 1500;
 
-const MAX_TRANSLATE_LENGTH = 450;
-const MAX_CHAT_OUTPUT = 350;
-
-const AUTO_TRANSLATE_COOLDOWN = 12000;
 const MANUAL_TRANSLATE_COOLDOWN = 5000;
-
-const TRANSLATION_INTERVAL = 1500;
-const TRANSLATION_QUEUE_LIMIT = 25;
-const TRANSLATION_CACHE_LIMIT = 1000;
-const TRANSLATION_CACHE_TTL = 6 * 60 * 60 * 1000;
-
-const TRANSLATION_ERROR_PAUSE = 60000;
-
-const IGNORED_USERS = new Set([
-  'cgamer_bot',
-  'nightbot',
-  'streamelements',
-  'moobot',
-  'sery_bot',
-  'jeetbot'
-]);
 
 let isShuttingDown = false;
 
@@ -54,10 +38,6 @@ if (!OAUTH) {
 // ==================================================
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 // ==================================================
-
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
 
 function cleanText(value) {
   return String(value || '').trim();
@@ -522,397 +502,85 @@ function fishTopCommand() {
 }
 
 // ==================================================
-// ЯЗЫКИ
+// ПЕРЕВОДЧИК
 // ==================================================
 
-const languages = {
-  'английский': 'en',
-  'английский язык': 'en',
-  'немецкий': 'de',
-  'немецкий язык': 'de',
-  'французский': 'fr',
-  'французский язык': 'fr',
-  'испанский': 'es',
-  'итальянский': 'it',
-  'польский': 'pl',
-  'китайский': 'zh-CN',
-  'японский': 'ja',
-  'корейский': 'ko',
-  'турецкий': 'tr',
-  'украинский': 'uk',
-  'белорусский': 'be',
-  'казахский': 'kk',
-  'португальский': 'pt',
-  'арабский': 'ar',
-  'чешский': 'cs',
-  'нидерландский': 'nl',
-  'голландский': 'nl',
-  'шведский': 'sv',
-  'греческий': 'el',
-  'хинди': 'hi',
-  'вьетнамский': 'vi',
-  'румынский': 'ro',
-  'финский': 'fi',
-  'норвежский': 'no',
-  'русский': 'ru',
-  'тайский': 'th',
-  'иврит': 'he',
-  'индонезийский': 'id',
-  'болгарский': 'bg',
-  'сербский': 'sr',
-  'словацкий': 'sk',
-  'венгерский': 'hu',
-  'датский': 'da',
-  'персидский': 'fa',
-  'грузинский': 'ka',
-  'армянский': 'hy',
-  'эстонский': 'et',
-  'латышский': 'lv',
-  'литовский': 'lt'
-};
-
-function getLanguageCode(value) {
-  const key = cleanText(value).toLowerCase();
-  return languages[key] || key;
-}
-
-function parseLanguageAndText(args) {
-  const original = args.join(' ').trim();
-  const normalized = original.toLowerCase();
-
-  const names = Object.keys(languages)
-    .sort((a, b) => b.length - a.length);
-
-  for (const name of names) {
-    if (normalized.startsWith(name + ' ')) {
-      return {
-        language: name,
-        message: original.slice(name.length).trim()
-      };
-    }
-  }
-
-  if (args.length >= 2) {
-    return {
-      language: args[0],
-      message: args.slice(1).join(' ').trim()
-    };
-  }
-
-  return null;
-}
-
-// ==================================================
-// ПЕРЕВОДЧИК: КЭШ И ОЧЕРЕДЬ
-// ==================================================
-
-const translationCache = new Map();
-const translationInflight = new Map();
-const translationQueue = [];
-
-let translationWorkerRunning = false;
-let lastTranslationRequest = 0;
-let translationPauseUntil = 0;
-
-function decodeTranslation(text) {
-  return String(text || '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ');
-}
-
-function getTranslationCache(key) {
-  const item = translationCache.get(key);
-
-  if (!item) return null;
-
-  if (Date.now() > item.expiresAt) {
-    translationCache.delete(key);
-    return null;
-  }
-
-  return item.value;
-}
-
-function setTranslationCache(key, value) {
-  if (translationCache.size >= TRANSLATION_CACHE_LIMIT) {
-    const oldestKey = translationCache.keys().next().value;
-
-    if (oldestKey) translationCache.delete(oldestKey);
-  }
-
-  translationCache.set(key, {
-    value,
-    expiresAt: Date.now() + TRANSLATION_CACHE_TTL
-  });
-}
-
-function getRetryPause(error) {
-  const retryAfter = error.response?.headers?.['retry-after'];
-
-  if (retryAfter) {
-    const seconds = Number(retryAfter);
-
-    if (Number.isFinite(seconds) && seconds > 0) {
-      return Math.min(seconds * 1000, 5 * 60 * 1000);
-    }
-  }
-
-  return TRANSLATION_ERROR_PAUSE;
-}
-
-async function requestTranslation(text, from, to) {
-  const response = await axios.get(
-    'https://api.mymemory.translated.net/get',
-    {
-      params: {
-        q: text,
-        langpair: `${from}|${to}`
-      },
-      timeout: 12000,
-      headers: {
-        'User-Agent': 'cgamer_bot/1.0'
-      }
-    }
-  );
-
-  if (response.data?.responseStatus !== 200) {
-    const error = new Error(
-      response.data?.responseDetails || 'Ошибка сервиса перевода'
-    );
-
-    if (Number(response.data?.responseStatus) === 429) {
-      error.isRateLimit = true;
-    }
-
-    throw error;
-  }
-
-  const translated = decodeTranslation(
-    response.data?.responseData?.translatedText
-  ).trim();
-
-  if (!translated) {
-    throw new Error('Пустой ответ сервиса перевода');
-  }
-
-  return translated;
-}
-
-async function processTranslationQueue() {
-  if (translationWorkerRunning) return;
-
-  translationWorkerRunning = true;
-
+async function publishTranslation(entry) {
+  if (isShuttingDown) return;
+  const output = chatMessage(entry);
+  let sentToChat = false;
   try {
-    while (translationQueue.length > 0 && !isShuttingDown) {
-      const job = translationQueue.shift();
-
-      if (Date.now() < translationPauseUntil) {
-        await sleep(translationPauseUntil - Date.now());
-      }
-
-      const waitTime = TRANSLATION_INTERVAL -
-        (Date.now() - lastTranslationRequest);
-
-      if (waitTime > 0) {
-        await sleep(waitTime);
-      }
-
-      lastTranslationRequest = Date.now();
-
-      try {
-        const result = await requestTranslation(
-          job.text,
-          job.from,
-          job.to
-        );
-
-        setTranslationCache(job.key, result);
-        job.resolve(result);
-
-      } catch (error) {
-        const status = error.response?.status;
-
-        if (status === 429 || error.isRateLimit) {
-          translationPauseUntil = Date.now() + getRetryPause(error);
-
-          console.warn(
-            `MyMemory ограничил запросы. Пауза ${Math.ceil((translationPauseUntil - Date.now()) / 1000)} сек.`
-          );
-
-        } else {
-          console.error('Ошибка перевода:', error.message);
-        }
-
-        job.resolve(null);
-      }
-
-      translationInflight.delete(job.key);
+    await client.say(TWITCH_CHANNEL, output);
+    sentToChat = true;
+  } catch (error) {
+    console.error('Ошибка отправки перевода в Twitch:', error.message);
+  }
+  if (isShuttingDown) return;
+  const event = { ...entry, sentToChat, chatText: output };
+  if (process.connected && typeof process.send === 'function') {
+    process.send({ type: 'translation', entry: event }, error => {
+      if (error && !isShuttingDown) console.error('Не удалось передать перевод менеджеру.');
+    });
+  } else {
+    console.log('[Перевод] ' + output);
+  }
+}
+const translator = createTranslator({
+  detectAll,
+  request: createMyMemoryRequester(axios),
+  publish: publishTranslation,
+  initial: {
+    translationEnabled: process.env.CGAMER_AUTO_TRANSLATE === 'true',
+    translationTarget: process.env.CGAMER_TRANSLATION_TARGET
+  }
+});
+if (process.connected) {
+  process.on('message', message => {
+    if (message?.type === 'translation-settings') {
+      const config = translator.configure(message.settings || {});
+      console.log('Автоперевод: ' + (config.translationEnabled ? 'включён (' + config.translationTarget + ')' : 'выключен'));
     }
-
-  } finally {
-    translationWorkerRunning = false;
-
-    if (translationQueue.length > 0 && !isShuttingDown) {
-      setTimeout(processTranslationQueue, 100);
-    }
-  }
-}
-
-function translateText(text, from, to) {
-  const clean = cleanText(text);
-
-  if (!clean || clean.length > MAX_TRANSLATE_LENGTH) {
-    return Promise.resolve(null);
-  }
-
-  if (Buffer.byteLength(clean, 'utf8') > 450) {
-    return Promise.resolve(null);
-  }
-
-  const key = `${from}|${to}|${clean.toLowerCase()}`;
-
-  const cached = getTranslationCache(key);
-
-  if (cached) {
-    return Promise.resolve(cached);
-  }
-
-  if (translationInflight.has(key)) {
-    return translationInflight.get(key);
-  }
-
-  if (translationQueue.length >= TRANSLATION_QUEUE_LIMIT) {
-    console.warn('Очередь переводов заполнена.');
-    return Promise.resolve(null);
-  }
-
-  let resolvePromise;
-
-  const promise = new Promise(resolve => {
-    resolvePromise = resolve;
   });
-
-  translationInflight.set(key, promise);
-
-  translationQueue.push({
-    key,
-    text: clean,
-    from,
-    to,
-    resolve: resolvePromise
-  });
-
-  processTranslationQueue();
-
-  return promise;
+  process.on('disconnect', () => shutdown('manager disconnected'));
 }
-
-// ==================================================
-// АВТОПЕРЕВОД
-// ==================================================
-
-const autoTranslateUsers = new Map();
-const translatingUsers = new Set();
-
-async function autoTranslateToRussian(username, message) {
-  const now = Date.now();
-  const last = autoTranslateUsers.get(username) || 0;
-
-  if (now - last < AUTO_TRANSLATE_COOLDOWN) return;
-  if (translatingUsers.has(username)) return;
-  if (message.trim().length < 8) return;
-  if (message.trim().startsWith('!')) return;
-
-  autoTranslateUsers.set(username, now);
-  translatingUsers.add(username);
-
-  try {
-    const translated = await translateText(
-      message,
-      'autodetect',
-      'ru'
-    );
-
-    if (!translated) return;
-
-    const normalized = translated.trim().toLowerCase();
-    const original = message.trim().toLowerCase();
-
-    if (normalized === original) return;
-
-    say(`🌐 @${username}: ${translated.slice(0, MAX_CHAT_OUTPUT)}`);
-
-  } finally {
-    translatingUsers.delete(username);
-  }
-}
-
-// ==================================================
-// РУЧНОЙ ПЕРЕВОД НА РУССКИЙ
-// ==================================================
 
 const manualTranslateUsers = new Map();
-
-async function manualTranslateCommand(username, message) {
+function allowManualTranslation(username, message) {
+  if (!validText(message)) {
+    say(`@${username}, текст слишком длинный или пустой. Максимум ${MAX_TRANSLATE_LENGTH} байт UTF-8.`);
+    return false;
+  }
   const now = Date.now();
-  const last = manualTranslateUsers.get(username) || 0;
-
-  if (now - last < MANUAL_TRANSLATE_COOLDOWN) {
+  if (now - (manualTranslateUsers.get(username) || 0) < MANUAL_TRANSLATE_COOLDOWN) {
     say(`@${username}, подожди немного перед следующим переводом.`);
-    return;
+    return false;
   }
-
-  if (message.length > MAX_TRANSLATE_LENGTH) {
-    say(`@${username}, текст слишком длинный. Максимум ${MAX_TRANSLATE_LENGTH} символов.`);
-    return;
+  for (const [user, time] of manualTranslateUsers) {
+    if (now - time >= MANUAL_TRANSLATE_COOLDOWN) manualTranslateUsers.delete(user);
+    else break;
   }
-
+  if (manualTranslateUsers.size >= 5000) manualTranslateUsers.delete(manualTranslateUsers.keys().next().value);
   manualTranslateUsers.set(username, now);
-
-  const translated = await translateText(
-    message,
-    'autodetect',
-    'ru'
-  );
-
-  if (!translated) {
-    say(`@${username}, перевод временно недоступен. Попробуй позже.`);
-    return;
-  }
-
-  say(`🌐 Перевод для @${username}: ${translated.slice(0, MAX_CHAT_OUTPUT)}`);
+  return true;
 }
 
-// ==================================================
-// ПЕРЕВОД С РУССКОГО
-// ==================================================
+async function manualTranslateCommand(username, message) {
+  if (!allowManualTranslation(username, message)) return;
+  if (!await translator.manual(username, message, 'auto', 'ru')) {
+    say(`@${username}, язык не определён или перевод временно недоступен. Попробуй написать более длинную фразу.`);
+  }
+}
 
 async function translateFromRussianCommand(username, language, message) {
-  const lang = getLanguageCode(language);
-
-  if (!/^[a-z]{2,3}(-[A-Za-z0-9]+)?$/i.test(lang)) {
-    say(`@${username}, не удалось распознать язык.`);
+  const lang = languageCode(language);
+  if (!lang) {
+    say(`@${username}, не удалось распознать поддерживаемый язык.`);
     return;
   }
-
-  if (message.length > MAX_TRANSLATE_LENGTH) {
-    say(`@${username}, текст слишком длинный. Максимум ${MAX_TRANSLATE_LENGTH} символов.`);
-    return;
-  }
-
-  const translated = await translateText(message, 'ru', lang);
-
-  if (!translated) {
+  if (!allowManualTranslation(username, message)) return;
+  if (!await translator.manual(username, message, 'ru', lang)) {
     say(`@${username}, перевод временно недоступен.`);
-    return;
   }
-
-  say(`🌍 Перевод для @${username}: ${translated.slice(0, MAX_CHAT_OUTPUT)}`);
 }
 
 // ==================================================
@@ -1280,7 +948,7 @@ client.on('message', async (channel, tags, message, self) => {
 
   // Обычные сообщения: автоматический перевод
   if (!text.startsWith('!')) {
-    autoTranslateToRussian(username, text).catch(error => {
+    translator.auto({ username, text, tags, self }).catch(error => {
       console.error('Ошибка автоперевода:', error.message);
     });
 
@@ -1449,12 +1117,8 @@ function shutdown(signal) {
 
   saveProfiles();
 
-  // Завершаем ожидающие переводы
-  while (translationQueue.length > 0) {
-    const job = translationQueue.shift();
-    job.resolve(null);
-    translationInflight.delete(job.key);
-  }
+  // Завершаем ожидающие переводы.
+  translator.stop();
 
   const forceExit = setTimeout(() => {
     process.exit(1);

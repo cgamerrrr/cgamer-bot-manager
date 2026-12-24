@@ -1,0 +1,57 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {fork}=require('node:child_process');
+const path=require('node:path');
+const fs=require('node:fs');
+const os=require('node:os');
+const {once}=require('node:events');
+
+test('real bot message handler and child IPC: settings live, chat and manager output, self/commands ignored', {timeout:15000}, async(t)=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-test-'));
+  const child=fork(path.resolve(__dirname,'../bot.js'),[],{
+    execArgv:['-r',path.resolve(__dirname,'fixtures/mock-bot-deps.cjs')],
+    env:{...process.env,TWITCH_OAUTH:'oauth:test',DATA_FILE:path.join(dir,'fish_data.json'),PORT:'0',HOST:'127.0.0.1',CGAMER_AUTO_TRANSLATE:'false',CGAMER_TRANSLATION_TARGET:'ru'},
+    stdio:['ignore','pipe','pipe','ipc']
+  });
+  const messages=[]; let logs='';
+  child.on('message',msg=>messages.push(msg));
+  child.stdout.on('data',d=>{logs+=d;});
+  child.stderr.on('data',d=>{logs+=d;});
+  const until=async predicate=>{
+    for(let i=0;i<120;i++){const result=predicate();if(result)return result;await new Promise(r=>setTimeout(r,40));}
+    throw Error('Timed out. Child output: '+logs);
+  };
+  const send=msg=>new Promise((resolve,reject)=>child.send(msg,err=>err?reject(err):resolve()));
+  t.after(async()=>{
+    if(child.exitCode===null && child.signalCode===null){
+      const exiting=once(child,'exit');child.kill('SIGTERM');await exiting;
+    }
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  await until(()=>logs.includes('Подключено к Twitch'));
+  await send({type:'test-chat',username:'viewer',text:'Hello, how are you today?'});
+  await new Promise(r=>setTimeout(r,120));
+  assert.equal(messages.length,0,'off by default');
+  await send({type:'translation-settings',settings:{translationEnabled:true,translationTarget:'ru'}});
+  await until(()=>logs.includes('Автоперевод: включён (ru)'));
+  await send({type:'test-chat',username:'cgamer_bot',text:'Hello from the bot'});
+  await send({type:'test-chat',username:'viewer',text:'!help',self:true});
+  await send({type:'test-chat',username:'viewer',text:'!unknown'});
+  await send({type:'test-chat',username:'viewer',text:'Hello, how are you today?'});
+  const entry=await until(()=>messages.find(x=>x.type==='translation'));
+  assert.equal(entry.entry.translated,'Это тестовый перевод');
+  assert.equal(entry.entry.sentToChat,true);
+  assert.ok(messages.some(x=>x.type==='test-chat-output'&&x.text.includes('Это тестовый перевод')));
+  assert.deepEqual(messages.filter(x=>x.type==='test-provider-request').map(x=>x.pair),['en|ru']);
+  await send({type:'translation-settings',settings:{translationEnabled:false,translationTarget:'en'}});
+  await until(()=>logs.includes('Автоперевод: выключен'));
+  await send({type:'test-chat',username:'viewer2',text:'Привет, как дела?'});
+  await new Promise(r=>setTimeout(r,120));
+  assert.equal(messages.filter(x=>x.type==='test-provider-request').length,1);
+  // Same process, manual translation remains usable.
+  await send({type:'test-chat',username:'viewer2',text:'!на английский Привет, как дела?'});
+  await until(()=>messages.filter(x=>x.type==='translation').length===2);
+  assert.equal(messages.filter(x=>x.type==='translation').at(-1).entry.to,'en');
+  assert.equal(messages.filter(x=>x.type==='translation').at(-1).entry.mode,'manual');
+});

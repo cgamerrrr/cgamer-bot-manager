@@ -1,24 +1,29 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
   "license": "UNLICENSED",
   "scripts": {
-    "dev": "electron .",
+    "dev": "npm run build:bot && electron .",
     "build:bot": "esbuild bot.js --bundle --platform=node --format=cjs --target=node20 --outfile=dist/bot.bundle.cjs",
-    "build": "npm run build:bot && electron-builder --win nsis --x64"
+    "build": "npm test && npm run build:bot && electron-builder --win nsis --x64 --publish never",
+    "test": "node --test test/translator.test.js test/update-controller.test.js test/bot-integration.test.js",
+    "verify:release": "node scripts/verify-release.js"
   },
   "dependencies": {
     "axios": "^1.7.9",
-    "tmi.js": "^1.8.5",
-    "electron-updater": "^6.6.2"
+    "electron-updater": "^6.6.2",
+    "semver": "^7.7.2",
+    "tinyld": "1.3.4",
+    "tmi.js": "^1.8.5"
   },
   "devDependencies": {
     "electron": "^39.2.7",
     "electron-builder": "^26.0.12",
-    "esbuild": "^0.27.2"
+    "esbuild": "^0.27.2",
+    "js-yaml": "^4.1.1"
   },
   "build": {
     "appId": "ru.cgamer.botmanager",
@@ -30,6 +35,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "translation-config.js",
+      "update-controller.js",
       "renderer/**/*",
       "dist/bot.bundle.cjs",
       "package.json",

@@ -38,17 +38,17 @@ if %NODE_MAJOR% LSS 20 (
 
 echo.
 echo [1/3] Installing dependencies...
-call npm install --no-audit --no-fund
+call npm ci --no-audit --no-fund
 if errorlevel 1 goto failed
 
 echo.
-echo [2/3] Building bot bundle...
-call npm run build:bot
+echo [2/3] Testing and building Windows x64 installer...
+call npm run build
 if errorlevel 1 goto failed
 
 echo.
-echo [3/3] Creating Windows x64 installer...
-call npx electron-builder --win nsis --x64
+echo [3/3] Verifying installer and update metadata...
+call npm run verify:release
 if errorlevel 1 goto failed
 
 echo.

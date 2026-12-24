@@ -1,0 +1,28 @@
+// Проверка метаданных и целостности локального Windows-релиза до публикации.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const assert = require('node:assert/strict');
+const yaml = require('js-yaml');
+const pkg = require('../package.json');
+const root = path.resolve(__dirname, '..');
+const dist = path.join(root, 'dist');
+const name = 'CGamer-Bot-Manager-Setup-' + pkg.version + '.exe';
+const tag = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : null;
+if (tag) assert.equal(tag, 'v' + pkg.version, 'Git tag must match package.json version');
+const meta = yaml.load(fs.readFileSync(path.join(dist, 'latest.yml'), 'utf8'));
+assert.equal(meta.version, pkg.version);
+assert.equal(meta.path, name);
+const entry = meta.files.find(x => x.url === name);
+assert.ok(entry, 'No installer in latest.yml');
+const installer = fs.readFileSync(path.join(dist, name));
+const sha512 = crypto.createHash('sha512').update(installer).digest('base64');
+assert.equal(entry.sha512, sha512, 'Installer checksum differs from latest.yml');
+assert.equal(meta.sha512, sha512);
+assert.equal(entry.size, installer.length);
+assert.ok(fs.statSync(path.join(dist, name + '.blockmap')).size > 0, 'Missing blockmap');
+const feed = yaml.load(fs.readFileSync(path.join(dist, 'win-unpacked', 'resources', 'app-update.yml'), 'utf8'));
+const config = pkg.build.publish[0];
+for (const key of ['provider', 'repo', 'owner']) assert.equal(feed[key], config[key]);
+console.log('Release verified:', name, meta.version, installer.length, 'bytes');
