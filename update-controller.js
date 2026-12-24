@@ -2,17 +2,19 @@
 const semver = require('semver');
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-function isNewerStable(current, candidate) {
-  return !!(semver.valid(current) && semver.valid(candidate) &&
-    !semver.prerelease(candidate) && semver.gt(candidate, current));
+function isNewerVersion(current, candidate) {
+  // Разрешаем обновление на prerelease (например, 1.6.0-beta) из стабильной версии.
+  // semver.gt не допускает откат на более старую версию.
+  return !!(semver.valid(current) && semver.valid(candidate) && semver.gt(candidate, current));
 }
+const isNewerStable = isNewerVersion; // Совместимость с существующими импортами.
 
 function createUpdateController({ app, updater, onState = () => {}, onReady = () => {}, beforeInstall = () => {},
   schedule = setInterval, unschedule = clearInterval, sanitizeError=e=>e?.message||String(e) }) {
   let state = { status: 'idle', message: 'Проверка обновлений ещё не выполнялась.', version: null, percent: 0 };
   let timer = null, checking = false, installing = false, setup = false;
   const current = () => app.getVersion();
-  const isNew = version => isNewerStable(current(), version);
+  const isNew = version => isNewerVersion(current(), version);
   function update(status, message, extra = {}) {
     state = { status, message, version: null, percent: 0, ...extra };
     onState(state);
@@ -67,7 +69,7 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
     if (!app.isPackaged) { update('dev', 'Проверка обновлений доступна только в установленной версии.'); return; }
     updater.autoDownload = true;
     updater.autoInstallOnAppQuit = false;
-    updater.allowPrerelease = false;
+    updater.allowPrerelease = true;
     updater.allowDowngrade = false;
     updater.disableWebInstaller = true;
     const baseSupports = updater.isUpdateSupported;
@@ -98,4 +100,4 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
   function stop() { if (timer !== null) unschedule(timer); timer = null; }
   return { start, check, install, stop, getState: () => ({ ...state }) };
 }
-module.exports = { createUpdateController, isNewerStable, CHECK_INTERVAL_MS };
+module.exports = { createUpdateController, isNewerVersion, isNewerStable, CHECK_INTERVAL_MS };

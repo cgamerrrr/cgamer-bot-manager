@@ -13,7 +13,7 @@ test('semantic comparison incl 1.2.10, equal, older, invalid, build metadata and
     ['1.2.0','1.2.1',true],['1.2.1','1.2.1',false],['1.2.1','1.2.0',false],
     ['1.2.0','1.2.2',true],['1.2.1','1.2.2',true],['1.2.2','1.2.2',false],['1.2.2','1.2.3',true],['1.2.3','1.2.2',false],['1.2.2','1.2.1',false],
     ['1.2.9','1.2.10',true],['1.9.9','1.10.0',true],['1.2.1','foo',false],
-    ['1.2.1','1.2.1+new',false],['1.2.1','1.2.2-beta.1',false]
+    ['1.2.1','1.2.1+new',false],['1.2.1','1.2.2-beta.1',true],['1.5.0','1.6.0-beta',true],['1.6.0-beta','1.6.0',true],['1.6.0-beta','1.5.9',false]
   ]) assert.equal(isNewerStable(current,next),expected);
 });
 function fake() {
@@ -33,8 +33,8 @@ test('auto at start+6h, duplicate check blocked, download progress then install'
   assert.equal(updater.autoDownload,true);
   assert.equal(updater.autoInstallOnAppQuit,false);
   assert.equal(updater.allowDowngrade,false);
-  assert.equal(updater.allowPrerelease,false);
-  assert.equal(updater.isUpdateSupported({version:'1.2.2-beta.0'}),false);
+  assert.equal(updater.allowPrerelease,true);
+  assert.equal(updater.isUpdateSupported({version:'1.2.2-beta.0'}),true);
   assert.equal(f.stats().scheduled.ms,CHECK_INTERVAL_MS);
   controller.check();
   assert.equal(f.stats().checks,1);
@@ -98,6 +98,7 @@ test('release version matches dependency lock and updater accepts the new releas
   assert.equal(pkg.version,lock.version);
   assert.equal(pkg.version,lock.packages[''].version);
   assert.equal(isNewerStable('1.2.1',pkg.version),true);
+  assert.equal(isNewerStable('1.5.0','1.6.0-beta'),true);
   assert.equal(isNewerStable('1.3.0',pkg.version),true);
   assert.equal(isNewerStable(pkg.version,pkg.version),false);
 });
