@@ -34,6 +34,7 @@ test('real bot message handler and child IPC: settings live, chat and manager ou
   await new Promise(r=>setTimeout(r,120));
   assert.equal(messages.filter(x=>x.type==='translation'||x.type==='test-provider-request').length,0,'off by default');
   assert.ok(messages.some(x=>x.type==='connection'&&x.state==='connected'));
+  await until(()=>messages.some(x=>x.type==='room-status'&&x.joined===true));
   await send({type:'translation-settings',settings:{translationEnabled:true,translationTarget:'ru'}});
   await until(()=>logs.includes('Автоперевод: включён (ru)'));
   await send({type:'test-chat',username:'cgamer_bot',text:'Hello from the bot'});
@@ -63,12 +64,12 @@ test('real bot message handler and child IPC: settings live, chat and manager ou
   await send({type:'runtime-settings',settings:{disabledCommands:[]}});
   await send({type:'test-chat',username:'visitor',text:'!help'});
   await until(()=>messages.filter(x=>x.type==='test-chat-output').length>before);
-  await send({type:'automation-settings',settings:{customCommands:[{name:'!social',reply:'Example link for @{user}',role:'moderator'}]}});
+  await send({type:'automation-settings',settings:{customCommands:[{name:'!social',reply:'Example link for @{user} {arg1}',role:'moderator'}]}});
   await send({type:'test-chat',tags:{username:'visitor',mod:false},text:'!social'});
   await new Promise(r=>setTimeout(r,120));
   assert.ok(!messages.some(x=>x.type==='test-chat-output'&&x.text.includes('Example link')));
-  await send({type:'test-chat',tags:{username:'modtest',mod:true},text:'!social'});
-  await until(()=>messages.some(x=>x.type==='test-chat-output'&&x.text==='Example link for @modtest'));
+  await send({type:'test-chat',tags:{username:'modtest',mod:true},text:'!social welcome'});
+  await until(()=>messages.some(x=>x.type==='test-chat-output'&&x.text==='Example link for @modtest welcome'));
   await until(()=>messages.some(x=>x.type==='metrics'&&x.stats.commands>=3));
 
 

@@ -1,0 +1,44 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {EventEmitter}=require('node:events');
+const Module=require('node:module');
+test('real main IPC: quick switch, secret-free backups, diagnostic and persistent log across initial load',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-main-')),handlers=new Map();
+ const app=new EventEmitter();Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){},isPackaged:false});
+ class Window extends EventEmitter{constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{send(){},setZoomFactor(){},setWindowOpenHandler(){}});}loadFile(){}isDestroyed(){return false;}}
+ class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
+ const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(k,v)=>handlers.set(k,v)},nativeImage:{createFromDataURL:()=>({})},safeStorage:{isEncryptionAvailable:()=>true,decryptString:x=>x.toString(),encryptString:x=>Buffer.from(x)},Notification:{isSupported:()=>false},dialog:{},shell:{},clipboard:{}};
+ const load=Module._load;
+ const token='oauth:secret123456';
+ fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({autoStartBot:false,oauthEncrypted:Buffer.from(token).toString('base64'),botUsername:'demo_bot',providerKeys:{deepl:Buffer.from('provider-secret').toString('base64')}}));
+ fs.writeFileSync(path.join(dir,'events.json'),JSON.stringify([{time:'2026-12-23T10:00:00Z',level:'info',message:'Previous '+token}]));
+ fs.writeFileSync(path.join(dir,'settings-before-update.json'),JSON.stringify({oauthEncrypted:'oldcipher',providerKeys:{deepl:'oldkey'},theme:'light'}));
+ Module._load=function(request,...args){
+  if(request==='electron')return electron;
+  if(request==='electron-updater')return {autoUpdater:{}};
+  if(request==='axios')return {get:async()=>({data:{login:'demo_bot',scopes:['chat:read','chat:edit'],expires_in:120}})};
+  return load.call(this,request,...args);
+ };
+ try{
+  require('../main');
+  await new Promise(r=>setImmediate(r));
+  const call=(key,v)=>handlers.get(key)({},v);
+  const initial=await call('get-initial');
+  assert.equal(initial.version,'1.4.0');assert.equal(initial.settings.hasToken,true);assert.ok(!JSON.stringify(initial).includes('secret123456'));assert.match(initial.logs[0].message,/скрыто/);
+  assert.equal((await call('quick-settings',{commandsEnabled:false})).ok,true);
+  assert.equal((await call('quick-settings',{oauth:'bad'})).ok,false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).commandsEnabled,false);
+  assert.equal((await call('settings-backup')).ok,true);
+  for(const name of fs.readdirSync(path.join(dir,'backups'))){const raw=fs.readFileSync(path.join(dir,'backups',name),'utf8');assert.doesNotMatch(raw,/oauthEncrypted|providerKeys|secret123456|provider-secret/);}
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings-before-update.json'))).format,'cgamer-preferences');
+  const diag=await call('twitch-diagnostic');
+  assert.equal(diag.result.token.ok,true);assert.equal(diag.result.joined,false);assert.equal((await call('twitch-diagnostic')).ok,false);
+ }finally{
+  app.emit('before-quit',{preventDefault(){}});
+  await new Promise(r=>setImmediate(r));
+  const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
+  Module._load=load;fs.rmSync(dir,{recursive:true,force:true});
+ }
+});

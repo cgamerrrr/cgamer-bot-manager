@@ -27,7 +27,7 @@ test('commands, global cooldown, role, welcome, spam and timers',()=>{
  assert.equal(controller.command('!hello','one',{mod:true}),true);assert.equal(sent.at(-1),'Hello @one');
  controller.command('!hello','two',{mod:true});assert.equal(sent.length,2);
  assert.equal(controller.permits('!помощь',{},'one'),false);assert.equal(controller.permits('!помощь',{},'owner'),true);
- time=120000;controller.tick();assert.equal(sent.at(-1),'Periodic message');assert.equal(metrics.timers,1);
+ time=120000;controller.chat('one','another ordinary message',{});controller.tick();assert.equal(sent.at(-1),'Periodic message');assert.equal(metrics.timers,1);
  controller.setOnline(false);time+=120000;controller.tick();assert.equal(metrics.timers,1);
 });
 test('Twitch token validation checks login, scope, revocation, network and never returns secret',async()=>{

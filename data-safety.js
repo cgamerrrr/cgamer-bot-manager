@@ -11,7 +11,7 @@ function preferences(v={}){
  ...normalizeRuntime(v),...normalizeAutomation(v),...normalizeTranslationSettings(v),...normalizeProvider(v)};
 }
 function redact(text,secrets=[]){
- let result=String(text).replace(/oauth:[a-z0-9]+/gi,'[скрыто]').replace(/(?:Bearer|DeepL-Auth-Key)\s+[^\s,;"']+/gi,'[скрыто]');
+ let result=String(text).replace(/([?&](?:api_key|access_token|auth_key|token|key|client_secret)=)[^&\s#]+/gi,'$1[скрыто]').replace(/oauth:[a-z0-9]+/gi,'[скрыто]').replace(/(?:Bearer|DeepL-Auth-Key)\s+[^\s,;"']+/gi,'[скрыто]');
  for(const s of secrets.filter(x=>typeof x==='string'&&x.length>=4).sort((a,b)=>b.length-a.length))result=result.split(s).join('[скрыто]');
  return result;
 }

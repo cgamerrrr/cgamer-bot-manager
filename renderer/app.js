@@ -57,7 +57,7 @@ const commandGroups = [
   ['!помощь / !help','Список доступных команд'],['!профиль / !profile','Профиль игрока, уровень и улов'],['!баланс / !balance','Баланс монет и опыт'],['!рыбалка / !рыба / !fish','Поймать рыбу и получить награду'],['!ежедневно / !daily','Ежедневная награда'],['!магазин / !shop','Посмотреть магазин удочек'],['!купить / !buy','Купить улучшенную или золотую удочку'],['!топ / !top','Рейтинг по количеству монет'],['!топрыбаки / !fishtop','Рейтинг рыбаков'],['!погода / !weather [город]','Текущая погода'],['!время / !time [город]','Местное время в городе'],['!курс / !rate [валюта]','Курс валюты по данным ЦБ РФ'],['!конверт / !money [сумма] [валюта]','Конвертация валюты в рубли'],['!перевод / !translate [текст]','Перевод сообщения на русский'],['!на [язык] [текст]','Перевод с русского на выбранный язык']
 ];
 function toast(text){const el=$('toast');el.textContent=text;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3500)}
-function logRow(entry){const row=document.createElement('div');row.className='log-entry';for(const [cls,txt] of [['log-time',new Date(entry.time).toLocaleTimeString('ru-RU')],['log-level '+entry.level,entry.level],['log-message',entry.message]]){const span=document.createElement('span');span.className=cls;span.textContent=txt;row.append(span);}return row;}
+function logRow(entry){const row=document.createElement('div');row.className='log-entry';for(const [cls,txt] of [['log-time',new Date(entry.time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})],['log-level '+entry.level,entry.level],['log-message',entry.message]]){const span=document.createElement('span');span.className=cls;span.textContent=txt;row.append(span);}return row;}
 function matchesLog(e){return ($('logLevel').value==='all'||e.level===$('logLevel').value)&&e.message.toLowerCase().includes($('logQuery').value.toLowerCase());}
 function renderLogs(){const target=$('allLogs');target.replaceChildren(...logEntries.filter(e=>e.id>clearedLogId&&matchesLog(e)).map(logRow));if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по фильтру.'}));target.scrollTop=target.scrollHeight;}
 function addLog(entry){if(logEntries.some(e=>e.id===entry.id))return;logEntries.push(entry);logEntries.sort((a,b)=>a.id-b.id);if(logEntries.length>2000)logEntries.shift();const target=$('recentLogs');target.replaceChildren(...logEntries.slice(-5).map(logRow));renderLogs();}
@@ -71,8 +71,8 @@ function field(label,control){const el=document.createElement('label');el.append
 function control(type,value,options={}){const el=document.createElement('input');el.type=type;if(type==='checkbox')el.checked=!!value;else el.value=value??'';Object.assign(el,options);return el;}
 function rowEditor(type,row={}){
  const el=document.createElement('div');el.className='editor-row '+(type==='timer'?'timer-row':'');
- const fields=type==='timer'?{text:control('text',row.text,{maxLength:350}),minutes:control('number',row.minutes??10,{min:2,max:1440}),minMessages:control('number',row.minMessages??5,{min:0,max:1000}),enabled:control('checkbox',row.enabled??false)}:{name:control('text',row.name,{placeholder:'!discord',maxLength:33}),reply:control('text',row.reply,{maxLength:350}),role:roleSelect(row.role),cooldown:control('number',row.cooldown??5000,{min:1000,max:600000}),enabled:control('checkbox',row.enabled??true)};
- const labels={name:'Команда',reply:'Ответ',role:'Доступ',cooldown:'Пауза, мс',text:'Сообщение',minutes:'Минуты',minMessages:'Сообщений',enabled:'Вкл.'};
+ const fields=type==='timer'?{text:control('text',row.text,{maxLength:350}),minutes:control('number',row.minutes??10,{min:2,max:1440}),minMessages:control('number',row.minMessages??5,{min:0,max:1000}),activityWindow:control('number',row.activityWindow??5,{min:1,max:60}),enabled:control('checkbox',row.enabled??false)}:{name:control('text',row.name,{placeholder:'!discord',maxLength:33}),reply:control('text',row.reply,{maxLength:350}),role:roleSelect(row.role),cooldown:control('number',row.cooldown??5000,{min:1000,max:600000}),enabled:control('checkbox',row.enabled??true)};
+ const labels={name:'Команда',reply:'Ответ',role:'Доступ',cooldown:'Пауза, мс',text:'Сообщение',minutes:'Минуты',minMessages:'Сообщений',activityWindow:'Окно, мин',enabled:'Вкл.'};
  for(const [key,input] of Object.entries(fields)){input.dataset.field=key;el.append(field(labels[key],input));}
  const remove=document.createElement('button');remove.className='btn secondary';remove.type='button';remove.textContent='Удалить';remove.onclick=()=>el.remove();el.append(remove);return el;
 }
@@ -91,6 +91,21 @@ function populateExtra(s){
 }
 async function saveAppearance(){document.documentElement.dataset.theme=$('theme').value;if(!ready)return;try{const r=await window.cgamer.saveAppearance({theme:$('theme').value,zoom:Number($('zoom').value)});if(!r.ok)toast(r.message);}catch{toast('Не удалось сохранить внешний вид.');}}
 $('theme').onchange=saveAppearance;$('zoom').onchange=saveAppearance;
+const quickKeys=['commandsEnabled','timersEnabled','translationEnabled','greetEnabled','antiSpam','notificationsEnabled'];
+const quickId=key=>'quick'+key[0].toUpperCase()+key.slice(1);
+let quickValues={},quickBusy=false,saving=false;
+function syncQuick(s){for(const key of quickKeys){quickValues[key]=!!s[key];$(quickId(key)).checked=quickValues[key];}}
+function lockQuick(){for(const key of quickKeys)$(quickId(key)).disabled=!ready||quickBusy||saving;$('saveSettings').disabled=!ready||quickBusy||saving;}
+for(const key of quickKeys){
+ $(quickId(key)).onchange=async()=>{
+  const el=$(quickId(key));const requested=el.checked;quickBusy=true;lockQuick();
+  try{const r=await window.cgamer.quickSettings({[key]:requested});
+   if(r.ok){quickValues[key]=r.value;if($(key))$(key).checked=r.value;if(key==='translationEnabled'){savedTranslation.translationEnabled=r.value;updateTranslationSummary();}}
+   toast(r.message);
+  }catch{toast('Не удалось сохранить настройку.');}
+  finally{el.checked=quickValues[key];quickBusy=false;lockQuick();}
+ };
+}
 let latestMetrics={};
 function renderMetrics(m){latestMetrics=m||{};
  for(const k of ['messages','participants','commands','translations','ignored','reconnects','requests','characters','cacheHits','fallbacks'])$('stat'+k[0].toUpperCase()+k.slice(1)).textContent=(m?.[k]||0).toLocaleString('ru-RU');
@@ -102,6 +117,15 @@ $('refreshFaults').onclick=async()=>{try{renderFaults(await window.cgamer.getFau
 $('findSetting').onclick=()=>{const q=$('settingsSearch').value.trim().toLowerCase();if(!q)return;for(const el of $('page-settings').querySelectorAll('label,.setting-title,.data-actions')){if(el.textContent.toLowerCase().includes(q)){el.scrollIntoView({behavior:'smooth',block:'center'});el.querySelector('input,select,button')?.focus({preventScroll:true});return;}}toast('Настройка не найдена.');};
 $('settingsSearch').onkeydown=e=>{if(e.key==='Enter')$('findSetting').click();};
 const action=(id,fn)=>{$(id).onclick=async()=>{const b=$(id);b.disabled=true;try{const r=await fn();if(r?.message)toast(r.message);}catch{toast('Операция не выполнена.');}finally{b.disabled=false;}};};
+action('settingsBackup',()=>window.cgamer.settingsBackup());
+action('runDiagnostic',async()=>{
+ const r=await window.cgamer.twitchDiagnostic();if(!r.ok)return r;
+ const d=r.result;
+ const labels={connected:'Подключён',stopped:'Остановлен',connecting:'Подключение',reconnecting:'Переподключение',disconnected:'Нет связи','auth-error':'Ошибка авторизации',stopping:'Остановка'};
+ const lines=[d.token.message,'Процесс / IRC: '+(labels[d.state]||'Неизвестно'),'Вход в канал: '+(d.joined?'Подтверждён':'Не подтверждён'),'Задержка: '+(d.latency===null?'Нет измерения':d.latency+' мс'),...(d.token.ok?['Срок токена: '+(d.token.expiresIn>0?Math.floor(d.token.expiresIn/60)+' мин.':'Не указан')]:[]),d.advice,'Проверено: '+new Date(d.checkedAt).toLocaleTimeString('ru-RU')];
+ $('diagnosticResult').replaceChildren(...lines.map(line=>Object.assign(document.createElement('div'),{textContent:line})));
+ return {message:'Диагностика завершена.'};
+});
 action('tokenTest',()=>window.cgamer.tokenTest({oauth:$('oauth').value,botUsername:$('botUsername').value.trim()}));
 action('providerTest',()=>window.cgamer.providerTest());
 action('copyDiagnostic',()=>window.cgamer.copyDiagnostic());
@@ -119,11 +143,13 @@ $('saveCommands').onclick=()=>{if(ready)$('saveSettings').click();};
 function syncProviderFields(){const p=$('translationProvider').value;$('libreFields').hidden=p!=='libretranslate';$('providerKeyFields').hidden=p==='mymemory';$('providerKey').value='';}
 $('translationProvider').onchange=syncProviderFields;
 $('restartBtn').onclick=async()=>{try{toast((await window.cgamer.stop()).message);for(let i=0;i<60&&currentStatus.running;i++)await new Promise(r=>setTimeout(r,100));if(currentStatus.running)return toast('Бот ещё завершает работу.');toast((await window.cgamer.start()).message);}catch{toast('Ошибка перезапуска.');}};
-$('startBtn').addEventListener('click',async()=>{const r=await window.cgamer.start();toast(r.message)});$('stopBtn').addEventListener('click',async()=>{const r=await window.cgamer.stop();toast(r.message)});
+$('startBtn').addEventListener('click',async()=>{try{const r=await window.cgamer.start();toast(r.message);}catch{toast('Не удалось запустить бота.');}});$('stopBtn').addEventListener('click',async()=>{try{const r=await window.cgamer.stop();toast(r.message);}catch{toast('Не удалось остановить бота.');}});
 $('saveSettings').addEventListener('click', async () => {
   const btn = $('saveSettings');
-  btn.disabled = true;
+  if(saving||quickBusy||!ready)return;
+  saving=true;lockQuick();
   const input = {
+    commandsEnabled:quickValues.commandsEnabled,timersEnabled:quickValues.timersEnabled,
     customCommands:readRows('customCommands'),timers:readRows('timers'),
     commandRoles:Object.fromEntries(Array.from(document.querySelectorAll('[data-role]'),x=>[x.dataset.role,x.value])),
     antiSpam:$('antiSpam').checked,ignoreLinks:$('ignoreLinks').checked,greetEnabled:$('greetEnabled').checked,greetText:$('greetText').value,
@@ -144,12 +170,13 @@ $('saveSettings').addEventListener('click', async () => {
       $('oauth').value = ''; $('providerKey').value='';
       $('setupPrompt').hidden=!!r.hasToken;
       $('tokenHint').textContent = r.hasToken ? 'OAuth-токен сохранён в защищённом хранилище Windows.' : 'Токен ещё не добавлен. Вставь значение, начинающееся с oauth:.';
+      syncQuick(input);
       savedTranslation = { translationEnabled: input.translationEnabled, translationTarget: input.translationTarget };
       updateTranslationSummary();
     }
     toast(r.message);
-  } catch (error) { toast('Не удалось сохранить настройки: ' + error.message); }
-  finally { btn.disabled = false; }
+  } catch { toast('Не удалось сохранить настройки.'); }
+  finally { saving=false;lockQuick(); }
 });
 $('backupBtn').addEventListener('click',async()=>{const r=await window.cgamer.backup();toast(r.message)});$('folderBtn').addEventListener('click',()=>window.cgamer.openDataFolder());$('openFolder').addEventListener('click',()=>window.cgamer.openDataFolder());$('clearLogs').addEventListener('click',()=>{clearedLogId=logEntries.at(-1)?.id||0;renderLogs();});
 window.cgamer.onLog(addLog);window.cgamer.onStatus(updateStatus);
@@ -157,7 +184,7 @@ window.cgamer.initial().then(data => {
   updateStatus(data.status); updateUpdateUI(data.update);
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
-  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderFaults(data.faults);syncProviderFields();ready=true;
+  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
   $('appVersion').textContent = `Версия ${data.version}`;
   $('currentVersion').textContent = `Установленная версия: ${data.version}`;
   $('autoStartBot').checked = data.settings.autoStartBot;
@@ -177,7 +204,7 @@ window.cgamer.initial().then(data => {
   $('profileState').textContent = 'Локально';
   if (data.logs.length) { for(const entry of data.logs)if(!logEntries.some(e=>e.id===entry.id))logEntries.push(entry); logEntries.sort((a,b)=>a.id-b.id);logEntries=logEntries.slice(-2000); $('recentLogs').replaceChildren(...logEntries.slice(-5).map(logRow));renderLogs(); }
   data.translations.forEach(addTranslation);
-}).catch(e => toast(`Ошибка интерфейса: ${e.message}`));
+}).catch(()=>toast('Не удалось загрузить интерфейс. Перезапусти менеджер.'));
 
 function updateUpdateUI(u) {
   if (!u) return;

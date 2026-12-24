@@ -8,7 +8,7 @@ function isNewerStable(current, candidate) {
 }
 
 function createUpdateController({ app, updater, onState = () => {}, onReady = () => {}, beforeInstall = () => {},
-  schedule = setInterval, unschedule = clearInterval }) {
+  schedule = setInterval, unschedule = clearInterval, sanitizeError=e=>e?.message||String(e) }) {
   let state = { status: 'idle', message: 'Проверка обновлений ещё не выполнялась.', version: null, percent: 0 };
   let timer = null, checking = false, installing = false, setup = false;
   const current = () => app.getVersion();
@@ -25,7 +25,7 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
   }
   function fail(error) {
     checking = false;
-    const message = 'Ошибка обновления: ' + (error?.message || String(error));
+    const message = 'Ошибка обновления: ' + sanitizeError(error);
     if (state.status !== 'error' || state.message !== message) update('error', message);
   }
   function check() {

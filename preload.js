@@ -1,6 +1,9 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
+  quickSettings: value=>ipcRenderer.invoke('quick-settings',value),
+  twitchDiagnostic: ()=>ipcRenderer.invoke('twitch-diagnostic'),
+  settingsBackup: ()=>ipcRenderer.invoke('settings-backup'),
   initial: () => ipcRenderer.invoke('get-initial'),
   start: () => ipcRenderer.invoke('bot-start'),
   stop: () => ipcRenderer.invoke('bot-stop'),

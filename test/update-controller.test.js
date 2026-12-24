@@ -98,6 +98,7 @@ test('release version matches dependency lock and updater accepts the new releas
   assert.equal(pkg.version,lock.version);
   assert.equal(pkg.version,lock.packages[''].version);
   assert.equal(isNewerStable('1.2.1',pkg.version),true);
+  assert.equal(isNewerStable('1.3.0',pkg.version),true);
   assert.equal(isNewerStable(pkg.version,pkg.version),false);
 });
 

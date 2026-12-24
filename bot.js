@@ -18,6 +18,7 @@ const {normalizeRuntime,commandPolicy,createReconnectController,COMMAND_GROUPS}=
 const {createProviderRequester}=require('./translation-providers');
 const {createAutomation}=require('./automation');
 const {validateTwitchToken}=require('./token-check');
+let roomJoined=false;
 let automationConfig=JSON.parse(process.env.CGAMER_AUTOMATION||'{}');
 const stats={messages:0,participants:0,commands:0,translations:0,ignored:0,timers:0,requests:0,characters:0,cacheHits:0,fallbacks:0,reconnects:0,latency:null};
 const metric=(key,amount=1)=>{if(Object.hasOwn(stats,key))stats[key]+=amount;};
@@ -142,7 +143,7 @@ function sendChat(message){
  return new Promise(done=>{outQueue.push({text:bounded,done,at:Date.now()});void drainOutput();});
 }
 function say(message){void sendChat(message);}
-const automation=createAutomation({initial:automationConfig,send:say,channel:CHANNEL,record:metric});
+const automation=createAutomation({initial:automationConfig,send:sendChat,channel:CHANNEL,record:metric,onError:()=>console.error("Ошибка автоматизации.")});
 const automationTimer=setInterval(()=>automation.tick(),1000);automationTimer.unref();
 
 // ==================================================
@@ -688,7 +689,7 @@ async function currencyCommand(username, currency) {
     say(`💱 ${item.Name}: ${rate.toFixed(2)} RUB за 1 ${code}. По данным ЦБ РФ.`);
 
   } catch (error) {
-    console.error('Ошибка курса валют:', error.message);
+    console.error('Ошибка курса валют:', 'Сервис недоступен.');
     say('Не удалось получить курс валют.');
   }
 }
@@ -721,7 +722,7 @@ async function convertCommand(username, amount, currency) {
     say(`💰 ${formatNumber(value)} ${code} ≈ ${result.toFixed(2)} RUB. По данным ЦБ РФ.`);
 
   } catch (error) {
-    console.error('Ошибка конвертации:', error.message);
+    console.error('Ошибка конвертации:', 'Сервис недоступен.');
     say('Не удалось выполнить конвертацию.');
   }
 }
@@ -764,7 +765,7 @@ async function weatherCommand(username, city) {
     say(`🌤️ ${city}: ${description}, температура ${current.temp_C}°C, ощущается как ${current.FeelsLikeC}°C, влажность ${current.humidity}%, ветер ${current.windspeedKmph} км/ч.`);
 
   } catch (error) {
-    console.error('Ошибка погоды:', error.message);
+    console.error('Ошибка погоды:', 'Сервис недоступен.');
     say(`@${username}, не удалось получить погоду для ${city}.`);
   }
 }
@@ -910,7 +911,7 @@ function timeCommand(username, city) {
     say(`🕒 ${city}: ${time}, ${date}.`);
 
   } catch (error) {
-    console.error('Ошибка времени:', error.message);
+    console.error('Ошибка времени:', 'Сервис недоступен.');
     say('Не удалось определить время.');
   }
 }
@@ -985,7 +986,7 @@ client.on('message', async (channel, tags, message, self) => {
   const command = parts[0].toLowerCase();
   const args = parts.slice(1);
 
-  if(automation.command(command,username,tags))return;
+  if(automation.command(command,username,tags,args))return;
   const policy=commandPolicy(command,runtime);
   if (!policy?.enabled || !automation.permits(policy.key,tags,username) || isOnCooldown(username, policy.key, policy.cooldown)) return;
   metric('commands');
@@ -1102,7 +1103,7 @@ client.on('message', async (channel, tags, message, self) => {
     }
 
   } catch (error) {
-    console.error(`Ошибка команды ${command}:`, error.message);
+    console.error("Не удалось выполнить команду.");
   }
 });
 
@@ -1114,9 +1115,10 @@ loadProfiles();
 
 function connectionEvent(state,detail={}) {
  if(process.connected)process.send({type:'connection',state,detail},()=>{});
- automation.setOnline(state==='connected');
+ automation.setOnline(state==='connected'&&roomJoined);
  if(state==='reconnecting')metric('reconnects');
- if(state!=='connected')stats.latency=null;
+ if(state!=='connected'){stats.latency=null;roomJoined=false;}
+ if(process.connected)process.send({type:'room-status',joined:roomJoined},()=>{});
  sendStats();
  if(state==='reconnecting')console.log('Переподключение Twitch через '+Math.round(detail.delay/1000)+' сек., попытка '+detail.attempt);
  if(state==='auth-error')console.error('Ошибка Twitch: проверь логин и OAuth-токен. Повторные попытки остановлены.');
@@ -1144,6 +1146,8 @@ client.on('connected', (address, port) => {
   console.log(`Бот работает в канале ${CHANNEL}`);
 });
 
+client.on('join',(channel,username,self)=>{if(self&&String(channel).toLowerCase()===TWITCH_CHANNEL.toLowerCase()){roomJoined=true;automation.setOnline(true);if(process.connected)process.send({type:'room-status',joined:true},()=>{});}});
+client.on('part',(channel,username,self)=>{if(self&&String(channel).toLowerCase()===TWITCH_CHANNEL.toLowerCase()){roomJoined=false;automation.setOnline(false);if(process.connected)process.send({type:'room-status',joined:false},()=>{});}});
 client.on('disconnected', reason => {
   console.log('Отключение от Twitch:', authError(reason)?'Ошибка авторизации':'соединение потеряно');
   if(authError(reason))reconnect.authFailed();else reconnect.disconnected(String(reason)==='Connection closed.'?'server-reconnect':'offline');

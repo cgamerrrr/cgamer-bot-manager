@@ -10,7 +10,7 @@ class MockClient extends EventEmitter {
       if(msg?.type==='test-chat')this.emit('message','#cgamer__',msg.tags||{username:msg.username},msg.text,!!msg.self);
     });
   }
-  async connect(){this.emit('connected','test',443);}
+  async connect(){this.emit('connected','test',443);this.emit('join','#cgamer__','cgamer_bot',true);}
   async disconnect(){this.emit('disconnected','test');}
   async say(channel,text){process.send({type:'test-chat-output',channel,text});}
 }

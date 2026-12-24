@@ -3,6 +3,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, safeStorage, dialo
 const axios=require('axios');
 const {normalizeAutomation}=require('./automation');
 const {preferences,redact,readJson,atomicJson,validateProfiles,exportPreferences,importPreferences}=require('./data-safety');
+const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis}=require('./manager-resilience');
 const {validateTwitchToken}=require('./token-check');
 const {createProviderRequester}=require('./translation-providers');
 const { spawn } = require('child_process');
@@ -27,7 +28,7 @@ let twitchWasDisconnected = false;
 let twitchConnected = false;
 let connectionState='stopped';
 let connectionDetail={};
-let logId=0;
+let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
 let metrics={}, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
 const faultPath=()=>path.join(dataDir,'fault-history.json');
 const sendMetrics=()=>{if(win&&!win.isDestroyed())win.webContents.send('metrics',{...metrics,connectionSince});};
@@ -44,15 +45,23 @@ const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
+const journalPath=path.join(dataDir,'events.json');
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 let settings = {oauthEncrypted:'',providerKeys:{},...preferences()};
 
+function flushJournal(){
+ clearTimeout(logTimer);logTimer=null;
+ try{saveLogs(journalPath,logBuffer,secretValues);logWriteWarned=false;}
+ catch{if(!logWriteWarned){logWriteWarned=true;const entry={id:++logId,time:new Date().toISOString(),level:'warn',message:'Не удалось сохранить журнал на диск. Проверь доступное место и права записи.'};logBuffer.push(entry);logBuffer=logBuffer.slice(-MAX_LOG_LINES);if(win&&!win.isDestroyed())win.webContents.send('log-entry',entry);}}
+}
+function queueJournal(){if(logTimer===null)logTimer=setTimeout(flushJournal,1000);}
 function log(level, message) {
   const text=redact(message,secretValues).slice(0,2000);
   const entry = { id:++logId,time:new Date().toISOString(),level,message:text };
   logBuffer.push(entry);
   if(logBuffer.length>MAX_LOG_LINES)logBuffer.shift();
+  queueJournal();
   if(win&&!win.isDestroyed())win.webContents.send('log-entry',entry);
   if(level==='error'&&/критическая ошибка|ошибка запуска процесса/i.test(text))notify('Ошибка CGamer Bot',text,'bot-error');
 }
@@ -60,7 +69,7 @@ function handleConnection(state,detail={}){
   const previous=connectionState;
   connectionState=state;connectionDetail=detail;
   if(state==='connected'&&previous!=='connected')connectionSince=Date.now();
-  if(state!=='connected')connectionSince=null;
+  if(state!=='connected'){connectionSince=null;roomJoined=false;}
   if(state==='auth-error'||(state==='disconnected'&&previous==='connected'))recordFault(state);
   sendMetrics();
   twitchConnected=state==='connected';
@@ -94,14 +103,17 @@ function createAutomaticBackup() {
     return true;
   } catch (e) {
     log('error', `Не удалось создать автоматическую резервную копию: ${e.message}`);
-    notify('Ошибка резервного копирования', e.message);
+    notify('Ошибка резервного копирования', 'Не удалось сохранить проверенную копию профилей.');
     return false;
   }
 }
+function automaticSettingsBackup(){
+ try{backupSettings(dataDir,settings,secretValues);return true;}catch{log('warn','Не удалось создать резервную копию настроек.');return false;}
+}
 function startBackupSchedule() {
-  createAutomaticBackup();
+  automaticSettingsBackup();createAutomaticBackup();
   clearInterval(backupTimer);
-  backupTimer = setInterval(createAutomaticBackup, BACKUP_INTERVAL_MS);
+  backupTimer = setInterval(()=>{automaticSettingsBackup();createAutomaticBackup();}, BACKUP_INTERVAL_MS);
   backupTimer.unref?.();
 }
 function loadSettings() {
@@ -111,9 +123,15 @@ function loadSettings() {
   settings = { ...settings, ...preferences(settings) };
   try{faults=readJson(faultPath()).filter(x=>['auth-error','disconnected','crash'].includes(x.kind)).slice(-100);}catch{faults=[];}
   refreshSecrets();
+  for(const name of ['settings-previous.json','settings-before-update.json','settings-before-import.json']){
+   const file=path.join(dataDir,name);
+   try{if(fs.existsSync(file)){const old=readJson(file);if(old?.format!=='cgamer-preferences')atomicJson(file,safePreferences(old,secretValues));}}catch{log('warn','Не удалось обновить формат старой копии настроек.');}
+  }
+  try{const previous=loadLogs(journalPath,secretValues);const early=logBuffer;logBuffer=previous;logId=previous.length;for(const entry of early)logBuffer.push({...entry,id:++logId,message:redact(entry.message,secretValues)});logBuffer=logBuffer.slice(-MAX_LOG_LINES);}
+  catch{log('warn','Не удалось прочитать сохранённый журнал.');}
 }
 function saveSettings() {
-  if(fs.existsSync(configPath)){try{atomicJson(path.join(dataDir,'settings-previous.json'),readJson(configPath));}catch{log('warn','Не удалось сохранить предыдущую конфигурацию.');}}
+  if(fs.existsSync(configPath)){try{atomicJson(path.join(dataDir,'settings-previous.json'),safePreferences(readJson(configPath),secretValues));}catch{log('warn','Не удалось сохранить предыдущую конфигурацию.');}}
   atomicJson(configPath,settings);
 }
 function getToken() {
@@ -150,7 +168,7 @@ function startBot(isAutomaticRestart = false) {
   clearTimeout(restartTimer);restartTimer=null;
   if (!isAutomaticRestart) restartAttempt = 0;
   twitchConnected = false;
-  connectionState='connecting';metrics={};sendMetrics();refreshSecrets();
+  connectionState='connecting';roomJoined=false;metrics={};sendMetrics();refreshSecrets();
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1',
     CGAMER_AUTO_TRANSLATE: String(settings.translationEnabled),
     CGAMER_TRANSLATION_TARGET: settings.translationTarget,
@@ -161,6 +179,7 @@ function startBot(isAutomaticRestart = false) {
     const child = spawn(process.execPath, [file], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
     bot = child;
     const startedAt = Date.now();
+    activeConnectionSettings={username:settings.botUsername,channel:settings.twitchChannel,token:settings.oauthEncrypted};
     log('info', 'Запуск cgamer_bot…');
     // readline сохраняет UTF-8 и целые строки при разделении stdout на части.
     readline.createInterface({ input: child.stdout }).on('line', line => { if (line) log(/warn|переподключение|отключение от twitch|пауза перевода|лимит переводчика/i.test(line)?'warn':'info', line); });
@@ -168,6 +187,7 @@ function startBot(isAutomaticRestart = false) {
     child.on('message', message => {
       if(child!==bot)return;
       if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;sendMetrics();return;}
+      if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
       if(message?.type==='connection'){if(!stoppingByUser)handleConnection(message.state,message.detail);return;}
       if(message?.type !== 'translation' || !message.entry) return;
       const item = message.entry;
@@ -189,8 +209,8 @@ function startBot(isAutomaticRestart = false) {
       const wasExpected = stoppingByUser || quitting;
       const crashed = !wasExpected;
       if (bot !== child) return;
-      bot = null; clearTimeout(stoppingTimer);
-      twitchConnected = false; connectionState='stopped';connectionSince=null;sendMetrics();
+      bot = null; activeConnectionSettings=null;clearTimeout(stoppingTimer);
+      twitchConnected = false; roomJoined=false; connectionState='stopped';connectionSince=null;sendMetrics();
       if (Date.now() - startedAt > 5 * 60 * 1000) restartAttempt = 0;
       if(crashed)recordFault('crash');
       if (crashed) notify('CGamer Bot аварийно завершился', 'Менеджер попробует автоматически перезапустить бота.');
@@ -204,7 +224,7 @@ function startBot(isAutomaticRestart = false) {
     });
     sendStatus();
     return { ok: true, message: 'Команда запуска отправлена.' };
-  } catch (e) { log('error', `Не удалось запустить бота: ${e.message}`); return { ok: false, message: e.message }; }
+  } catch (e) { log('error', `Не удалось запустить бота: ${e.message}`); return { ok: false, message: 'Не удалось запустить бота. Проверь журнал.' }; }
 }
 function stopBot() {
   stoppingByUser = true;
@@ -249,7 +269,7 @@ function createTray() {
 
 
 const updates = createUpdateController({
-  app, updater: autoUpdater,
+  app, updater: autoUpdater, sanitizeError:e=>redact(e?.message||String(e),secretValues),
   onState(state) {
     if (state.status !== 'downloading') log(state.status === 'error' ? 'error' : 'info', `[Обновление] ${state.message}`);
     if (win && !win.isDestroyed()) win.webContents.send('update-status', state);
@@ -267,27 +287,32 @@ const updates = createUpdateController({
   async beforeInstall() {
     await stopAndWait();
     if(fs.existsSync(profilesPath)&&!createAutomaticBackup())throw Error('Не удалось создать проверенную копию профилей; установка отменена.');
-    atomicJson(path.join(dataDir,'settings-before-update.json'),settings);
+    atomicJson(path.join(dataDir,'settings-before-update.json'),safePreferences(settings,secretValues));
+    if(!automaticSettingsBackup())throw Error('Не удалось создать копию настроек; установка отменена.');
+    flushJournal();
     quitting=true;quitReady=true;
   }
 });
-ipcMain.handle('get-initial', () => ({
+function safeHandle(channel,handler){
+ ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
+}
+safeHandle('get-initial', () => ({
   version: app.getVersion(), status: botStatus(), update: updates.getState(),
   logs: logBuffer, translations: translationBuffer, languages: LANGUAGES,metrics:{...metrics,connectionSince},faults,
   settings: {...preferences(settings),hasToken:!!settings.oauthEncrypted,hasProviderKey:!!settings.providerKeys?.[settings.translationProvider]},
 
   profileFile: profilesPath, commandGroups:COMMAND_GROUPS
 }));
-ipcMain.handle('update-check', () => updates.check());
-ipcMain.handle('update-install', () => updates.install());
-ipcMain.handle('bot-start', () => startBot());
-ipcMain.handle('bot-stop', () => stopBot());
-ipcMain.handle('settings-save', (_e, input) => {
+safeHandle('update-check', () => updates.check());
+safeHandle('update-install', () => updates.install());
+safeHandle('bot-start', () => startBot());
+safeHandle('bot-stop', () => stopBot());
+safeHandle('settings-save', (_e, input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, message: 'Некорректные настройки.' };
   if (!LANGUAGES.some(language => language.code === input.translationTarget)) {
     return { ok: false, message: 'Выбери поддерживаемый язык перевода.' };
   }
-  const previous = { ...settings };
+  const previous = settings;
   const normalizedAutomation=normalizeAutomation(input);
   if(Array.isArray(input.customCommands)&&normalizedAutomation.customCommands.length!==input.customCommands.length)return {ok:false,message:'Проверь пользовательские команды: уникальное имя !команда, непустой ответ, без встроенных имён и управляющих команд.'};
   if(Array.isArray(input.timers)&&normalizedAutomation.timers.length!==input.timers.length)return {ok:false,message:'Проверь тексты таймеров: непустое сообщение, без управляющих команд.'};
@@ -295,6 +320,7 @@ ipcMain.handle('settings-save', (_e, input) => {
   if(!/^[a-z0-9_]{1,25}$/i.test(String(input.botUsername||''))||!/^[a-z0-9_]{1,25}$/i.test(String(input.twitchChannel||'')))return {ok:false,message:'Проверь логин бота и канал Twitch (латиница, цифры, _).'};
   if(input.translationProvider==='libretranslate'&&!endpoint(input.libreEndpoint))return {ok:false,message:'Укажи HTTPS-адрес LibreTranslate или локальный HTTP-адрес.'};
   const provider=normalizeProvider(input);
+  let encryptedToken=previous.oauthEncrypted;
   if(typeof input.providerKey==='string'&&input.providerKey.trim()&&provider.translationProvider!=='mymemory'){
     if(!safeStorage.isEncryptionAvailable())return {ok:false,message:'Защищённое хранилище недоступно.'};
     provider.newKey=safeStorage.encryptString(input.providerKey.trim()).toString('base64');
@@ -304,28 +330,55 @@ ipcMain.handle('settings-save', (_e, input) => {
     const token = input.oauth.trim();
     if (!/^oauth:[A-Za-z0-9]+$/i.test(token)) return { ok: false, message: 'Неверный формат токена. Вставь Twitch OAuth-токен, начинающийся с oauth:.' };
     if (!safeStorage.isEncryptionAvailable()) return { ok: false, message: 'Защищённое хранилище Windows недоступно. Токен не сохранён.' };
-    settings.oauthEncrypted = safeStorage.encryptString(token).toString('base64');
+    encryptedToken = safeStorage.encryptString(token).toString('base64');
   }
+  settings={...previous,oauthEncrypted:encryptedToken};
   settings.autoStartBot = input.autoStartBot === true;
   settings.autoRestartBot = input.autoRestartBot !== false;
   settings.launchAtLogin = input.launchAtLogin === true;
   settings.startMinimized = input.startMinimized === true;
   if(provider.newKey){settings.providerKeys={...settings.providerKeys,[provider.translationProvider]:provider.newKey};delete provider.newKey;}
   Object.assign(settings, preferences(input),provider);
-  try { saveSettings(); refreshSecrets(); setLoginStartup(settings.launchAtLogin); win?.webContents.setZoomFactor(settings.zoom/100); }
-  catch (e) { settings = previous; return { ok: false, message: 'Не удалось сохранить настройки.' }; }
+  try { saveSettings(); }
+  catch { settings = previous; return { ok: false, message: 'Не удалось сохранить настройки.' }; }
+  refreshSecrets();automaticSettingsBackup();setLoginStartup(settings.launchAtLogin);
+  try{win?.webContents.setZoomFactor(settings.zoom/100);}catch{}
   const restartRequired=['botUsername','twitchChannel','translationProvider','fallbackProvider','libreEndpoint','autoReconnect','oauthEncrypted'].some(k=>previous[k]!==settings[k])||JSON.stringify(previous.providerKeys)!==JSON.stringify(settings.providerKeys);
-  if(bot?.connected){bot.send({type:'runtime-settings',settings:normalizeRuntime(settings)},()=>{});bot.send({type:'automation-settings',settings:normalizeAutomation(settings)},()=>{});}
+  if(bot?.connected){sendLive('runtime-settings',normalizeRuntime(settings));sendLive('automation-settings',normalizeAutomation(settings));}
   const changed = JSON.stringify(normalizeTranslationSettings(previous))!==JSON.stringify(normalizeTranslationSettings(settings));
   if (changed && bot && !bot.killed) {
     if (!bot.connected) return { ok: true, hasToken: !!settings.oauthEncrypted, message: 'Настройки сохранены. Перезапусти бота для применения перевода.' };
-    bot.send({ type: 'translation-settings', settings: normalizeTranslationSettings(settings) }, error => {
-      if (error) log('warn', 'Не удалось применить настройки перевода к процессу. Перезапусти бота.');
-    });
+    sendLive('translation-settings',normalizeTranslationSettings(settings));
   }
   return { ok: true, hasToken: !!settings.oauthEncrypted, message: bot&&restartRequired?'Настройки сохранены. Перезапусти бота для применения подключения и сервиса перевода.':'Настройки сохранены.' };
 });
-ipcMain.handle('logs-export',async(_e,filter={})=>{
+function sendLive(type,value){
+ if(!bot)return true;
+ if(!bot.connected)return false;
+ try{bot.send({type,settings:value},error=>{if(error)log('warn','Не удалось применить настройку к боту. Перезапусти процесс.');});return true;}catch{return false;}
+}
+safeHandle('quick-settings',(_e,input)=>{
+ let patch;try{patch=quickPatch(input);}catch{return {ok:false,message:'Некорректный переключатель.'};}
+ const old=settings;settings={...settings,...patch};
+ try{saveSettings();}catch{settings=old;return {ok:false,message:'Не удалось сохранить переключатель.'};}
+ const key=Object.keys(patch)[0];
+ const live=key==='notificationsEnabled'||(key==='translationEnabled'?sendLive('translation-settings',normalizeTranslationSettings(settings)):sendLive('automation-settings',normalizeAutomation(settings)));
+ return {ok:true,value:settings[key],message:live?'Настройка сохранена.':'Настройка сохранена. Для применения перезапусти бота.'};
+});
+safeHandle('settings-backup',()=>{
+ if(!automaticSettingsBackup())return {ok:false,message:'Не удалось создать копию.'};
+ return {ok:true,message:'Копия настроек без токенов и ключей сохранена в папке backups.'};
+});
+safeHandle('twitch-diagnostic',async()=>{
+ if(diagnosticBusy||Date.now()-lastDiagnosticAt<10000)return {ok:false,message:'Подожди 10 секунд между проверками.'};
+ diagnosticBusy=true;lastDiagnosticAt=Date.now();
+ try{const token=await validateTwitchToken(axios,getToken(),settings.botUsername);const changed=!!activeConnectionSettings&&(activeConnectionSettings.username!==settings.botUsername||activeConnectionSettings.channel!==settings.twitchChannel||activeConnectionSettings.token!==settings.oauthEncrypted);
+ const result=diagnosis(token,botStatus(),metrics,roomJoined&&!changed);
+ if(changed){result.advice='Настройки подключения изменены. Перезапусти бота, чтобы проверить новый аккаунт или канал.';result.latency=null;}
+ return {ok:true,result};}
+ finally{diagnosticBusy=false;}
+});
+safeHandle('logs-export',async(_e,filter={})=>{
  const level=['info','warn','error'].includes(filter?.level)?filter.level:'all';
  const query=String(filter?.query||'').slice(0,200).toLowerCase();
  const selected=logBuffer.filter(e=>(level==='all'||e.level===level)&&e.message.toLowerCase().includes(query));
@@ -333,39 +386,39 @@ ipcMain.handle('logs-export',async(_e,filter={})=>{
  if(canceled||!filePath)return {ok:false,message:'Экспорт отменён.'};
  try{fs.writeFileSync(filePath,selected.map(e=>e.time+' ['+e.level+'] '+e.message).join('\n'),'utf8');return {ok:true,message:'Экспортировано записей: '+selected.length};}catch{return {ok:false,message:'Не удалось сохранить журнал.'};}
 });
-ipcMain.handle('backup-create', async () => {
+safeHandle('backup-create', async () => {
   if (!fs.existsSync(profilesPath)) return { ok: false, message: 'Файл профилей пока не создан.' };
   const { filePath, canceled } = await dialog.showSaveDialog(win, { title: 'Сохранить резервную копию профилей', defaultPath: `cgamer-profiles-${new Date().toISOString().slice(0,10)}.json`, filters: [{ name: 'JSON', extensions: ['json'] }] });
   if (canceled || !filePath) return { ok: false, message: 'Сохранение отменено.' };
   try{fs.copyFileSync(profilesPath, filePath); return { ok: true, message: 'Резервная копия сохранена.' };}catch(e){log('error','Не удалось создать резервную копию.');return {ok:false,message:'Не удалось сохранить копию.'};}
 });
-ipcMain.handle('appearance-save',(_e,input={})=>{
+safeHandle('appearance-save',(_e,input={})=>{
  const previous=settings;settings={...settings,theme:input.theme==='light'?'light':'dark',zoom:[80,90,100,110,125].includes(Number(input.zoom))?Number(input.zoom):100};
  try{saveSettings();win?.webContents.setZoomFactor(settings.zoom/100);return {ok:true,message:'Внешний вид сохранён.'};}catch{settings=previous;return {ok:false,message:'Не удалось сохранить внешний вид.'};}
 });
-ipcMain.handle('token-test',async(_e,input={})=>validateTwitchToken(axios,typeof input.oauth==='string'&&input.oauth.trim()?input.oauth.trim():getToken(),String(input.botUsername||settings.botUsername)));
-ipcMain.handle('provider-test',async()=>{
+safeHandle('token-test',async(_e,input={})=>validateTwitchToken(axios,typeof input.oauth==='string'&&input.oauth.trim()?input.oauth.trim():getToken(),String(input.botUsername||settings.botUsername)));
+safeHandle('provider-test',async()=>{
  if(Date.now()-lastTest<30000)return {ok:false,message:'Повтори проверку через 30 секунд.'};lastTest=Date.now();
  try{const from=settings.translationTarget==='en'?'ru':'en';const text=from==='ru'?'Проверка перевода':'Translation test';const result=await createProviderRequester(axios,settings,getProviderKey())(text,from,settings.translationTarget);return {ok:!!result,message:result?'Сервис ответил на тестовую фразу.':'Сервис не вернул перевод.'};}catch{return {ok:false,message:'Сервис недоступен, проверь ключ, адрес и языковую пару.'};}
 });
-ipcMain.handle('faults-get',()=>faults);
-ipcMain.handle('diagnostic-copy',()=>{clipboard.writeText(JSON.stringify({version:app.getVersion(),platform:process.platform,connectionState,metrics,faults:faults.map(x=>({kind:x.kind,time:x.time})),updateState:updates.getState().status},null,2));return {ok:true,message:'Диагностика без токенов, имён и сообщений скопирована.'};});
-ipcMain.handle('logs-copy',(_e,filter={})=>{const level=filter?.level||'all',query=String(filter?.query||'').toLowerCase();clipboard.writeText(logBuffer.filter(e=>(level==='all'||e.level===level)&&e.message.toLowerCase().includes(query)).map(e=>e.time+' ['+e.level+'] '+e.message).join('\n'));return {ok:true,message:'Журнал скопирован. Проверь личные данные перед отправкой.'};});
-ipcMain.handle('settings-export',async()=>{
+safeHandle('faults-get',()=>faults);
+safeHandle('diagnostic-copy',()=>{clipboard.writeText(JSON.stringify({version:app.getVersion(),platform:process.platform,connectionState,roomJoined,metrics,faults:faults.map(x=>({kind:x.kind,time:x.time})),updateState:updates.getState().status},null,2));return {ok:true,message:'Диагностика без токенов, имён и сообщений скопирована.'};});
+safeHandle('logs-copy',(_e,filter={})=>{const level=filter?.level||'all',query=String(filter?.query||'').toLowerCase();clipboard.writeText(logBuffer.filter(e=>(level==='all'||e.level===level)&&e.message.toLowerCase().includes(query)).map(e=>e.time+' ['+e.level+'] '+e.message).join('\n'));return {ok:true,message:'Журнал скопирован. Проверь личные данные перед отправкой.'};});
+safeHandle('settings-export',async()=>{
  const {filePath,canceled}=await dialog.showSaveDialog(win,{defaultPath:'cgamer-preferences.json',filters:[{name:'JSON',extensions:['json']}]});
  if(canceled||!filePath)return {ok:false,message:'Экспорт отменён.'};
- try{atomicJson(filePath,exportPreferences(settings));return {ok:true,message:'Настройки экспортированы без токенов и ключей.'};}catch{return {ok:false,message:'Ошибка экспорта.'};}
+ try{atomicJson(filePath,safePreferences(settings,secretValues));return {ok:true,message:'Настройки экспортированы без токенов и ключей.'};}catch{return {ok:false,message:'Ошибка экспорта.'};}
 });
-ipcMain.handle('settings-import',async()=>{
+safeHandle('settings-import',async()=>{
  if(bot||restartTimer)return {ok:false,message:'Сначала останови бота.'};
  const {filePaths,canceled}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});
  if(canceled)return {ok:false,message:'Импорт отменён.'};
  try{const imported=importPreferences(readJson(filePaths[0],1024*1024));const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Заменить настройки? Токены и ключи останутся локальными.',buttons:['Отмена','Импортировать'],defaultId:0,cancelId:0});if(confirm.response!==1)return {ok:false,message:'Импорт отменён.'};if(bot||restartTimer)return {ok:false,message:'Бот запущен. Сначала останови его.'};
- const old=settings;settings={...settings,...imported};try{atomicJson(path.join(dataDir,'settings-before-import.json'),old);saveSettings();}catch(e){settings=old;throw e;}
+ const old=settings;settings={...settings,...imported};try{atomicJson(path.join(dataDir,'settings-before-import.json'),safePreferences(old,secretValues));saveSettings();}catch(e){settings=old;throw e;}
  setLoginStartup(settings.launchAtLogin);win.webContents.reload();return {ok:true,message:'Настройки импортированы.'};
  }catch{return {ok:false,message:'Не удалось импортировать настройки. Проверь формат файла.'};}
 });
-ipcMain.handle('profiles-restore',async()=>{
+safeHandle('profiles-restore',async()=>{
  if(bot||restartTimer)return {ok:false,message:'Сначала останови бота.'};
  const {filePaths,canceled}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});if(canceled)return {ok:false,message:'Восстановление отменено.'};
  try{const data=validateProfiles(readJson(filePaths[0]));const result=await dialog.showMessageBox(win,{type:'warning',message:'Заменить профили зрителей из копии?',buttons:['Отмена','Восстановить'],defaultId:0,cancelId:0});if(result.response!==1)return {ok:false,message:'Восстановление отменено.'};if(bot||restartTimer)return {ok:false,message:'Бот запущен. Сначала останови его.'};
@@ -374,8 +427,8 @@ ipcMain.handle('profiles-restore',async()=>{
  }atomicJson(profilesPath,data);return {ok:true,message:'Профили восстановлены.'};
  }catch{return {ok:false,message:'Файл некорректен или не удалось сохранить резервную копию.'};}
 });
-ipcMain.handle('release-history',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-bot-manager/releases'));
-ipcMain.handle('open-data-folder', () => require('electron').shell.openPath(dataDir));
+safeHandle('release-history',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-bot-manager/releases'));
+safeHandle('open-data-folder', () => require('electron').shell.openPath(dataDir));
 
 const primary=app.requestSingleInstanceLock();
 if(!primary)app.quit();
@@ -392,6 +445,6 @@ app.on('before-quit', e => {
  if(quitReady)return;
  e.preventDefault();if(quitting)return;
  quitting=true;stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);updates.stop();
- stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(()=>{quitReady=true;app.quit();});
+ stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(()=>{flushJournal();quitReady=true;app.quit();});
 });}
 app.on('window-all-closed', () => {});
