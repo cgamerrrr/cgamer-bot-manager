@@ -1,0 +1,9 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const os=require('node:os');const path=require('node:path');
+const f=require('../manager-features');
+test('profiles are normalized and secrets are excluded',()=>{const x=f.normalizeProfiles({profiles:[{id:'a',name:' Game ',settings:{theme:'dark',oauth:'secret',zoom:110},channels:[{channel:'MyChannel'}]}],activeId:'a'});assert.equal(x.profiles[0].name,'Game');assert.equal(x.profiles[0].settings.oauth,undefined);assert.equal(x.profiles[0].channels[0].channel,'mychannel');});
+test('channels reject invalid and duplicate names',()=>assert.deepEqual(f.normalizeChannels([{channel:'ok'},{channel:'bad name'},{channel:'ok'}]).map(x=>x.channel),['ok']));
+test('schedule validates days/time and fires once per minute',()=>{const now=new Date('2026-12-24T09:30:00');const row={id:'a',enabled:true,action:'start',days:[now.getDay()],time:'09:30'};assert.equal(f.dueSchedules([row],now).length,1);assert.equal(f.dueSchedules([{...row,lastRun:'2026-12-24T09:30'}],now).length,0);});
+test('hotkeys allow only approved combinations',()=>{assert.deepEqual(f.normalizeHotkeys({start:'CommandOrControl+Shift+F8',stop:'Alt+F4'}),{start:'CommandOrControl+Shift+F8'});});
+test('diagnostic report excludes arbitrary secrets and message content',()=>{const x=f.diagnosticReport({version:'1',metrics:{messages:3,oauth:'x'},faults:[{kind:'crash',message:'private'}]});assert.equal(x.metrics.oauth,undefined);assert.equal(x.faults[0].message,undefined);});
+test('daily stats persist bounded numeric history',()=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-'));const file=path.join(d,'stats.json');assert.equal(f.updateDailyStats(file,{messages:7},new Date('2026-01-01')).messages,7);assert.equal(JSON.parse(fs.readFileSync(file))['2026-01-01'].messages,7);});
