@@ -63,5 +63,13 @@ test('real bot message handler and child IPC: settings live, chat and manager ou
   await send({type:'runtime-settings',settings:{disabledCommands:[]}});
   await send({type:'test-chat',username:'visitor',text:'!help'});
   await until(()=>messages.filter(x=>x.type==='test-chat-output').length>before);
+  await send({type:'automation-settings',settings:{customCommands:[{name:'!social',reply:'Example link for @{user}',role:'moderator'}]}});
+  await send({type:'test-chat',tags:{username:'visitor',mod:false},text:'!social'});
+  await new Promise(r=>setTimeout(r,120));
+  assert.ok(!messages.some(x=>x.type==='test-chat-output'&&x.text.includes('Example link')));
+  await send({type:'test-chat',tags:{username:'modtest',mod:true},text:'!social'});
+  await until(()=>messages.some(x=>x.type==='test-chat-output'&&x.text==='Example link for @modtest'));
+  await until(()=>messages.some(x=>x.type==='metrics'&&x.stats.commands>=3));
+
 
 });

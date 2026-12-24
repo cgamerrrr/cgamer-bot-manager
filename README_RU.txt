@@ -1,3 +1,5 @@
+CGamer Bot Manager 1.3.0 Beta — актуальная документация: README.md, CHANGELOG.md, FAQ.md, TWITCH_SETUP.md.
+
 Версия 1.2.3: см. README.md, FAQ.md, TWITCH_SETUP.md и CHANGELOG.md в репозитории.
 
 CGAMER BOT MANAGER 1.2.3 — ИСХОДНЫЙ ПРОЕКТ

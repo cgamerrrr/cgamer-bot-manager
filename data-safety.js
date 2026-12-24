@@ -1,0 +1,30 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const {normalizeRuntime}=require('./runtime-config');
+const {normalizeAutomation,clamp}=require('./automation');
+const {normalizeTranslationSettings}=require('./translation-config');
+const {normalizeProvider}=require('./translation-providers');
+function preferences(v={}){
+ return {autoStartBot:v.autoStartBot!==false,autoRestartBot:v.autoRestartBot!==false,launchAtLogin:v.launchAtLogin===true,startMinimized:v.startMinimized===true,
+ closeToTray:v.closeToTray!==false,theme:v.theme==='light'?'light':'dark',zoom:clamp(v.zoom,80,125,100),
+ ...normalizeRuntime(v),...normalizeAutomation(v),...normalizeTranslationSettings(v),...normalizeProvider(v)};
+}
+function redact(text,secrets=[]){
+ let result=String(text).replace(/oauth:[a-z0-9]+/gi,'[скрыто]').replace(/(?:Bearer|DeepL-Auth-Key)\s+[^\s,;"']+/gi,'[скрыто]');
+ for(const s of secrets.filter(x=>typeof x==='string'&&x.length>=4).sort((a,b)=>b.length-a.length))result=result.split(s).join('[скрыто]');
+ return result;
+}
+function readJson(file,max=10*1024*1024){if(fs.statSync(file).size>max)throw Error('Файл слишком большой.');return JSON.parse(fs.readFileSync(file,'utf8'));}
+function atomicJson(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.'+process.pid+'.tmp';try{fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}}
+function validateProfiles(data){
+ if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length>100000)throw Error('Неверный файл профилей.');
+ for(const [name,row] of Object.entries(data)){
+  if(!/^[a-z0-9_]{1,25}$/i.test(name)||['__proto__','constructor','prototype'].includes(name)||!row||typeof row!=='object'||Array.isArray(row))throw Error('Неверная запись профиля.');
+  for(const k of ['level','xp','coins','fish','rareFish','legendaryFish','totalCatches'])if(row[k]!==undefined&&(!Number.isFinite(row[k])||row[k]<0))throw Error('Неверные числовые данные профиля.');
+ }
+ return data;
+}
+function exportPreferences(settings){return {format:'cgamer-preferences',schema:1,settings:preferences(settings)};}
+function importPreferences(data){if(data?.format!=='cgamer-preferences'||data.schema!==1||!data.settings||typeof data.settings!=='object'||Array.isArray(data.settings))throw Error('Неподдерживаемый формат настроек.');return preferences(data.settings);}
+module.exports={preferences,redact,readJson,atomicJson,validateProfiles,exportPreferences,importPreferences};

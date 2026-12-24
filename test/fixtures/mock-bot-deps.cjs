@@ -17,6 +17,7 @@ class MockClient extends EventEmitter {
 Module._load=function(request,...rest){
   if(request==='tmi.js')return {Client:MockClient};
   if(request==='axios')return {get:async(url,options)=>{
+    if(url==='https://id.twitch.tv/oauth2/validate')return {data:{login:'cgamer_bot',scopes:['chat:read','chat:edit'],expires_in:3600}};
     if(!url.includes('api.mymemory.translated.net'))throw new Error('External network is disabled in this test');
     process.send({type:'test-provider-request',pair:options.params.langpair,text:options.params.q});
     const translated=options.params.langpair.endsWith('|en')?'This is the test translation':'Это тестовый перевод';

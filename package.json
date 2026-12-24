@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -49,7 +49,10 @@
       "README.md",
       "CHANGELOG.md",
       "FAQ.md",
-      "TWITCH_SETUP.md"
+      "TWITCH_SETUP.md",
+      "automation.js",
+      "data-safety.js",
+      "token-check.js"
     ],
     "win": {
       "target": [

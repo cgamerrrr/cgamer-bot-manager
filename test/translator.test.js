@@ -28,8 +28,8 @@ test('46 supported languages and real local detection on representative text', (
   assert.equal(detectLanguage('Bonjour tout le monde', detectAll), 'fr');
 });
 test('settings validation and existing manual language aliases', () => {
-  assert.deepEqual(normalizeTranslationSettings(), { translationEnabled: false, translationTarget: 'ru' });
-  assert.deepEqual(normalizeTranslationSettings({ translationEnabled: 'yes', translationTarget: 'invalid' }), { translationEnabled: false, translationTarget: 'ru' });
+  assert.deepEqual(normalizeTranslationSettings(), { translationEnabled: false, translationTarget: 'ru', translationToChat:true, translationMinLength:2, translationIgnoredUsers:[] });
+  assert.deepEqual(normalizeTranslationSettings({ translationEnabled: 'yes', translationTarget: 'invalid' }), { translationEnabled: false, translationTarget: 'ru', translationToChat:true, translationMinLength:2, translationIgnoredUsers:[] });
   assert.equal(languageCode('zh'), 'zh-CN');
   assert.deepEqual(parseLanguageAndText(['английский', 'язык', 'Привет', 'мир']), {language:'en', message:'Привет мир'});
 });

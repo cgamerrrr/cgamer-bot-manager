@@ -41,7 +41,10 @@ function parseLanguageAndText(args) {
 function normalizeTranslationSettings(value = {}) {
   return {
     translationEnabled: value.translationEnabled === true,
-    translationTarget: codes.has(value.translationTarget) ? value.translationTarget : 'ru'
+    translationTarget: codes.has(value.translationTarget) ? value.translationTarget : 'ru',
+    translationToChat: value.translationToChat !== false,
+    translationMinLength: Number.isFinite(Number(value.translationMinLength)) ? Math.max(2,Math.min(100,Math.round(Number(value.translationMinLength)))) : 2,
+    translationIgnoredUsers: [...new Set((Array.isArray(value.translationIgnoredUsers)?value.translationIgnoredUsers:[]).map(x=>String(x).trim().toLowerCase()).filter(x=>/^[a-z0-9_]{1,25}$/.test(x)))].slice(0,100)
   };
 }
 module.exports = { LANGUAGES, languageCode, parseLanguageAndText, normalizeTranslationSettings };

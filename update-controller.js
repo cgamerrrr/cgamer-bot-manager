@@ -46,13 +46,13 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
       return { ok: true, message: 'Проверка обновлений запущена.' };
     } catch (error) { fail(error); return { ok: false, message: state.message }; }
   }
-  function install() {
+  async function install() {
     if (state.status !== 'downloaded' || !isNew(state.version) || installing) {
       return { ok: false, message: 'Новое обновление ещё не загружено.' };
     }
     installing = true;
     try {
-      beforeInstall();
+      await beforeInstall();
       // Electron-updater проверяет собственные метаданные, хэш и подпись до установки.
       updater.quitAndInstall(false, true);
       return { ok: true, message: 'Перезапуск для установки обновления.' };
@@ -66,7 +66,7 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
     setup = true;
     if (!app.isPackaged) { update('dev', 'Проверка обновлений доступна только в установленной версии.'); return; }
     updater.autoDownload = true;
-    updater.autoInstallOnAppQuit = true;
+    updater.autoInstallOnAppQuit = false;
     updater.allowPrerelease = false;
     updater.allowDowngrade = false;
     updater.disableWebInstaller = true;

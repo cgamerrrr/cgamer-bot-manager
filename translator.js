@@ -66,7 +66,7 @@ function createMyMemoryRequester(axios) {
   return async (text, from, to) => {
     const response = await axios.get('https://api.mymemory.translated.net/get', {
       params: { q: text, langpair: from + '|' + to },
-      timeout: 12000, headers: { 'User-Agent': 'cgamer_bot/translator' }
+      timeout: 12000, maxRedirects:0, headers: { 'User-Agent': 'cgamer_bot/translator' }
     });
     const status = Number(response.data?.responseStatus);
     const details = String(response.data?.responseDetails || '');
@@ -95,14 +95,14 @@ function createMyMemoryRequester(axios) {
 }
 
 function createTranslator({
-  detectAll, request, publish, log = console, initial = {},
+  detectAll, request, fallbackRequest, publish, onMetric = () => {}, log = console, initial = {},
   now = Date.now, wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
   limits = LIMITS
 }) {
   let config = normalizeTranslationSettings(initial);
   let generation = 0, stopped = false, worker = false, autoActive = false;
   let lastRequest = -Infinity, lastOutput = -Infinity, pauseUntil = 0, lastWarning = -Infinity;
-  let budgetStart = now(), budgetUsed = 0;
+  let budgetStart = now(), budgetUsed = 0, primaryPauseUntil=0;
   const cache = new Map(), pending = new Map(), queue = [], users = new Map(), duplicates = new Map();
 
   function warn(message) {
@@ -118,7 +118,7 @@ function createTranslator({
   }
   function configure(input) {
     const next = normalizeTranslationSettings(input);
-    if (next.translationEnabled !== config.translationEnabled || next.translationTarget !== config.translationTarget) {
+    if (JSON.stringify(next) !== JSON.stringify(config)) {
       generation++;
       config = next;
       users.clear(); duplicates.clear();
@@ -158,7 +158,27 @@ function createTranslator({
         budgetUsed += cost;
         lastRequest = now();
         try {
-          const value = decodeTranslation(await request(job.text, job.from, job.to));
+          let raw;
+          if(fallbackRequest&&now()<primaryPauseUntil){
+            onMetric('requests',1);onMetric('characters',cost);onMetric('fallbacks',1);
+            raw=await fallbackRequest(job.text,job.from,job.to);
+          }else{
+            onMetric('requests',1);onMetric('characters',cost);
+            try {
+              raw=await request(job.text,job.from,job.to);
+              if(!raw&&fallbackRequest)throw new Error('Empty primary translation');
+            }
+            catch(error){
+              if(!fallbackRequest||stopped||(!job.required&&!job.isCurrent())||budgetUsed+cost>limits.dailyChars)throw error;
+              const rateLimited=error.isRateLimit||Number(error.response?.status)===429;
+              primaryPauseUntil=now()+(rateLimited?retryPause(error,now()):limits.errorPause);
+              await wait(Math.max(0,limits.interval-(now()-lastRequest)));
+              if(stopped||(!job.required&&!job.isCurrent())){finish(job,null);continue;}
+              budgetUsed+=cost;lastRequest=now();onMetric('requests',1);onMetric('characters',cost);onMetric('fallbacks',1);
+              raw=await fallbackRequest(job.text,job.from,job.to);
+            }
+          }
+          const value = decodeTranslation(raw);
           if (!value) { finish(job, null); continue; }
           if (!stopped) {
             while (cache.size >= limits.cacheSize) cache.delete(cache.keys().next().value);
@@ -182,7 +202,7 @@ function createTranslator({
     if (from === to) return Promise.resolve(text);
     const key = JSON.stringify([from, to, text]); // Preserve case and language pair.
     const existing = cacheGet(key);
-    if (existing !== null) return Promise.resolve(existing);
+    if (existing !== null) {onMetric("cacheHits",1);return Promise.resolve(existing); }
     if (pending.has(key)) {
       const job = pending.get(key);
       if (!options.isCurrent) job.required = true;
@@ -198,7 +218,7 @@ function createTranslator({
   }
   async function auto({ username, text, tags = {}, self = false }) {
     username = clean(username).toLowerCase(); text = clean(text);
-    if (stopped || !config.translationEnabled || self || !username || IGNORED_USERS.has(username) || tags['message-type'] === 'whisper' || isSpam(text, tags)) return false;
+    if (stopped || !config.translationEnabled || self || !username || IGNORED_USERS.has(username) || config.translationIgnoredUsers.includes(username) || Array.from(text).length < config.translationMinLength || tags['message-type'] === 'whisper' || isSpam(text, tags)) return false;
     if (autoActive || now() - lastOutput < limits.outputInterval) return false;
     if (now() - (users.get(username) ?? -Infinity) < limits.userCooldown) return false;
     const signature = comparable(text);
@@ -216,7 +236,7 @@ function createTranslator({
       const translated = await translate(text, from, to, { isCurrent });
       if (!translated || !isCurrent() || comparable(translated) === signature) return false;
       lastOutput = now();
-      await publish({ username, text, translated, from, to, mode: 'auto' });
+      await publish({ username, text, translated, from, to, mode: 'auto', managerOnly: !config.translationToChat });
       return true;
     } finally { autoActive = false; }
   }

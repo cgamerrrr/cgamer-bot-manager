@@ -10,6 +10,7 @@ function endpoint(value) {
 }
 function normalizeProvider(input={}) {
  return {translationProvider:PROVIDERS.includes(input.translationProvider)?input.translationProvider:'mymemory',
+  fallbackProvider:PROVIDERS.includes(input.fallbackProvider)&&input.fallbackProvider!==(PROVIDERS.includes(input.translationProvider)?input.translationProvider:'mymemory')?input.fallbackProvider:'none',
   libreEndpoint:endpoint(input.libreEndpoint)||'http://localhost:5000/translate'};
 }
 function createProviderRequester(axios, config={}, key='') {

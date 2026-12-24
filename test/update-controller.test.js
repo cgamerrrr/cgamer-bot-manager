@@ -31,7 +31,7 @@ test('auto at start+6h, duplicate check blocked, download progress then install'
   const f=fake(), {updater,controller}=f;
   controller.start();
   assert.equal(updater.autoDownload,true);
-  assert.equal(updater.autoInstallOnAppQuit,true);
+  assert.equal(updater.autoInstallOnAppQuit,false);
   assert.equal(updater.allowDowngrade,false);
   assert.equal(updater.allowPrerelease,false);
   assert.equal(updater.isUpdateSupported({version:'1.2.2-beta.0'}),false);
@@ -41,13 +41,13 @@ test('auto at start+6h, duplicate check blocked, download progress then install'
   updater.emit('update-available',{version:'1.2.2'});
   updater.emit('download-progress',{percent:42.6});
   assert.equal(controller.getState().percent,43);
-  assert.equal(controller.install().ok,false);
+  assert.equal((await controller.install()).ok,false);
   updater.emit('update-downloaded',{version:'1.2.2'});
   assert.equal(controller.getState().status,'downloaded');
   assert.equal(f.stats().ready,1);
   controller.check();
   assert.equal(f.stats().checks,1);
-  assert.equal(controller.install().ok,true);
+  assert.equal((await controller.install()).ok,true);
   assert.equal(f.stats().stopped,1);
   assert.equal(f.stats().installs,1);
   controller.stop();
@@ -60,7 +60,7 @@ test('no update: reports installed version and does not offer downgrade',async()
   assert.equal(f.controller.getState().version,'1.2.1');
   assert.match(f.controller.getState().message,/новее/);
   f.updater.emit('update-downloaded',{version:'1.2.0'});
-  assert.equal(f.controller.install().ok,false);
+  assert.equal((await f.controller.install()).ok,false);
   await nextTick();
   f.stats().scheduled.fn();
   assert.equal(f.stats().checks,2);
@@ -99,4 +99,13 @@ test('release version matches dependency lock and updater accepts the new releas
   assert.equal(pkg.version,lock.packages[''].version);
   assert.equal(isNewerStable('1.2.1',pkg.version),true);
   assert.equal(isNewerStable(pkg.version,pkg.version),false);
+});
+
+test('installation waits for data backup and aborts if backup fails',async()=>{
+ const updater=new EventEmitter();let installed=0,release;
+ updater.checkForUpdates=async()=>{};updater.quitAndInstall=()=>{installed++;};
+ const c=createUpdateController({app:{isPackaged:true,getVersion:()=> '1.2.3'},updater,beforeInstall:()=>new Promise((_,reject)=>{release=reject;}),schedule:()=>1,unschedule:()=>{}});
+ c.start();updater.emit('update-downloaded',{version:'1.3.0'});
+ const pending=c.install();assert.equal(installed,0);assert.equal((await c.install()).ok,false);
+ release(Error('backup failed'));assert.equal((await pending).ok,false);assert.equal(installed,0);c.stop();
 });

@@ -37,7 +37,7 @@ function addTranslation(entry) {
   translated.textContent = entry.translated;
   const delivery = document.createElement('small');
   delivery.className = 'translation-delivery ' + (entry.sentToChat ? 'sent' : 'failed');
-  delivery.textContent = (entry.mode === 'manual' ? 'Ручной перевод' : 'Автоперевод') + ' · ' + (entry.sentToChat ? 'Отправлен в Twitch' : 'Не удалось отправить в Twitch');
+  delivery.textContent = (entry.mode === 'manual' ? 'Ручной перевод' : 'Автоперевод') + ' · ' + (entry.managerOnly ? 'Только в менеджере' : entry.sentToChat ? 'Отправлен в Twitch' : 'Не удалось отправить в Twitch');
   card.append(meta, original, translated, delivery);
   // История и живые события могут прийти в разном порядке при запуске.
   const before = Array.from(target.children).find(el => Number(el.dataset.id) < entry.id);
@@ -64,14 +64,56 @@ function addLog(entry){if(logEntries.some(e=>e.id===entry.id))return;logEntries.
 $('logLevel').onchange=renderLogs;$('logQuery').oninput=renderLogs;
 $('exportLogs').onclick=async()=>{try{toast((await window.cgamer.exportLogs({level:$('logLevel').value,query:$('logQuery').value})).message);}catch{toast('Не удалось экспортировать журнал.');}};
 function updateStatus(s){currentStatus=s;$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5'}
-function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${name}`));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page===name));const titles={overview:'Панель управления',commands:'Команды бота',translations:'Переводы чата',logs:'Журнал событий',settings:'Настройки'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager'}
+function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${name}`));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page===name));const titles={overview:'Панель управления',commands:'Команды бота',translations:'Переводы чата',automation:'Автоматизация',logs:'Журнал событий',settings:'Настройки'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager'}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
+function roleSelect(value='all'){const el=document.createElement('select');for(const [v,t] of [['all','Все'],['subscriber','Подписчики'],['moderator','Модераторы'],['owner','Владелец']])el.add(new Option(t,v));el.value=value||'all';return el;}
+function field(label,control){const el=document.createElement('label');el.append(document.createTextNode(label),control);return el;}
+function control(type,value,options={}){const el=document.createElement('input');el.type=type;if(type==='checkbox')el.checked=!!value;else el.value=value??'';Object.assign(el,options);return el;}
+function rowEditor(type,row={}){
+ const el=document.createElement('div');el.className='editor-row '+(type==='timer'?'timer-row':'');
+ const fields=type==='timer'?{text:control('text',row.text,{maxLength:350}),minutes:control('number',row.minutes??10,{min:2,max:1440}),minMessages:control('number',row.minMessages??5,{min:0,max:1000}),enabled:control('checkbox',row.enabled??false)}:{name:control('text',row.name,{placeholder:'!discord',maxLength:33}),reply:control('text',row.reply,{maxLength:350}),role:roleSelect(row.role),cooldown:control('number',row.cooldown??5000,{min:1000,max:600000}),enabled:control('checkbox',row.enabled??true)};
+ const labels={name:'Команда',reply:'Ответ',role:'Доступ',cooldown:'Пауза, мс',text:'Сообщение',minutes:'Минуты',minMessages:'Сообщений',enabled:'Вкл.'};
+ for(const [key,input] of Object.entries(fields)){input.dataset.field=key;el.append(field(labels[key],input));}
+ const remove=document.createElement('button');remove.className='btn secondary';remove.type='button';remove.textContent='Удалить';remove.onclick=()=>el.remove();el.append(remove);return el;
+}
+function readRows(id){return Array.from($(id).children,row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-field]'),el=>[el.dataset.field,el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value])));}
+function addRow(id,type,max){if($(id).children.length>=max)return toast('Достигнут лимит записей.');$(id).append(rowEditor(type));}
+$('addCustom').onclick=()=>addRow('customCommands','command',50);
+$('addTimer').onclick=()=>addRow('timers','timer',10);
+for(const id of ['saveAutomation','saveCustom'])$(id).onclick=()=>{if(ready)$('saveSettings').click();};
+function populateExtra(s){
+ for(const id of ['antiSpam','ignoreLinks','greetEnabled','translationToChat','closeToTray'])$(id).checked=!!s[id];
+ for(const id of ['greetText','translationMinLength','fallbackProvider','theme','zoom'])$(id).value=s[id];
+ $('translationIgnoredUsers').value=(s.translationIgnoredUsers||[]).join(', ');
+ $('customCommands').replaceChildren(...(s.customCommands||[]).map(x=>rowEditor('command',x)));
+ $('timers').replaceChildren(...(s.timers||[]).map(x=>rowEditor('timer',x)));
+ document.documentElement.dataset.theme=s.theme||'dark';
+}
+async function saveAppearance(){document.documentElement.dataset.theme=$('theme').value;if(!ready)return;try{const r=await window.cgamer.saveAppearance({theme:$('theme').value,zoom:Number($('zoom').value)});if(!r.ok)toast(r.message);}catch{toast('Не удалось сохранить внешний вид.');}}
+$('theme').onchange=saveAppearance;$('zoom').onchange=saveAppearance;
+let latestMetrics={};
+function renderMetrics(m){latestMetrics=m||{};
+ for(const k of ['messages','participants','commands','translations','ignored','reconnects','requests','characters','cacheHits','fallbacks'])$('stat'+k[0].toUpperCase()+k.slice(1)).textContent=(m?.[k]||0).toLocaleString('ru-RU');
+ $('statLatency').textContent=Number.isFinite(m?.latency)?m.latency+' мс':'—';renderUptime();}
+function renderUptime(){const n=latestMetrics.connectionSince?Math.floor(Math.max(0,Date.now()-latestMetrics.connectionSince)/1000):null;$('statUptime').textContent=n===null?'—':Math.floor(n/3600)+'ч '+Math.floor(n%3600/60)+'м';}
+setInterval(renderUptime,1000);window.cgamer.onMetrics(renderMetrics);
+function renderFaults(rows){const el=$('faultHistory');if(!rows?.length){el.textContent='Нет сохранённых сбоев.';return;}el.replaceChildren(...rows.slice().reverse().map(r=>{const row=document.createElement('div');row.className='fault-row';const time=document.createElement('span');time.textContent=new Date(r.time).toLocaleString('ru-RU');const name=document.createElement('b');name.textContent=({crash:'Аварийное завершение',disconnected:'Разрыв соединения','auth-error':'Ошибка авторизации'})[r.kind]||'Сбой';row.append(name,time);return row;}));}
+$('refreshFaults').onclick=async()=>{try{renderFaults(await window.cgamer.getFaults());}catch{toast('Не удалось прочитать историю.');}};
+$('findSetting').onclick=()=>{const q=$('settingsSearch').value.trim().toLowerCase();if(!q)return;for(const el of $('page-settings').querySelectorAll('label,.setting-title,.data-actions')){if(el.textContent.toLowerCase().includes(q)){el.scrollIntoView({behavior:'smooth',block:'center'});el.querySelector('input,select,button')?.focus({preventScroll:true});return;}}toast('Настройка не найдена.');};
+$('settingsSearch').onkeydown=e=>{if(e.key==='Enter')$('findSetting').click();};
+const action=(id,fn)=>{$(id).onclick=async()=>{const b=$(id);b.disabled=true;try{const r=await fn();if(r?.message)toast(r.message);}catch{toast('Операция не выполнена.');}finally{b.disabled=false;}};};
+action('tokenTest',()=>window.cgamer.tokenTest({oauth:$('oauth').value,botUsername:$('botUsername').value.trim()}));
+action('providerTest',()=>window.cgamer.providerTest());
+action('copyDiagnostic',()=>window.cgamer.copyDiagnostic());
+action('copyLogs',()=>window.cgamer.copyLogs({level:$('logLevel').value,query:$('logQuery').value}));
+action('exportSettings',()=>window.cgamer.exportSettings());action('importSettings',()=>window.cgamer.importSettings());
+action('restoreProfiles',()=>window.cgamer.restoreProfiles());action('releaseHistory',()=>window.cgamer.releaseHistory());
 function renderCommands(settings){$('commandGrid').replaceChildren(...commandGroups.map(([cmd,desc])=>{
  const key=cmd.split(' ')[0];const item=document.createElement('div');item.className='command-item';
  const label=document.createElement('label');label.className='check';const box=document.createElement('input');box.type='checkbox';box.checked=!(settings.disabledCommands||[]).includes(key);box.dataset.command=key;
  const text=document.createElement('span');const code=document.createElement('code');code.textContent=cmd;const detail=document.createElement('small');detail.textContent=desc;text.append(code,detail);label.append(box,text);
  const delay=document.createElement('input');delay.type='number';delay.min=500;delay.max=60000;delay.step=500;delay.value=settings.commandCooldowns?.[key]??1500;delay.dataset.cooldown=key;delay.setAttribute('aria-label','Пауза '+key+' в миллисекундах');
- const wrapper=document.createElement('label');wrapper.textContent='Пауза, мс';wrapper.append(delay);item.append(label,wrapper);return item;
+ const wrapper=document.createElement('label');wrapper.textContent='Пауза, мс';wrapper.append(delay);const role=roleSelect(settings.commandRoles?.[key]);role.dataset.role=key;const roleWrap=document.createElement('label');roleWrap.textContent='Доступ';roleWrap.append(role);item.append(label,wrapper,roleWrap);return item;
 }));}
 $('saveCommands').onclick=()=>{if(ready)$('saveSettings').click();};
 function syncProviderFields(){const p=$('translationProvider').value;$('libreFields').hidden=p!=='libretranslate';$('providerKeyFields').hidden=p==='mymemory';$('providerKey').value='';}
@@ -82,6 +124,11 @@ $('saveSettings').addEventListener('click', async () => {
   const btn = $('saveSettings');
   btn.disabled = true;
   const input = {
+    customCommands:readRows('customCommands'),timers:readRows('timers'),
+    commandRoles:Object.fromEntries(Array.from(document.querySelectorAll('[data-role]'),x=>[x.dataset.role,x.value])),
+    antiSpam:$('antiSpam').checked,ignoreLinks:$('ignoreLinks').checked,greetEnabled:$('greetEnabled').checked,greetText:$('greetText').value,
+    translationToChat:$('translationToChat').checked,translationMinLength:Number($('translationMinLength').value),translationIgnoredUsers:$('translationIgnoredUsers').value.split(',').map(x=>x.trim()),
+    fallbackProvider:$('fallbackProvider').value,closeToTray:$('closeToTray').checked,theme:$('theme').value,zoom:Number($('zoom').value),
     oauth: $('oauth').value, botUsername:$('botUsername').value.trim(),twitchChannel:$('twitchChannel').value.trim(),autoReconnect:$('autoReconnect').checked,notificationsEnabled:$('notificationsEnabled').checked,
     translationProvider:$('translationProvider').value,libreEndpoint:$('libreEndpoint').value,providerKey:$('providerKey').value,
     disabledCommands:Array.from(document.querySelectorAll('[data-command]:not(:checked)'),x=>x.dataset.command),
@@ -95,6 +142,7 @@ $('saveSettings').addEventListener('click', async () => {
     $('saveMessage').textContent = r.message;
     if (r.ok) {
       $('oauth').value = ''; $('providerKey').value='';
+      $('setupPrompt').hidden=!!r.hasToken;
       $('tokenHint').textContent = r.hasToken ? 'OAuth-токен сохранён в защищённом хранилище Windows.' : 'Токен ещё не добавлен. Вставь значение, начинающееся с oauth:.';
       savedTranslation = { translationEnabled: input.translationEnabled, translationTarget: input.translationTarget };
       updateTranslationSummary();
@@ -109,7 +157,7 @@ window.cgamer.initial().then(data => {
   updateStatus(data.status); updateUpdateUI(data.update);
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
-  renderCommands(data.settings);syncProviderFields();ready=true;
+  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderFaults(data.faults);syncProviderFields();ready=true;
   $('appVersion').textContent = `Версия ${data.version}`;
   $('currentVersion').textContent = `Установленная версия: ${data.version}`;
   $('autoStartBot').checked = data.settings.autoStartBot;
@@ -124,6 +172,7 @@ window.cgamer.initial().then(data => {
   $('translationTarget').disabled = false;
   $('saveSettings').disabled = false;
   updateTranslationSummary();
+  $('setupPrompt').hidden=!!data.settings.hasToken;
   $('tokenHint').textContent = data.settings.hasToken ? 'OAuth-токен уже сохранён в защищённом хранилище Windows.' : 'Токен ещё не добавлен. Вставь значение, начинающееся с oauth:.';
   $('profileState').textContent = 'Локально';
   if (data.logs.length) { for(const entry of data.logs)if(!logEntries.some(e=>e.id===entry.id))logEntries.push(entry); logEntries.sort((a,b)=>a.id-b.id);logEntries=logEntries.slice(-2000); $('recentLogs').replaceChildren(...logEntries.slice(-5).map(logRow));renderLogs(); }
@@ -140,6 +189,7 @@ function updateUpdateUI(u) {
     u.status === 'error' ? 'Ошибка обновления' :
     u.status === 'dev' ? 'Режим разработки' : 'Проверка обновлений';
   $('updateDetail').textContent = u.message || '';
+  $('updateProgress').hidden=!['downloading','downloaded'].includes(u.status);$('updateProgress').value=u.percent||0;
   $('installUpdateRow').hidden = u.status !== 'downloaded';
   $('checkUpdatesBtn').disabled = ['checking', 'available', 'downloading', 'downloaded', 'dev'].includes(u.status);
 }

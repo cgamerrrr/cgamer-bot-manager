@@ -16,6 +16,15 @@ const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_T
 
 const {normalizeRuntime,commandPolicy,createReconnectController,COMMAND_GROUPS}=require('./runtime-config');
 const {createProviderRequester}=require('./translation-providers');
+const {createAutomation}=require('./automation');
+const {validateTwitchToken}=require('./token-check');
+let automationConfig=JSON.parse(process.env.CGAMER_AUTOMATION||'{}');
+const stats={messages:0,participants:0,commands:0,translations:0,ignored:0,timers:0,requests:0,characters:0,cacheHits:0,fallbacks:0,reconnects:0,latency:null};
+const metric=(key,amount=1)=>{if(Object.hasOwn(stats,key))stats[key]+=amount;};
+const sendStats=()=>{if(process.connected)process.send({type:'metrics',stats:{...stats}},()=>{});};
+const statsTimer=setInterval(sendStats,2000);statsTimer.unref();
+const providerConfig=JSON.parse(process.env.CGAMER_PROVIDER||'{}');
+
 let runtime=normalizeRuntime(JSON.parse(process.env.CGAMER_RUNTIME||'{}'));
 const BOT_USERNAME = runtime.botUsername;
 const CHANNEL = runtime.twitchChannel;
@@ -115,22 +124,32 @@ const TWITCH_CHANNEL = `#${CHANNEL}`;
 // ОТПРАВКА СООБЩЕНИЙ
 // ==================================================
 
-function say(message) {
-  const text = cleanText(message);
-
-  if (!text || isShuttingDown) return;
-
-  client.say(TWITCH_CHANNEL, text.slice(0, 450))
-    .catch(error => {
-      console.error('Ошибка отправки сообщения:', error.message);
-    });
+// Общая очередь вывода: команды, переводы и таймеры делят лимит.
+const outQueue=[];let lastSend=0, sending=false;
+async function drainOutput(){
+ if(sending)return;sending=true;
+ try{while(outQueue.length&&!isShuttingDown){
+  const job=outQueue.shift(), wait=Math.max(0,1700-(Date.now()-lastSend));
+  if(wait)await new Promise(r=>setTimeout(r,wait));
+  if(isShuttingDown||Date.now()-job.at>30000){job.done(false);continue;}
+  try{lastSend=Date.now();await client.say(TWITCH_CHANNEL,job.text);job.done(true);}catch{console.error('Ошибка отправки сообщения в Twitch.');job.done(false);}
+ }}finally{sending=false;}
 }
+function sendChat(message){
+ const text=cleanText(message).replace(/[\r\n\x00-\x1f]/g,' ');
+ if(!text||/^[!/]/.test(text)||isShuttingDown||outQueue.length>=12)return Promise.resolve(false);
+ let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
+ return new Promise(done=>{outQueue.push({text:bounded,done,at:Date.now()});void drainOutput();});
+}
+function say(message){void sendChat(message);}
+const automation=createAutomation({initial:automationConfig,send:say,channel:CHANNEL,record:metric});
+const automationTimer=setInterval(()=>automation.tick(),1000);automationTimer.unref();
 
 // ==================================================
 // ПРОФИЛИ И СОХРАНЕНИЕ
 // ==================================================
 
-let profiles = {};
+let profiles = Object.create(null);
 
 function createProfile() {
   return {
@@ -192,7 +211,7 @@ function loadProfiles() {
     });
 
     if (!fs.existsSync(DATA_FILE)) {
-      profiles = {};
+      profiles = Object.create(null);
       console.log('Файл профилей отсутствует. Будет создан новый.');
       return;
     }
@@ -208,7 +227,7 @@ function loadProfiles() {
       throw new Error('Неверный формат файла профилей');
     }
 
-    profiles = parsed;
+    profiles = Object.assign(Object.create(null),parsed);
 
     for (const username of Object.keys(profiles)) {
       profiles[username] = normalizeProfile(profiles[username]);
@@ -230,7 +249,7 @@ function loadProfiles() {
       console.error('Ошибка резервного копирования:', backupError.message);
     }
 
-    profiles = {};
+    profiles = Object.create(null);
   }
 }
 
@@ -512,12 +531,8 @@ async function publishTranslation(entry) {
   if (isShuttingDown) return;
   const output = chatMessage(entry);
   let sentToChat = false;
-  try {
-    await client.say(TWITCH_CHANNEL, output);
-    sentToChat = true;
-  } catch (error) {
-    console.error('Ошибка отправки перевода в Twitch:', error.message);
-  }
+  if(!entry.managerOnly)sentToChat=await sendChat(output);
+  metric('translations');sendStats();
   if (isShuttingDown) return;
   const event = { ...entry, sentToChat, chatText: output };
   if (process.connected && typeof process.send === 'function') {
@@ -530,9 +545,12 @@ async function publishTranslation(entry) {
 }
 const translator = createTranslator({
   detectAll,
-  request: createProviderRequester(axios,JSON.parse(process.env.CGAMER_PROVIDER||'{}'),process.env.CGAMER_PROVIDER_KEY),
+  request: createProviderRequester(axios,providerConfig,process.env.CGAMER_PROVIDER_KEY),
+  fallbackRequest: ['mymemory','libretranslate','deepl'].includes(providerConfig.fallbackProvider)&&providerConfig.fallbackProvider!==providerConfig.translationProvider?createProviderRequester(axios,{...providerConfig,translationProvider:providerConfig.fallbackProvider},process.env.CGAMER_FALLBACK_KEY):undefined,
+  onMetric:metric,
   publish: publishTranslation,
   initial: {
+    ...JSON.parse(process.env.CGAMER_TRANSLATION||'{}'),
     translationEnabled: process.env.CGAMER_AUTO_TRANSLATE === 'true',
     translationTarget: process.env.CGAMER_TRANSLATION_TARGET
   }
@@ -540,6 +558,7 @@ const translator = createTranslator({
 if (process.connected) {
   process.on('message', message => {
     if (message?.type === 'runtime-settings') runtime=normalizeRuntime(message.settings);
+    if (message?.type === 'automation-settings') automation.configure(message.settings||{});
     if (message?.type === 'shutdown') shutdown('manager stop');
     if (message?.type === 'translation-settings') {
       const config = translator.configure(message.settings || {});
@@ -929,6 +948,7 @@ function isOnCooldown(username, command, cooldown = COMMAND_COOLDOWN) {
     }
   }
 
+  while(commandCooldowns.size>5000)commandCooldowns.delete(commandCooldowns.keys().next().value);
   return false;
 }
 
@@ -951,10 +971,11 @@ client.on('message', async (channel, tags, message, self) => {
     return;
   }
 
+  if(!automation.chat(username,text,tags))return;
   // Обычные сообщения: автоматический перевод
   if (!text.startsWith('!')) {
     translator.auto({ username, text, tags, self }).catch(error => {
-      console.error('Ошибка автоперевода:', error.message);
+      console.error('Ошибка автоперевода.');
     });
 
     return;
@@ -964,8 +985,10 @@ client.on('message', async (channel, tags, message, self) => {
   const command = parts[0].toLowerCase();
   const args = parts.slice(1);
 
+  if(automation.command(command,username,tags))return;
   const policy=commandPolicy(command,runtime);
-  if (!policy?.enabled || isOnCooldown(username, policy.key, policy.cooldown)) return;
+  if (!policy?.enabled || !automation.permits(policy.key,tags,username) || isOnCooldown(username, policy.key, policy.cooldown)) return;
+  metric('commands');
 
   try {
     switch (command) {
@@ -1091,10 +1114,18 @@ loadProfiles();
 
 function connectionEvent(state,detail={}) {
  if(process.connected)process.send({type:'connection',state,detail},()=>{});
+ automation.setOnline(state==='connected');
+ if(state==='reconnecting')metric('reconnects');
+ if(state!=='connected')stats.latency=null;
+ sendStats();
  if(state==='reconnecting')console.log('Переподключение Twitch через '+Math.round(detail.delay/1000)+' сек., попытка '+detail.attempt);
  if(state==='auth-error')console.error('Ошибка Twitch: проверь логин и OAuth-токен. Повторные попытки остановлены.');
 }
 async function connectTwitch(){
+ const validation=await validateTwitchToken(axios,OAUTH,BOT_USERNAME);
+ if(validation.invalid){reconnect.authFailed();return;}
+ if(!validation.ok)throw Error('Token validation unavailable');
+ if(isShuttingDown)return;
  const state=client.readyState?.();
  if(state==='OPEN'||state==='CONNECTING')return;
  let timer;
@@ -1128,6 +1159,12 @@ client.on('error', error => {
   if(authError(error))reconnect.authFailed();
 });
 
+client.on('pong', latency=>{if(Number.isFinite(latency))stats.latency=Math.round(latency*1000);sendStats();});
+const authTimer=setInterval(async()=>{
+ if(isShuttingDown)return;
+ const validation=await validateTwitchToken(axios,OAUTH,BOT_USERNAME);
+ if(validation.invalid){reconnect.authFailed();try{await client.disconnect();}catch{}}
+},3600000);authTimer.unref();
 void reconnect.start();
 
 // ==================================================
@@ -1138,7 +1175,7 @@ function shutdown(signal) {
   if (isShuttingDown) return;
 
   isShuttingDown = true;
-  reconnect.stop();
+  reconnect.stop();clearInterval(authTimer);clearInterval(statsTimer);clearInterval(automationTimer);for(const job of outQueue.splice(0))job.done(false);
 
   console.log(`Получен ${signal}. Сохраняю данные и отключаю бота...`);
 
@@ -1180,4 +1217,5 @@ process.on('uncaughtException', error => {
 
 process.on('unhandledRejection', reason => {
   console.error('Необработанная ошибка Promise:', reason?.name || 'Error');
+  shutdown('uncaughtException');
 });
