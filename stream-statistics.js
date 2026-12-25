@@ -1,8 +1,17 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const METRICS=['messages','participants','commands','translations'];
+const METRICS=['messages','participants','commands','translations','subscriptions','giftedSubscriptions','bits','raids','raidViewers'];
 const ADDITIVE_METRICS=['messages','commands','translations'];
+const EVENT_DELTAS={
+ 'twitch.subscription':event=>({subscriptions:1}),
+ 'twitch.resubscription':event=>({subscriptions:1}),
+ 'twitch.subscription.gift':event=>({giftedSubscriptions:1}),
+ 'twitch.subscription.gift-bomb':event=>({giftedSubscriptions:safeCount(event.payload?.count,1000)}),
+ 'twitch.cheer':event=>({bits:safeCount(event.payload?.bits,100000000)}),
+ 'twitch.raid':event=>({raids:1,raidViewers:safeCount(event.payload?.viewers,1000000)})
+};
+function safeCount(value,max=100000000){const n=Number(value);return Number.isSafeInteger(n)&&n>=0&&n<=max?n:0;}
 function readDailyStats(file){try{const value=JSON.parse(fs.readFileSync(file,'utf8'));return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}
 function writeStats(file,all){
  const days=Object.keys(all).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort().slice(-90);
@@ -28,9 +37,16 @@ function recordMetricSample(file,metrics={},previous={},now=new Date()){
  if(Number.isFinite(participants)&&participants>=0)next.participants=Math.max(Number(next.participants)||0,participants);
  all[day]=next;writeStats(file,all);return next;
 }
+function recordTwitchEvent(file,event={},now=new Date()){
+ const delta=EVENT_DELTAS[event.type]?.(event);
+ if(!delta)return null;
+ const all=readDailyStats(file),day=now.toISOString().slice(0,10),next={...(all[day]||{})};
+ for(const [key,value] of Object.entries(delta))next[key]=(Number(next[key])||0)+value;
+ all[day]=next;writeStats(file,all);return next;
+}
 function toCsv(stats={}){
  const rows=[['date',...METRICS]];
  for(const day of Object.keys(stats).sort())rows.push([day,...METRICS.map(key=>Number(stats[day]?.[key])||0)]);
  return '\uFEFF'+rows.map(row=>row.map(value=>{const s=String(value);return /[",\r\n;]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(';')).join('\r\n');
 }
-module.exports={METRICS,readDailyStats,recordDailySnapshot,recordMetricSample,toCsv};
+module.exports={METRICS,readDailyStats,recordDailySnapshot,recordMetricSample,recordTwitchEvent,toCsv};
