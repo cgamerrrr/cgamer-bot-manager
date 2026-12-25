@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       build_msix:
-        description: Build a Microsoft Store MSIX upload package (requires Store identity setup)
+        description: Build a Microsoft Store AppX package (requires Store identity setup)
         required: false
         type: boolean
         default: false
@@ -54,8 +54,7 @@ jobs:
         with:
           name: cgamer-bot-manager-msix-${{ github.run_number }}
           path: |
-            dist/*.msixupload
-            dist/*.msix
+            dist/*.appx
           if-no-files-found: error
           retention-days: 14
 
