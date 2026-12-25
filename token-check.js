@@ -6,7 +6,7 @@ async function validateTwitchToken(axios,token,login,requiredScopes=['chat:read'
  try{
   const {data}=await axios.get('https://id.twitch.tv/oauth2/validate',{headers:{Authorization:'OAuth '+value.slice(6)},timeout:10000,maxRedirects:0});
   if(!data?.login)return {ok:false,invalid:true,code:'identity',message:'Twitch не вернул имя владельца токена. Получи новый пользовательский Access Token.'};
-  if(data.login.toLowerCase()!==String(login||'').trim().replace(/^@/,'').toLowerCase())return {ok:false,invalid:true,code:'wrong-account',login:data.login,message:`Токен принадлежит аккаунту ${data.login}, а в настройках указан ${login}. Укажи правильный логин бота или получи токен для нужного аккаунта.`};
+  if(login&&data.login.toLowerCase()!==String(login).trim().replace(/^@/,'').toLowerCase())return {ok:false,invalid:true,code:'wrong-account',login:data.login,message:`Токен принадлежит аккаунту ${data.login}, а в настройках указан ${login}. Укажи правильный логин бота или получи токен для нужного аккаунта.`};
   const scopes=Array.isArray(data.scopes)?data.scopes:[];
   const required=Array.isArray(requiredScopes)?requiredScopes:[];
   const missing=required.filter(s=>!scopes.includes(s));
