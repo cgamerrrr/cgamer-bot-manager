@@ -91,7 +91,11 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
       const code = callback.searchParams.get('code');
       if (!code || code.length > 4096) { res.writeHead(400).end('Missing authorization code'); failAuth('Google не вернул код авторизации.'); return; }
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('YouTube подключён. Вернитесь в CGamer Bot Manager.');
-      const current = pending; closeAuth();
+      const current = pending;
+      if (current?.timeout) clearTimeout(current.timeout);
+      pending = null;
+      if (server === listener) server = null;
+      listener.close();
       try {
         const tokens = await exchangeCode(code, pair.verifier, current.redirectUri, clientId);
         if (typeof tokens.access_token !== 'string' || typeof tokens.refresh_token !== 'string') throw Error('tokens');
