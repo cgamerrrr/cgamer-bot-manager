@@ -19,7 +19,7 @@ const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
-const { recordViewerMessage, readViewerActivity } = require('./viewer-analytics');
+const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -62,10 +62,10 @@ const journalPath=path.join(dataDir,'events.json');
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
-let twitchSigningOut=false, platformAccounts=null, chatBuffer=[], chatId=0;
+let twitchSigningOut=false, platformAccounts=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
 function publishChat(platform,row){
  const entry=normalChat(platform,row);if(!entry)return;
- if(platform==='twitch'&&entry.username){try{const summary=recordViewerMessage(path.join(dataDir,'viewer-analytics.json'),entry.username);if(summary)emitManagerEvent('viewer.analytics.updated',summary);}catch{log('warn','Не удалось сохранить аналитику активности зрителей.');}}
+ if(platform==='twitch'&&entry.username){try{const file=path.join(dataDir,'viewer-analytics.json');recordViewerMessage(file,entry.username);if(!viewerAnalyticsTimer){viewerAnalyticsTimer=setTimeout(()=>{viewerAnalyticsTimer=null;try{emitManagerEvent('viewer.analytics.updated',readViewerActivity(file));}catch{log('warn','Не удалось обновить аналитику активности зрителей.');}},2000);viewerAnalyticsTimer.unref?.();}}catch{log('warn','Не удалось сохранить аналитику активности зрителей.');}}
  const safe={...entry,id:++chatId,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)};
  chatBuffer.push(safe);if(chatBuffer.length>300)chatBuffer.shift();
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
@@ -628,6 +628,6 @@ app.on('before-quit', e => {
  if(quitReady)return;
  e.preventDefault();if(quitting)return;
  quitting=true;platformAccounts?.shutdown();stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);updates.stop();
- stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(()=>{flushJournal();quitReady=true;app.quit();});
+ stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(()=>{flushJournal();try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}quitReady=true;app.quit();});
 });}
 app.on('window-all-closed', () => {});
