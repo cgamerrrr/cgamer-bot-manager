@@ -36,7 +36,7 @@ test('opens EventSub websocket, subscribes required event types and deduplicates
   }
   const requests = [], received = [];
   const client = createEventSubClient({
-    axios: { post: async (url, body) => { requests.push({ url, body }); return { status: 202 }; } },
+    axios: { post: async (url, body, config) => { requests.push({ url, body, config }); return { status: 202 }; } },
     token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
     WebSocketImpl: FakeSocket, reconnectDelay: 1,
     onEvent: event => received.push(event)
@@ -48,6 +48,7 @@ test('opens EventSub websocket, subscribes required event types and deduplicates
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(requests.length, SUBSCRIPTIONS.length);
   assert.ok(requests.every(request => request.body.transport.session_id === 'session-1'));
+  assert.ok(requests.every(request => request.config.headers.Authorization === 'Bearer abc123'), 'EventSub requests must use the dedicated EventSub access token');
   const raidRequest = requests.find(request => request.body.type === 'channel.raid');
   assert.deepEqual(raidRequest.body.condition, { to_broadcaster_user_id: '123' });
   const followRequest = requests.find(request => request.body.type === 'channel.follow');
