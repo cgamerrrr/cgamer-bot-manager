@@ -59,6 +59,6 @@ test('Twitch event analytics persist subscriptions, gifts, Bits and raids by day
   assert.equal(readDailyStats(file)['2026-12-25'].follows,2);
   const csv=toCsv(readDailyStats(file));
   assert.match(csv,/follows;subscriptions;resubscriptions;giftedSubscriptions;giftBombs;cheers;bits;raids;raidViewers/);
-  assert.match(csv,/2026-12-25;0;0;0;0;1;1;1;1;1;250;1;42/);
+  assert.match(csv,/2026-12-25;0;0;0;0;2;1;1;1;1;1;250;1;42/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
