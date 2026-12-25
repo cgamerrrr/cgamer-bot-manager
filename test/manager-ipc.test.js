@@ -6,7 +6,8 @@ const {EventEmitter}=require('node:events');
 const Module=require('node:module');
 test('real main IPC: quick switch, secret-free backups, diagnostic and persistent log across initial load',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-main-')),handlers=new Map();
- const app=new EventEmitter();Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){},isPackaged:false});
+ let finishQuit;const quitCompleted=new Promise(resolve=>{finishQuit=resolve;});
+ const app=new EventEmitter();Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){finishQuit();},isPackaged:false});
  class Window extends EventEmitter{constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{send(){},setZoomFactor(){},setWindowOpenHandler(){}});}loadFile(){}isDestroyed(){return false;}}
  class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
  const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(k,v)=>handlers.set(k,v)},nativeImage:{createFromDataURL:()=>({})},safeStorage:{isEncryptionAvailable:()=>true,decryptString:x=>x.toString(),encryptString:x=>Buffer.from(x)},Notification:{isSupported:()=>false},dialog:{showMessageBox:async()=>({response:1})},shell:{},clipboard:{}};
@@ -43,7 +44,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).providerKeys.deepl,Buffer.from('provider-secret').toString('base64'));
  }finally{
   app.emit('before-quit',{preventDefault(){}});
-  await new Promise(r=>setImmediate(r));
+  await quitCompleted;
   const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
   Module._load=load;fs.rmSync(dir,{recursive:true,force:true});
  }
