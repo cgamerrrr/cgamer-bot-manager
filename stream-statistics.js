@@ -5,7 +5,7 @@ const METRICS=['messages','participants','commands','translations'];
 const ADDITIVE_METRICS=['messages','commands','translations'];
 function readDailyStats(file){try{const value=JSON.parse(fs.readFileSync(file,'utf8'));return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}
 function writeStats(file,all){
- const days=Object.keys(all).filter(x=>/^\\d{4}-\\d{2}-\\d{2}$/.test(x)).sort().slice(-90);
+ const days=Object.keys(all).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort().slice(-90);
  const output=Object.fromEntries(days.map(x=>[x,all[x]]));
  fs.mkdirSync(path.dirname(file),{recursive:true});
  const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(output,null,2));fs.renameSync(tmp,file);
@@ -31,6 +31,6 @@ function recordMetricSample(file,metrics={},previous={},now=new Date()){
 function toCsv(stats={}){
  const rows=[['date',...METRICS]];
  for(const day of Object.keys(stats).sort())rows.push([day,...METRICS.map(key=>Number(stats[day]?.[key])||0)]);
- return '\\uFEFF'+rows.map(row=>row.map(value=>{const s=String(value);return /[",\\r\\n;]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(';')).join('\\r\\n');
+ return '\uFEFF'+rows.map(row=>row.map(value=>{const s=String(value);return /[",\r\n;]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(';')).join('\r\n');
 }
 module.exports={METRICS,readDailyStats,recordDailySnapshot,recordMetricSample,toCsv};
