@@ -10,7 +10,7 @@ const API_URL = 'https://youtube.googleapis.com/youtube/v3';
 const SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
 
 function clean(value, max = 200) {
-  return typeof value === 'string' ? value.replace(/[\\x00-\\x1f\\x7f]/g, '').trim().slice(0, max) : '';
+  return typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, max) : '';
 }
 function pkcePair() {
   const verifier = crypto.randomBytes(48).toString('base64url');
