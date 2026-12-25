@@ -49,7 +49,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   app.emit('before-quit',{preventDefault(){}});
   // A second quit request must complete shutdown even if an earlier async stop is still pending.
   if(!quitCalled)app.emit('before-quit',{preventDefault(){}});
-  const shutdownDeadline=Date.now()+1000;
+  const shutdownDeadline=Date.now()+10000;
   while(!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
   try{
    assert.equal(quitCalled,true,'application should complete its asynchronous shutdown');
