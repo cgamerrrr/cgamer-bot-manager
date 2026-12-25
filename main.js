@@ -422,6 +422,7 @@ safeHandle('settings-save', (_e, input) => {
   if(Array.isArray(input.timers)&&normalizedAutomation.timers.length!==input.timers.length)return {ok:false,message:'Проверь тексты таймеров: непустое сообщение, без управляющих команд.'};
 
   if(!/^[a-z0-9_]{1,25}$/i.test(String(input.botUsername||''))||!/^[a-z0-9_]{1,25}$/i.test(String(input.twitchChannel||'')))return {ok:false,message:'Проверь логин бота и канал Twitch (латиница, цифры, _).'};
+  if(settings.activeEventSubUsername&&String(input.twitchChannel||'').trim().toLowerCase()!==String(settings.activeEventSubUsername).toLowerCase())return {ok:false,message:'Канал должен совпадать с выбранным владельцем EventSub ('+settings.activeEventSubUsername+'). Выбери другого владельца в списке или подключи его аккаунт.'};
   if(input.translationProvider==='libretranslate'&&!endpoint(input.libreEndpoint))return {ok:false,message:'Укажи HTTPS-адрес LibreTranslate или локальный HTTP-адрес.'};
   const provider=normalizeProvider(input);
   let encryptedToken=previous.oauthEncrypted;
@@ -546,7 +547,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
     if(win&&!win.isDestroyed())win.webContents.send('twitch-eventsub-device-code',{complete:true});
     log('info','OAuth EventSub сохранён для '+username+'. Аккаунт добавлен в список; чат-бот не изменён.');
     if(bot?.connected){log('info','Перезапусти бота, чтобы применить новую авторизацию EventSub.');}
-    return {ok:true,hasEventSubToken:true,message:'Аккаунт владельца канала подключён для EventSub. Чат-бот cgamer_bot не изменён.'};
+    return {ok:true,username,hasEventSubToken:true,message:'Аккаунт '+username+' добавлен и выбран для EventSub. Чат-бот cgamer_bot не изменён.'};
    }catch(e){const code=e.response?.data?.message||e.response?.data?.error||'';if(code==='authorization_pending')continue;if(code==='slow_down'){interval+=5;continue;}if(code==='expired_token')return {ok:false,message:'Код авторизации истёк. Нажми подключение EventSub ещё раз.'};if(code==='access_denied')return {ok:false,message:'Авторизация Twitch отклонена.'};throw e;}
   }
   return {ok:false,message:'Время ожидания истекло. Запусти подключение EventSub заново.'};
