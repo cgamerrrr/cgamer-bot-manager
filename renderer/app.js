@@ -194,8 +194,11 @@ action('runDiagnostic',async()=>{
 });
 $('toggleOauth').onclick=()=>{const field=$('oauth');const visible=field.type==='password';field.type=visible?'text':'password';$('toggleOauth').textContent=visible?'Скрыть':'Показать';$('toggleOauth').setAttribute('aria-label',visible?'Скрыть токен':'Показать токен');$('toggleOauth').setAttribute('aria-pressed',String(visible));};
 action('tokenTest',async()=>{const r=await window.cgamer.tokenTest({oauth:$('oauth').value,botUsername:$('botUsername').value.trim()});$('savedTokenStatus').textContent=r.ok?'Токен действителен и принадлежит '+$('botUsername').value.trim()+'.':r.message||'Проверка не пройдена.';return r;});
-window.cgamer.onTwitchDeviceCode(v=>{if(v.complete){$('deviceCodeStatus').textContent='Авторизация завершена. Twitch подключён.';return;}$('deviceCodeStatus').textContent='Открой '+v.verificationUri+' и введи код: '+v.userCode;});
-action('twitchDeviceConnect',async()=>{ $('deviceCodeStatus').textContent='Запрашиваю код у Twitch…'; const r=await window.cgamer.twitchDeviceConnect(); if(r.ok){$('savedTokenStatus').textContent='Twitch подключён. Токен сохранён защищённо.';$('tokenHint').textContent='Access Token обновляется автоматически.';$('setupPrompt').hidden=true;} else $('deviceCodeStatus').textContent=r.message||'Не удалось подключить Twitch.'; return r;});
+window.cgamer.onTwitchDeviceCode(v=>{if(v.complete){$('deviceCodeStatus').textContent='Авторизация cgamer_bot завершена.';return;}$('deviceCodeStatus').textContent='Открой '+v.verificationUri+' и введи код: '+v.userCode;});
+action('twitchDeviceConnect',async()=>{ $('deviceCodeStatus').textContent='Запрашиваю код для cgamer_bot…'; const r=await window.cgamer.twitchDeviceConnect(); if(r.ok){$('savedTokenStatus').textContent='cgamer_bot подключён. Токен сохранён защищённо.';$('tokenHint').textContent='Токен IRC-бота обновляется автоматически.';$('setupPrompt').hidden=true;} else $('deviceCodeStatus').textContent=r.message||'Не удалось подключить cgamer_bot.'; return r;});
+window.cgamer.onTwitchEventSubDeviceCode(v=>{if(v.complete){$('eventSubDeviceCodeStatus').textContent='Владелец канала подключён для EventSub.';return;}$('eventSubDeviceCodeStatus').textContent='Открой '+v.verificationUri+' и введи код: '+v.userCode;});
+action('twitchEventSubConnect',async()=>{ $('eventSubDeviceCodeStatus').textContent='Запрашиваю отдельный код для владельца канала…';const r=await window.cgamer.twitchEventSubDeviceConnect();if(r.ok){$('eventSubAccountStatus').textContent='Подключён владелец канала: '+$('twitchChannel').value.trim();$('twitchEventSubLogout').disabled=false;}else $('eventSubDeviceCodeStatus').textContent=r.message||'Не удалось подключить EventSub.';return r;});
+action('twitchEventSubLogout',async()=>{const r=await window.cgamer.twitchEventSubLogout();if(r.ok){$('eventSubAccountStatus').textContent='Аккаунт владельца канала не подключён.';$('twitchEventSubLogout').disabled=true;}return r;});
 action('providerTest',()=>window.cgamer.providerTest());
 action('copyDiagnostic',()=>window.cgamer.copyDiagnostic());
 action('copyLogs',()=>window.cgamer.copyLogs({level:$('logLevel').value,query:$('logQuery').value}));
@@ -253,6 +256,8 @@ window.cgamer.onLog(addLog);window.cgamer.onStatus(updateStatus);window.cgamer.o
 window.cgamer.initial().then(data => {
   updateStatus(data.status); updateUpdateUI(data.update);
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
+  $('eventSubAccountStatus').textContent=data.settings.hasEventSubToken?'Сохранён отдельный токен владельца канала: '+data.settings.twitchChannel:'Аккаунт владельца канала не подключён.';
+  $('twitchEventSubLogout').disabled=!data.settings.hasEventSubToken;
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
   renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderDailyStats(data.dailyStats||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
   $('appVersion').textContent = `Версия ${data.version}`;

@@ -36,6 +36,7 @@ let runtime=normalizeRuntime(JSON.parse(process.env.CGAMER_RUNTIME||'{}'));
 const BOT_USERNAME = runtime.botUsername;
 const CHANNEL = runtime.twitchChannel;
 const OAUTH = process.env.TWITCH_OAUTH;
+const EVENTSUB_OAUTH = process.env.TWITCH_EVENTSUB_OAUTH || '';
 
 const requestedPort = process.env.PORT === undefined || process.env.PORT === '' ? 10000 : Number(process.env.PORT);
 const PORT = Number.isInteger(requestedPort) && requestedPort >= 0 && requestedPort <= 65535 ? requestedPort : 10000;
@@ -1375,22 +1376,20 @@ async function connectTwitch(){
  if(validation.invalid){console.error('Проверка Twitch OAuth: '+validation.message);reconnect.authFailed();return;}
  if(!validation.ok)throw Error(validation.message||'Не удалось проверить Twitch OAuth из-за сетевой ошибки.');
  if(isShuttingDown)return;
- if (!eventSubClient && validation.login?.toLowerCase() === CHANNEL.toLowerCase() && validation.userId) {
-  const requiredScopes = ['channel:read:subscriptions', 'bits:read'];
-  if (requiredScopes.every(scope => validation.scopes?.includes(scope))) {
-   eventSubClient = createEventSubClient({
-    axios, token: OAUTH, clientId: TWITCH_CLIENT_ID, broadcasterId: validation.userId,
-    onEvent: publishTwitchEvent,
-    onStatus: status => { eventSubActive = status === 'ready'; if (status === 'ready') console.log('Twitch EventSub подключён.'); },
-    onError: error => console.error('Twitch EventSub:', error.message)
-   });
-   eventSubClient.start();
-  } else {
-   console.log('Twitch EventSub не запущен: повторно подключи Twitch, чтобы выдать разрешения на подписки и Bits.');
-  }
- } else if (!eventSubClient && validation.login?.toLowerCase() !== CHANNEL.toLowerCase()) {
-  console.log('Twitch EventSub недоступен: для него требуется авторизация владельца канала; используется IRC/tmi.js.');
- }
+ if (!eventSubClient && EVENTSUB_OAUTH) {
+  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,CHANNEL,['channel:read:subscriptions','bits:read','moderator:read:followers']);
+  if(eventValidation.ok&&eventValidation.userId){
+   const requiredScopes=['channel:read:subscriptions','bits:read','moderator:read:followers'];
+   const missing=requiredScopes.filter(scope=>!eventValidation.scopes?.includes(scope));
+   if(!missing.length){
+    eventSubClient=createEventSubClient({axios,token:EVENTSUB_OAUTH,clientId:TWITCH_CLIENT_ID,broadcasterId:eventValidation.userId,
+     onEvent:publishTwitchEvent,
+     onStatus:status=>{eventSubActive=status==='ready';if(status==='ready')console.log('Twitch EventSub подключён от имени владельца канала.');},
+     onError:error=>console.error('Twitch EventSub:',error.message)});
+    eventSubClient.start();
+   }else console.log('EventSub не запущен: у аккаунта владельца канала отсутствуют разрешения '+missing.join(', ')+'.');
+  }else console.log('EventSub не запущен: отдельно подключи аккаунт владельца канала '+CHANNEL+'. IRC чат-бот продолжит работать.');
+ }else if(!eventSubClient)console.log('EventSub ожидает отдельную авторизацию владельца канала в настройках менеджера. IRC чат-бот продолжает работу.');
  const state=client.readyState?.();
  if(state==='OPEN'||state==='CONNECTING')return;
  let timer;
