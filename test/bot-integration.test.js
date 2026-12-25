@@ -105,3 +105,46 @@ test('accepted ordinary chat earns XP once per minute while repeated messages ar
  const leaderboard=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('ТОП УРОВНЕЙ')));
  assert.match(leaderboard.text,/xpviewer — 1 ур\. \(5\/100 XP\)/);
 });
+
+
+test('viewer transfers persist balances and transaction history without allowing overdrafts', {timeout:15000}, async(t)=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-transfer-'));
+ const dataFile=path.join(dir,'fish_data.json');
+ fs.writeFileSync(dataFile,JSON.stringify({
+  sender:{coins:250,xp:0,level:1},
+  receiver:{coins:50,xp:0,level:1}
+ }), 'utf8');
+ const child=fork(path.resolve(__dirname,'../bot.js'),[],{
+  execArgv:['-r',path.resolve(__dirname,'fixtures/mock-bot-deps.cjs')],
+  env:{...process.env,TWITCH_OAUTH:'oauth:test',DATA_FILE:dataFile,PORT:'0',HOST:'127.0.0.1',CGAMER_AUTO_TRANSLATE:'false',CGAMER_TRANSLATION_TARGET:'ru'},
+  stdio:['ignore','pipe','pipe','ipc']
+ });
+ const messages=[];let logs='';
+ child.on('message',msg=>messages.push(msg));
+ child.stdout.on('data',d=>{logs+=d;});child.stderr.on('data',d=>{logs+=d;});
+ const until=async predicate=>{for(let i=0;i<300;i++){const result=predicate();if(result)return result;await new Promise(r=>setTimeout(r,40));}throw Error('Timed out. Child output: '+logs);};
+ const send=msg=>new Promise((resolve,reject)=>child.send(msg,err=>err?reject(err):resolve()));
+ t.after(async()=>{
+  if(child.exitCode===null&&child.signalCode===null){const exiting=once(child,'exit');child.kill('SIGTERM');await exiting;}
+  fs.rmSync(dir,{recursive:true,force:true});
+ });
+ await until(()=>logs.includes('Подключено к Twitch'));
+ await until(()=>messages.some(x=>x.type==='room-status'&&x.joined===true));
+ await send({type:'test-chat',username:'sender',text:'!pay receiver 75'});
+ const paid=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('перевёл @receiver 75')));
+ assert.match(paid.text,/Новый баланс: 175/);
+ const profiles=JSON.parse(fs.readFileSync(dataFile,'utf8'));
+ assert.equal(profiles.sender.coins,175);
+ assert.equal(profiles.receiver.coins,125);
+ const ledger=JSON.parse(fs.readFileSync(dataFile+'.transactions.json','utf8'));
+ assert.equal(ledger.entries.length,1);
+ assert.deepEqual([ledger.entries[0].from,ledger.entries[0].to,ledger.entries[0].amount],['sender','receiver',75]);
+ await send({type:'test-chat',username:'sender',text:'!history'});
+ const history=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('последние операции')));
+ assert.match(history.text,/#1 отправил 75 @receiver/);
+ await send({type:'test-chat',username:'sender',text:'!pay receiver 999'});
+ await until(()=>messages.some(x=>x.type==='test-chat-output'&&x.text.includes('недостаточно монет')));
+ const after=JSON.parse(fs.readFileSync(dataFile,'utf8'));
+ assert.equal(after.sender.coins,175);
+ assert.equal(after.receiver.coins,125);
+});
