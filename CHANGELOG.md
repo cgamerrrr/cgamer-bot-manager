@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.0] - в разработке
+
+- Разделена Twitch OAuth-авторизация: отдельная сессия `cgamer_bot` для IRC-чата и отдельная сессия владельца канала для EventSub.
+- Добавлены независимые Device Code Flow, шифрование Access/Refresh Token и обновление обеих сессий.
+- Добавлена проверка владельца канала и обязательных EventSub scopes перед сохранением.
+- Подключение или отключение EventSub больше не заменяет OAuth чат-бота.
+- Добавлены отдельные статусы подключения и инструкции.
+
 ## [1.14.0] - подготовка
 
 - Added Twitch EventSub v2 follow notifications with `moderator:read:followers` permission.
