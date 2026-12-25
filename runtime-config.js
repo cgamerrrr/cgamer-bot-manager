@@ -2,7 +2,7 @@
 const COMMAND_GROUPS = Object.freeze([
  ['!помощь','!help'],['!профиль','!profile'],['!баланс','!balance'],['!рыбалка','!рыба','!fish'],
  ['!ежедневно','!daily'],['!магазин','!shop'],['!купить','!buy'],['!топ','!top'],
- ['!топрыбаки','!fishtop'],['!погода','!weather'],['!время','!time'],['!курс','!rate'],
+ ['!топуровней','!leveltop'],['!топрыбаки','!fishtop'],['!погода','!weather'],['!время','!time'],['!курс','!rate'],
  ['!конверт','!money'],['!перевод','!translate'],['!на']
 ]);
 const commandMap = new Map(COMMAND_GROUPS.flatMap(group=>group.map(alias=>[alias,group[0]])));
