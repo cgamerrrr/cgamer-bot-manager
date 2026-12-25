@@ -4,7 +4,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const MAX_VIEWERS=5000;
 const RETENTION_DAYS=90;
+const FLUSH_DELAY_MS=1500;
+const PRUNE_INTERVAL_MS=60*60*1000;
 const NAME=/^[a-z0-9_]{1,25}$/;
+const stores=new Map();
 
 function readStore(file){
  try{
@@ -12,11 +15,18 @@ function readStore(file){
   return value&&typeof value==='object'&&!Array.isArray(value)?value:{};
  }catch{return {};}
 }
+function stateFor(file){
+ let state=stores.get(file);
+ if(!state){state={data:readStore(file),dirty:false,timer:null,lastPrunedAt:0};stores.set(file,state);}
+ return state;
+}
 function dayKey(value){return new Date(value).toISOString().slice(0,10);}
 function pruneViewer(viewer,cutoff){
  const daily=viewer.daily&&typeof viewer.daily==='object'&&!Array.isArray(viewer.daily)?viewer.daily:{};
- for(const day of Object.keys(daily))if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<cutoff)delete daily[day];
+ let changed=false;
+ for(const day of Object.keys(daily))if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<cutoff){delete daily[day];changed=true;}
  viewer.daily=daily;
+ return changed;
 }
 function writeStore(file,store){
  fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -24,17 +34,38 @@ function writeStore(file,store){
  fs.writeFileSync(temp,JSON.stringify(store,null,2),'utf8');
  fs.renameSync(temp,file);
 }
+function scheduleFlush(file,state){
+ state.dirty=true;
+ if(state.timer)clearTimeout(state.timer);
+ state.timer=setTimeout(()=>{state.timer=null;flushViewerActivity(file);},FLUSH_DELAY_MS);
+ state.timer.unref?.();
+}
+function flushViewerActivity(file){
+ const state=stores.get(file);
+ if(!state||!state.dirty)return false;
+ if(state.timer){clearTimeout(state.timer);state.timer=null;}
+ writeStore(file,state.data);
+ state.dirty=false;
+ return true;
+}
+function pruneStore(store,cutoff){
+ let changed=false;
+ for(const [key,viewer] of Object.entries(store)){
+  if(!NAME.test(key)||!viewer||typeof viewer!=='object'||Array.isArray(viewer)){delete store[key];changed=true;continue;}
+  if(pruneViewer(viewer,cutoff))changed=true;
+  if(!Object.keys(viewer.daily).length){delete store[key];changed=true;}
+ }
+ return changed;
+}
 function recordViewerMessage(file,username,now=Date.now()){
  const name=String(username||'').trim().toLowerCase();
  if(!NAME.test(name))return null;
  const timestamp=Number(now);
  if(!Number.isFinite(timestamp)||timestamp<0)return null;
- const store=readStore(file),today=dayKey(timestamp);
- const cutoff=dayKey(timestamp-RETENTION_DAYS*86400000);
- for(const [key,viewer] of Object.entries(store)){
-  if(!NAME.test(key)||!viewer||typeof viewer!=='object'||Array.isArray(viewer)){delete store[key];continue;}
-  pruneViewer(viewer,cutoff);
-  if(!viewer.daily||!Object.keys(viewer.daily).length)delete store[key];
+ const state=stateFor(file),store=state.data,today=dayKey(timestamp);
+ if(timestamp-state.lastPrunedAt>=PRUNE_INTERVAL_MS){
+  if(pruneStore(store,dayKey(timestamp-RETENTION_DAYS*86400000)))state.dirty=true;
+  state.lastPrunedAt=timestamp;
  }
  let viewer=store[name];
  if(!viewer)viewer=store[name]={firstSeen:new Date(timestamp).toISOString(),lastSeen:new Date(timestamp).toISOString(),totalMessages:0,daily:{}};
@@ -47,8 +78,8 @@ function recordViewerMessage(file,username,now=Date.now()){
   names.sort((a,b)=>Date.parse(store[a].lastSeen||0)-Date.parse(store[b].lastSeen||0));
   for(const key of names.slice(0,names.length-MAX_VIEWERS))delete store[key];
  }
- writeStore(file,store);
- return summarizeViewerActivity(store,timestamp);
+ scheduleFlush(file,state);
+ return true;
 }
 function summarizeViewerActivity(store,now=Date.now()){
  const cutoff=dayKey(Number(now)-7*86400000);
@@ -61,12 +92,10 @@ function summarizeViewerActivity(store,now=Date.now()){
  return {trackedViewers:viewers.length,totalMessages,activeLast7Days:viewers.filter(item=>item.last7Days>0).length,topViewers:viewers.slice(0,10)};
 }
 function readViewerActivity(file,now=Date.now()){
- const store=readStore(file),cutoff=dayKey(Number(now)-RETENTION_DAYS*86400000);
- for(const [key,viewer] of Object.entries(store)){
-  if(!NAME.test(key)||!viewer||typeof viewer!=='object'||Array.isArray(viewer)){delete store[key];continue;}
-  pruneViewer(viewer,cutoff);
-  if(!Object.keys(viewer.daily).length)delete store[key];
- }
- return summarizeViewerActivity(store,now);
+ const state=stateFor(file),timestamp=Number(now);
+ if(!Number.isFinite(timestamp)||timestamp<0)return summarizeViewerActivity({},Date.now());
+ if(pruneStore(state.data,dayKey(timestamp-RETENTION_DAYS*86400000)))scheduleFlush(file,state);
+ state.lastPrunedAt=Math.max(state.lastPrunedAt,timestamp);
+ return summarizeViewerActivity(state.data,timestamp);
 }
-module.exports={MAX_VIEWERS,RETENTION_DAYS,recordViewerMessage,readViewerActivity,summarizeViewerActivity};
+module.exports={MAX_VIEWERS,RETENTION_DAYS,recordViewerMessage,readViewerActivity,summarizeViewerActivity,flushViewerActivity};
