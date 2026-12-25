@@ -142,8 +142,7 @@ async function drainOutput(){
  }}finally{sending=false;}
 }
 function sendChat(message){
- const text=cleanText(message).replace(/[\r
-\x00-\x1f]/g,' ');
+ const text=cleanText(message).replace(/[\r\x00-\x1f]/g,' ');
  if(!text||/^[!/]/.test(text)||isShuttingDown||outQueue.length>=12)return Promise.resolve(false);
  let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
  return new Promise(done=>{outQueue.push({text:bounded,done,at:Date.now()});void drainOutput();});
