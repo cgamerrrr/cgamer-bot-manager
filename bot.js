@@ -1381,7 +1381,7 @@ async function connectTwitch(){
    eventSubClient = createEventSubClient({
     axios, token: OAUTH, clientId: TWITCH_CLIENT_ID, broadcasterId: validation.userId,
     onEvent: publishTwitchEvent,
-    onStatus: status => { eventSubActive = status === 'connected'; if (status === 'connected') console.log('Twitch EventSub подключён.'); },
+    onStatus: status => { eventSubActive = status === 'ready'; if (status === 'ready') console.log('Twitch EventSub подключён.'); },
     onError: error => console.error('Twitch EventSub:', error.message)
    });
    eventSubClient.start();
