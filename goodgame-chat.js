@@ -5,7 +5,7 @@ const MAX_TEXT=500;
 function normalizeGoodGameMessage(data,channelId){
  if(!data||String(data.channel_id)!==String(channelId))return null;
  const username=typeof data.user_name==='string'?data.user_name.replace(/[\\x00-\\x1f\\x7f]/g,' ').trim().slice(0,70):'';
- const text=typeof data.text==='string'?data.text.replace(/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]/g,' ').trim().slice(0,MAX_TEXT):'';
+ const text=typeof data.text==='string'?data.text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,' ').trim().slice(0,MAX_TEXT):'';
  if(!username||!text)return null;
  const stamp=Number(data.timestamp);
  return {platform:'goodgame',username,text,channel:String(channelId),time:Number.isFinite(stamp)&&stamp>0?new Date(stamp*1000).toISOString():new Date().toISOString()};
