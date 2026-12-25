@@ -1,14 +1,14 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const METRICS=['messages','participants','commands','translations','subscriptions','giftedSubscriptions','bits','raids','raidViewers'];
+const METRICS=['messages','participants','commands','translations','subscriptions','resubscriptions','giftedSubscriptions','giftBombs','cheers','bits','raids','raidViewers'];
 const ADDITIVE_METRICS=['messages','commands','translations'];
 const EVENT_DELTAS={
  'twitch.subscription':event=>({subscriptions:1}),
- 'twitch.resubscription':event=>({subscriptions:1}),
+ 'twitch.resubscription':event=>({resubscriptions:1}),
  'twitch.subscription.gift':event=>({giftedSubscriptions:1}),
- 'twitch.subscription.gift-bomb':event=>({giftedSubscriptions:safeCount(event.payload?.count,1000)}),
- 'twitch.cheer':event=>({bits:safeCount(event.payload?.bits,100000000)}),
+ 'twitch.subscription.gift-bomb':event=>({giftBombs:1}),
+ 'twitch.cheer':event=>({cheers:1,bits:safeCount(event.payload?.bits,100000000)}),
  'twitch.raid':event=>({raids:1,raidViewers:safeCount(event.payload?.viewers,1000000)})
 };
 function safeCount(value,max=100000000){const n=Number(value);return Number.isSafeInteger(n)&&n>=0&&n<=max?n:0;}
