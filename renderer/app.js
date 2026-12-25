@@ -126,7 +126,8 @@ action('runDiagnostic',async()=>{
  $('diagnosticResult').replaceChildren(...lines.map(line=>Object.assign(document.createElement('div'),{textContent:line})));
  return {message:'Диагностика завершена.'};
 });
-action('tokenTest',()=>window.cgamer.tokenTest({oauth:$('oauth').value,botUsername:$('botUsername').value.trim()}));
+$('toggleOauth').onclick=()=>{const field=$('oauth');const visible=field.type==='password';field.type=visible?'text':'password';$('toggleOauth').textContent=visible?'Скрыть':'Показать';$('toggleOauth').setAttribute('aria-label',visible?'Скрыть токен':'Показать токен');$('toggleOauth').setAttribute('aria-pressed',String(visible));};
+action('tokenTest',async()=>{const r=await window.cgamer.tokenTest({oauth:$('oauth').value,botUsername:$('botUsername').value.trim()});$('savedTokenStatus').textContent=r.ok?'Токен действителен и принадлежит '+$('botUsername').value.trim()+'.':r.message||'Проверка не пройдена.';return r;});
 action('providerTest',()=>window.cgamer.providerTest());
 action('copyDiagnostic',()=>window.cgamer.copyDiagnostic());
 action('copyLogs',()=>window.cgamer.copyLogs({level:$('logLevel').value,query:$('logQuery').value}));
@@ -170,6 +171,7 @@ $('saveSettings').addEventListener('click', async () => {
       $('oauth').value = ''; $('providerKey').value='';
       $('setupPrompt').hidden=!!r.hasToken;
       $('tokenHint').textContent = r.hasToken ? 'OAuth-токен сохранён в защищённом хранилище Windows.' : 'Токен ещё не добавлен. Вставь значение, начинающееся с oauth:.';
+      $('savedTokenStatus').textContent=r.hasToken?'Токен сохранён (действительность проверяется отдельно).':'Токен не сохранён.';
       syncQuick(input);
       savedTranslation = { translationEnabled: input.translationEnabled, translationTarget: input.translationTarget };
       updateTranslationSummary();
@@ -244,6 +246,7 @@ function applyPlatformState(state){
  $('kickListener').textContent=({waiting:'Локальный порт открыт. Ожидаются подписанные события.',receiving:'Получено подлинное событие чата.',stopped:'Приём остановлен.'})[kick.listenerStatus]||'Приём остановлен.';
  $('setupPrompt').hidden=!!tw.hasToken;
  $('tokenHint').textContent=tw.hasToken?'OAuth-токен сохранён в защищённом хранилище Windows.':'Токен не добавлен. Вставь значение oauth:…';
+ $('savedTokenStatus').textContent=tw.hasToken?'Токен сохранён; срок действия ещё не проверен.':'Токен не сохранён.';
  for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).disabled=platformBusy||!tw.hasToken;
  $('kickConnect').disabled=platformBusy||['waiting','receiving'].includes(kick.listenerStatus);
  $('vkConnect').disabled=platformBusy;

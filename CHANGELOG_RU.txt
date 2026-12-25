@@ -1,3 +1,9 @@
+CGamer Bot Manager 1.6.1-beta — доработка Twitch OAuth
+- Добавлена кнопка показа/скрытия OAuth-токена и статус его сохранения.
+- Диагностика Twitch различает неверный формат, истёкший/отозванный токен, другой аккаунт, недостающие разрешения и сетевые ошибки.
+- Перед запуском проверяется Access Token, логин владельца и разрешения chat:read/chat:edit.
+- Отключение Twitch пропускается, если WebSocket не был открыт или уже закрывается.
+
 CGamer Bot Manager 1.6.0 Beta — актуальная документация: README.md, CHANGELOG.md, FAQ.md, TWITCH_SETUP.md.
 
 CGAMER BOT MANAGER 1.2.3

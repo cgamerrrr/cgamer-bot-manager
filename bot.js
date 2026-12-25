@@ -1122,12 +1122,12 @@ function connectionEvent(state,detail={}) {
  if(process.connected)process.send({type:'room-status',joined:roomJoined},()=>{});
  sendStats();
  if(state==='reconnecting')console.log('Переподключение Twitch через '+Math.round(detail.delay/1000)+' сек., попытка '+detail.attempt);
- if(state==='auth-error')console.error('Ошибка Twitch: проверь логин и OAuth-токен. Повторные попытки остановлены.');
+ if(state==='auth-error')console.error('Ошибка авторизации Twitch: проверка Access Token не пройдена. Открой настройки менеджера и нажми «Проверить токен» для причины. Повторные попытки остановлены.');
 }
 async function connectTwitch(){
  const validation=await validateTwitchToken(axios,OAUTH,BOT_USERNAME);
- if(validation.invalid){reconnect.authFailed();return;}
- if(!validation.ok)throw Error('Token validation unavailable');
+ if(validation.invalid){console.error('Проверка Twitch OAuth: '+validation.message);reconnect.authFailed();return;}
+ if(!validation.ok)throw Error(validation.message||'Не удалось проверить Twitch OAuth из-за сетевой ошибки.');
  if(isShuttingDown)return;
  const state=client.readyState?.();
  if(state==='OPEN'||state==='CONNECTING')return;
@@ -1168,7 +1168,7 @@ client.on('pong', latency=>{if(Number.isFinite(latency))stats.latency=Math.round
 const authTimer=setInterval(async()=>{
  if(isShuttingDown)return;
  const validation=await validateTwitchToken(axios,OAUTH,BOT_USERNAME);
- if(validation.invalid){reconnect.authFailed();try{await client.disconnect();}catch{}}
+ if(validation.invalid){console.error('Токен Twitch больше не действителен: '+validation.message);reconnect.authFailed();if(client.readyState?.()==='OPEN'){try{await client.disconnect();}catch{}}}
 },3600000);authTimer.unref();
 void reconnect.start();
 
@@ -1196,9 +1196,14 @@ function shutdown(signal) {
   forceExit.unref();
 
   Promise.resolve()
-    .then(() => client.disconnect())
+    .then(() => {
+      const socketState=client.readyState?.();
+      if(socketState==='OPEN')return client.disconnect();
+      // Не вызываем disconnect для сокета, который не открывался или уже закрывается.
+      return undefined;
+    })
     .catch(error => {
-      console.error('Ошибка отключения Twitch:', error.message);
+      console.error('Ошибка отключения Twitch:', error?.message||'неизвестная ошибка');
     })
     .finally(() => {
       server.close(() => {

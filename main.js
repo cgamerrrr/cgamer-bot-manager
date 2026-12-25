@@ -88,7 +88,7 @@ function handleConnection(state,detail={}){
   if(state==='connected'&&twitchWasDisconnected)notify('Twitch подключён','Связь восстановлена.');
   if(state==='disconnected'&&previous==='connected'){twitchWasDisconnected=true;notify('Потеряно подключение Twitch','Смотри состояние соединения в менеджере.');}
   if(state==='connected')twitchWasDisconnected=false;
-  if(state==='auth-error')notify('Ошибка авторизации Twitch','Проверь логин и OAuth-токен.');
+  if(state==='auth-error')notify('Ошибка авторизации Twitch','Открой настройки и запусти проверку токена для подробной диагностики.');
   sendStatus();
 }
 function notify(title, body, key = title) {
@@ -167,14 +167,16 @@ function setLoginStartup(enabled) {
   catch (e) { log('error', `Не удалось настроить автозапуск Windows: ${e.message}`); }
 }
 function botStatus() {
- const labels={stopped:'Бот остановлен',connecting:'Подключение к Twitch…',connected:'Подключён к Twitch',disconnected:'Нет соединения',reconnecting:'Переподключение через '+Math.round((connectionDetail.delay||0)/1000)+' сек. · попытка '+(connectionDetail.attempt||1),'auth-error':'Ошибка авторизации — проверь токен',stopping:'Остановка…'};
+ const labels={stopped:'Бот остановлен',connecting:'Подключение к Twitch…',connected:'Подключён к Twitch',disconnected:'Нет соединения',reconnecting:'Переподключение через '+Math.round((connectionDetail.delay||0)/1000)+' сек. · попытка '+(connectionDetail.attempt||1),'auth-error':'Ошибка авторизации — проверь токен в настройках',stopping:'Остановка…'};
  return {running:!!bot&&bot.exitCode===null,pid:bot?.pid||null,autoStartBot:settings.autoStartBot,twitchConnected,twitchState:labels[connectionState]||labels.stopped,connectionState,botUsername:settings.botUsername,twitchChannel:settings.twitchChannel};
 }
-function startBot(isAutomaticRestart = false) {
+async function startBot(isAutomaticRestart = false) {
   if(twitchSigningOut||quitting)return {ok:false,message:'Подожди завершения выхода или закрытия.'};
   if (bot && bot.exitCode === null) return { ok: true, message: bot.killed ? 'Бот завершает остановку. Подожди несколько секунд.' : 'Бот уже работает.' };
   const token = getToken();
   if (!token) return { ok: false, message: 'Сначала добавь OAuth-токен Twitch в настройках.' };
+  const tokenCheck=await validateTwitchToken(axios,token,settings.botUsername);
+  if(!tokenCheck.ok)return {ok:false,message:'Запуск отменён: '+tokenCheck.message};
   const file = botFile();
   if (!fs.existsSync(file)) return { ok: false, message: `Не найден файл бота: ${file}. Сначала собери приложение.` };
   stoppingByUser = false;
@@ -273,7 +275,7 @@ function createTray() {
   tray.setToolTip('CGamer Bot Manager');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Открыть панель', click: () => { win.show(); win.focus(); } },
-    { label: 'Запустить бота', click: () => { const r = startBot(); if (!r.ok) log('warn', r.message); } },
+    { label: 'Запустить бота', click: async () => { const r = await startBot(); if (!r.ok) log('warn', r.message); } },
     { label: 'Остановить бота', click: () => stopBot() },
     { type: 'separator' },
     { label: 'Выход', click: () => app.quit() }
