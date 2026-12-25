@@ -51,6 +51,13 @@ test('platform dashboard and multichat: account actions, filters, text-safe rend
   assert.match($('multiChatFeed').textContent,/<img src=x/);
   $('platformFilter').value='kick';$('platformFilter').dispatchEvent(new w.Event('change'));
   assert.doesNotMatch($('multiChatFeed').textContent,/hello/);
+  $('platformFilter').value='all';$('platformFilter').dispatchEvent(new w.Event('change'));
+  $('multiChatAuthor').value='view';$('multiChatAuthor').dispatchEvent(new w.Event('input'));
+  assert.match($('multiChatFeed').textContent,/viewer/);assert.doesNotMatch($('multiChatFeed').textContent,/test/);
+  $('multiChatAuthor').value='';$('multiChatAuthor').dispatchEvent(new w.Event('input'));
+  $('multiChatQuery').value='hello';$('multiChatQuery').dispatchEvent(new w.Event('input'));
+  assert.match($('multiChatFeed').textContent,/hello/);assert.doesNotMatch($('multiChatFeed').textContent,/<img src=x/);
+  $('multiChatQuery').value='';$('multiChatQuery').dispatchEvent(new w.Event('input'));
   $('kickOutgoing').value='hi';$('kickSend').click();await wait();assert.equal(calls[0],'hi');assert.equal($('kickOutgoing').value,'');
   $('oauth').value='old-token';$('twitchLogout').click();await wait();assert.equal(calls[1],'twitch');assert.equal($('twitchLogout').disabled,true);assert.equal($('oauth').value,'');
   $('platformFilter').value='all';$('platformFilter').dispatchEvent(new w.Event('change'));assert.doesNotMatch($('multiChatFeed').textContent,/hello/);
