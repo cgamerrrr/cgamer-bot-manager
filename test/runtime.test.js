@@ -10,6 +10,9 @@ test('command aliases share disable and cooldown; settings normalize logins',()=
  assert.equal(commandPolicy('!unknown',settings),null);
  assert.equal(commandPolicy('!pay',settings).key,'!перевести');
  assert.equal(commandPolicy('!history',settings).key,'!история');
+ assert.equal(commandPolicy('!rewards',settings).key,'!награды');
+ assert.equal(commandPolicy('!redeem',settings).key,'!заказать');
+ assert.equal(commandPolicy('!addreward',settings).key,'!добавитьнаграду');
 });
 test('reconnect retries failed startup, doubles delay, resets online and cancels on auth failure',async()=>{
  let next;const events=[];let tries=0;let ctrl;
