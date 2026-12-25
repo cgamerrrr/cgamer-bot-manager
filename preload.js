@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   onTwitchDeviceCode: cb=>ipcRenderer.on('twitch-device-code',(_e,v)=>cb(v)),
   twitchEventSubDeviceConnect: ()=>ipcRenderer.invoke('twitch-eventsub-device-connect'),
   twitchEventSubLogout: ()=>ipcRenderer.invoke('twitch-eventsub-logout'),
+  twitchEventSubSelect: username=>ipcRenderer.invoke('twitch-eventsub-select',username),
   onTwitchEventSubDeviceCode: cb=>ipcRenderer.on('twitch-eventsub-device-code',(_e,v)=>cb(v)),
   providerTest: ()=>ipcRenderer.invoke('provider-test'),
   getFaults: ()=>ipcRenderer.invoke('faults-get'),
