@@ -82,12 +82,29 @@ function managerEventSummary(event){
   default:return 'Событие получено';
  }
 }
+function managerEventSeverity(event){
+ const level=String(event?.payload?.level||'').toLowerCase();
+ if(level==='error'||level==='fatal'||String(event?.type||'').includes('error')||String(event?.type||'').includes('failed'))return 'error';
+ if(level==='warn'||level==='warning')return 'warning';
+ return 'info';
+}
 function managerEventRow(event){
- const row=document.createElement('article');row.className='manager-event-card category-'+managerEventCategory(event);
+ const row=document.createElement('article');row.className='manager-event-card category-'+managerEventCategory(event)+' severity-'+managerEventSeverity(event);
+ row.tabIndex=0;row.setAttribute('role','button');row.dataset.eventId=String(event.id);row.setAttribute('aria-label','Подробности: '+event.type);
  const time=document.createElement('time');time.className='manager-event-time';const parsed=Date.parse(event.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Время неизвестно';
  const type=document.createElement('span');type.className='manager-event-type';type.textContent=event.type;
+ const severity=document.createElement('span');severity.className='manager-event-severity';severity.textContent=({error:'Ошибка',warning:'Предупреждение',info:'Событие'})[managerEventSeverity(event)];
  const message=document.createElement('p');message.className='manager-event-message';message.textContent=managerEventSummary(event);
- const header=document.createElement('div');header.className='manager-event-header';header.append(type,time);row.append(header,message);return row;
+ const hint=document.createElement('small');hint.className='manager-event-hint';hint.textContent='Нажми, чтобы открыть подробности';
+ const header=document.createElement('div');header.className='manager-event-header';const labels=document.createElement('div');labels.className='manager-event-labels';labels.append(type,severity);header.append(labels,time);row.append(header,message,hint);return row;
+}
+function showManagerEventDetails(event){
+ if(!event)return;
+ $('managerEventDetailsTitle').textContent=event.type;
+ $('managerEventDetailsTime').textContent=Number.isFinite(Date.parse(event.time))?new Date(event.time).toLocaleString('ru-RU'):'Время неизвестно';
+ $('managerEventDetailsSummary').textContent=managerEventSummary(event);
+ $('managerEventDetailsPayload').textContent=JSON.stringify(event.payload||{},null,2);
+ $('managerEventDetails').dataset.eventId=String(event.id);$('managerEventDetails').hidden=false;$('managerEventDetailsClose').focus();
 }
 function managerEventCategory(event){
  const type=String(event?.type||'');
@@ -139,6 +156,12 @@ function addManagerEvent(event){
 $('managerEventFilter').onchange=renderManagerEvents;
 $('managerEventCategory').onchange=renderManagerEvents;
 $('managerEventQuery').oninput=renderManagerEvents;
+$('managerEventFeed').addEventListener('click',event=>{const card=event.target.closest('[data-event-id]');if(card)showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));});
+$('managerEventFeed').addEventListener('keydown',event=>{if(event.key!=='Enter'&&event.key!==' ')return;const card=event.target.closest('[data-event-id]');if(card){event.preventDefault();showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));}});
+$('managerEventDetailsClose').onclick=()=>{$('managerEventDetails').hidden=true;};
+$('managerEventDetails').addEventListener('click',event=>{if(event.target===$('managerEventDetails'))$('managerEventDetails').hidden=true;});
+$('managerEventDetailsCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('managerEventDetailsPayload').textContent);toast('Подробности события скопированы.');}catch{toast('Не удалось скопировать. Выдели текст вручную.');}};
+$('managerEventDetailsFilter').onclick=()=>{const id=$('managerEventDetails').dataset.eventId;const item=managerEventEntries.find(entry=>String(entry.id)===id);if(item){$('managerEventFilter').value=item.type;$('managerEventCategory').value='all';$('managerEventQuery').value='';renderManagerEvents();}$('managerEventDetails').hidden=true;};
 $('clearManagerEvents').onclick=()=>{clearedManagerEventId=Math.max(clearedManagerEventId,...managerEventEntries.map(event=>event.id));managerEventEntries=[];managerEventIds.clear();renderManagerEvents();};
 
 $('logLevel').onchange=renderLogs;$('logQuery').oninput=renderLogs;
