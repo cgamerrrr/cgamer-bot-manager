@@ -522,6 +522,17 @@ function topCommand() {
   say(`🏆 ТОП БОГАЧЕЙ: ${result.join(' | ')}`);
 }
 
+
+function levelTopCommand(){
+ const top=Object.entries(profiles)
+  .map(([name,p])=>[name,normalizeProfile(p)])
+  .sort((a,b)=>b[1].level-a[1].level||b[1].xp-a[1].xp||b[1].coins-a[1].coins)
+  .slice(0,5);
+ if(!top.length){say('Пока нет зрителей в рейтинге уровней.');return;}
+ const result=top.map(([name,p],i)=>`${i+1}. ${name} — ${p.level} ур. (${p.xp}/${p.level*100} XP)`);
+ say(`⭐ ТОП УРОВНЕЙ: ${result.join(' | ')}`);
+}
+
 function fishTopCommand() {
   const top = Object.entries(profiles)
     .map(([name, p]) => [name, normalizeProfile(p)])
@@ -1054,6 +1065,11 @@ client.on('message', async (channel, tags, message, self) => {
       case '!топ':
       case '!top':
         topCommand();
+        break;
+
+      case '!топуровней':
+      case '!leveltop':
+        levelTopCommand();
         break;
 
       case '!топрыбаки':
