@@ -470,3 +470,68 @@ window.cgamer.onPlatformState(applyPlatformState);
 window.cgamer.onPlatformChat(addPlatformChat);
 window.cgamer.onPlatformChatClear(platform=>{multiEntries=multiEntries.filter(x=>x.platform!==platform);renderPlatformChat();});
 window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').click();});
+
+
+// Глобальный быстрый доступ: навигация и основные действия без поиска кнопок по разделам.
+(()=>{
+ const overlay=$('quickActions'),query=$('quickActionsQuery'),list=$('quickActionsList');
+ if(!overlay||!query||!list)return;
+ const entries=[
+  {label:'Обзор',hint:'Главная панель и состояние бота',keywords:'главная панель dashboard',page:'overview',icon:'◈'},
+  {label:'Команды',hint:'Список и настройка команд',keywords:'команды чат',page:'commands',icon:'⌘'},
+  {label:'Автоматизация',hint:'Таймеры, расписания и автодействия',keywords:'таймер расписание автоматизация',page:'automation',icon:'◷'},
+  {label:'Переводы',hint:'История и настройки переводчика',keywords:'перевод переводчик язык',page:'translations',icon:'文'},
+  {label:'Журнал событий',hint:'Логи и ошибки приложения',keywords:'логи журнал ошибки',page:'logs',icon:'▤'},
+  {label:'Центр событий',hint:'Подписки, Follows, Bits и события бота',keywords:'события eventsub follows bits',page:'events',icon:'◉'},
+  {label:'Платформы',hint:'Подключение Twitch, YouTube и других платформ',keywords:'аккаунты twitch youtube kick goodgame vk',page:'platforms',icon:'◎'},
+  {label:'Мультичат',hint:'Сообщения из подключённых платформ',keywords:'чат сообщения мульти чат',page:'multichat',icon:'☷'},
+  {label:'Настройки',hint:'Конфигурация, тема, безопасность и обновления',keywords:'параметры конфигурация тема oauth обновление',page:'settings',icon:'⚙'},
+  {label:'Запустить бота',hint:'Запустить процесс бота',keywords:'старт запуск start',action:'startBtn',icon:'▶'},
+  {label:'Перезапустить бота',hint:'Перезапустить процесс бота',keywords:'рестарт перезапуск restart',action:'restartBtn',icon:'↻'},
+  {label:'Остановить бота',hint:'Остановить процесс бота',keywords:'стоп остановка stop',action:'stopBtn',icon:'■'},
+  {label:'Проверить Twitch',hint:'Запустить диагностику подключения',keywords:'диагностика токен соединение twitch проверить',action:'runDiagnostic',page:'overview',icon:'✓'},
+  {label:'Проверить обновления',hint:'Найти новую версию приложения',keywords:'обновить версия update releases',action:'checkUpdatesBtn',page:'settings',icon:'⇧'},
+  {label:'Открыть папку данных',hint:'Настройки, профили и резервные копии',keywords:'папка файлы данные каталог',action:'openFolder',icon:'▣'},
+  {label:'Создать резервную копию',hint:'Сохранить копию профилей зрителей',keywords:'backup бэкап резерв копия',action:'backupBtn',page:'settings',icon:'⬇'}
+ ];
+ let filtered=[],active=0,returnFocus=null;
+ function close(){overlay.hidden=true;document.removeEventListener('keydown',onKeys);if(returnFocus?.isConnected)returnFocus.focus();}
+ function choose(index=active){
+  const item=filtered[index];if(!item)return;
+  close();
+  if(item.page)showPage(item.page);
+  if(item.action){const button=$(item.action);if(button){if(item.page)showPage(item.page);button.click();}}
+ }
+ function render(){
+  const term=query.value.trim().toLocaleLowerCase('ru');
+  filtered=entries.filter(item=>(item.label+' '+item.hint+' '+item.keywords).toLocaleLowerCase('ru').includes(term));
+  active=Math.min(active,Math.max(0,filtered.length-1));
+  list.replaceChildren();
+  if(!filtered.length){const empty=document.createElement('div');empty.className='quick-actions-empty';empty.textContent='Ничего не найдено. Попробуй другой запрос.';list.append(empty);return;}
+  filtered.forEach((item,index)=>{
+   const button=document.createElement('button');button.type='button';button.className='quick-action'+(index===active?' active':'');button.setAttribute('role','option');button.setAttribute('aria-selected',String(index===active));button.dataset.index=String(index);
+   const icon=document.createElement('span');icon.className='quick-action-icon';icon.textContent=item.icon;
+   const copy=document.createElement('span');copy.className='quick-action-copy';const title=document.createElement('b');title.textContent=item.label;const hint=document.createElement('small');hint.textContent=item.hint;copy.append(title,hint);
+   const arrow=document.createElement('span');arrow.className='quick-action-arrow';arrow.textContent=item.page?'↵':'↗';button.append(icon,copy,arrow);list.append(button);
+  });
+ }
+ function open(){
+  if(!overlay.hidden)return;
+  returnFocus=document.activeElement;overlay.hidden=false;query.value='';active=0;render();query.focus();document.addEventListener('keydown',onKeys);
+ }
+ function onKeys(event){
+  if(event.key==='Escape'){event.preventDefault();close();}
+  else if(event.key==='ArrowDown'&&filtered.length){event.preventDefault();active=(active+1)%filtered.length;render();}
+  else if(event.key==='ArrowUp'&&filtered.length){event.preventDefault();active=(active-1+filtered.length)%filtered.length;render();}
+  else if(event.key==='Enter'){event.preventDefault();choose();}
+ }
+ $('openQuickActions').addEventListener('click',open);
+ $('closeQuickActions').addEventListener('click',close);
+ overlay.addEventListener('click',event=>{if(event.target===overlay)close();});
+ query.addEventListener('input',()=>{active=0;render();});
+ list.addEventListener('click',event=>{const button=event.target.closest('[data-index]');if(button)choose(Number(button.dataset.index));});
+ list.addEventListener('mousemove',event=>{const button=event.target.closest('[data-index]');if(!button)return;const index=Number(button.dataset.index);if(index!==active){active=index;render();}});
+ document.addEventListener('keydown',event=>{
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();open();}
+ });
+})();
