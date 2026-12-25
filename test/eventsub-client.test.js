@@ -1,0 +1,54 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mapNotification, createEventSubClient, SUBSCRIPTIONS } = require('../eventsub-client');
+
+test('maps EventSub subscription, gift, cheer and raid notifications', () => {
+  assert.deepEqual(mapNotification('channel.subscribe', {
+    broadcaster_user_login: 'MyChannel', user_login: 'Viewer', tier: '1000'
+  }), { type: 'twitch.subscription', payload: { channel: 'mychannel', username: 'viewer', tier: '1000', months: 0, message: '' } });
+  assert.equal(mapNotification('channel.subscription.message', {
+    broadcaster_user_login: 'room', user_login: 'viewer', tier: '2000', cumulative_months: 14, message: { text: 'hello' }
+  }).payload.months, 14);
+  assert.equal(mapNotification('channel.subscription.gift', {
+    broadcaster_user_login: 'room', user_login: 'gifter', total: 5, tier: '1000'
+  }).payload.count, 5);
+  assert.equal(mapNotification('channel.cheer', {
+    broadcaster_user_login: 'room', user_login: 'bits', bits: 250, message: 'gg'
+  }).payload.bits, 250);
+  assert.equal(mapNotification('channel.raid', {
+    to_broadcaster_user_login: 'room', from_broadcaster_user_login: 'raider', viewers: 42
+  }).payload.viewers, 42);
+  assert.equal(mapNotification('channel.follow', {}), null);
+});
+
+test('opens EventSub websocket, subscribes required event types and deduplicates messages', async () => {
+  class FakeSocket {
+    static instances = [];
+    constructor(url) { this.url = url; this.listeners = {}; FakeSocket.instances.push(this); queueMicrotask(() => this.emit('open', {})); }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    close() { this.emit('close', {}); }
+  }
+  const requests = [], received = [];
+  const client = createEventSubClient({
+    axios: { post: async (url, body) => { requests.push({ url, body }); return { status: 202 }; } },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket, reconnectDelay: 1,
+    onEvent: event => received.push(event)
+  });
+  client.start();
+  await new Promise(resolve => setImmediate(resolve));
+  const socket = FakeSocket.instances[0];
+  socket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'session-1', keepalive_timeout_seconds: 30 } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.length, SUBSCRIPTIONS.length);
+  assert.ok(requests.every(request => request.body.transport.session_id === 'session-1'));
+  const notification = { metadata: { message_type: 'notification', message_id: 'event-1', subscription_type: 'channel.cheer' }, payload: { event: { broadcaster_user_login: 'room', user_login: 'viewer', bits: 100 } } };
+  socket.emit('message', { data: JSON.stringify(notification) });
+  socket.emit('message', { data: JSON.stringify(notification) });
+  assert.equal(received.length, 1);
+  assert.equal(received[0].payload.bits, 100);
+  client.stop();
+});
