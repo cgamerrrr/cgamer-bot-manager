@@ -298,6 +298,22 @@ function getProfile(username) {
 // ОПЫТ И УРОВНИ
 // ==================================================
 
+
+const CHAT_XP_AMOUNT=5;
+const CHAT_XP_COOLDOWN=60*1000;
+const chatXpCooldowns=new Map();
+function awardChatXP(username,now=Date.now()){
+ const last=chatXpCooldowns.get(username)||0;
+ if(now-last<CHAT_XP_COOLDOWN)return false;
+ chatXpCooldowns.set(username,now);
+ if(chatXpCooldowns.size>10000){
+  for(const [name,time] of chatXpCooldowns)if(now-time>=CHAT_XP_COOLDOWN)chatXpCooldowns.delete(name);
+  while(chatXpCooldowns.size>10000)chatXpCooldowns.delete(chatXpCooldowns.keys().next().value);
+ }
+ addXP(username,CHAT_XP_AMOUNT);
+ return true;
+}
+
 function addXP(username, amount) {
   const profile = getProfile(username);
   const xpAmount = Math.max(0, Math.floor(safeNumber(amount)));
@@ -974,8 +990,9 @@ client.on('message', async (channel, tags, message, self) => {
 
   if(process.connected)process.send({type:'chat',entry:{username,text,channel:String(channel).replace(/^#/,'')}},()=>{});
   if(!automation.chat(username,text,tags))return;
-  // Обычные сообщения: автоматический перевод
+  // Опыт начисляется только за обычные сообщения, не чаще одного раза в минуту.
   if (!text.startsWith('!')) {
+    awardChatXP(username);
     translator.auto({ username, text, tags, self }).catch(error => {
       console.error('Ошибка автоперевода.');
     });
