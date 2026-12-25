@@ -89,3 +89,77 @@ html[data-theme=light] .welcome h2 span,html[data-theme=light] .text-btn{color:#
 .event-detail-payload-head{margin:16px 0 8px}.event-detail-payload-head b{font-size:12px}
 .event-detail-payload{max-height:40vh;overflow:auto;margin:0;padding:14px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font:11px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:560px){.event-detail-backdrop{padding:8px}.event-detail-panel{padding:15px}.event-detail-payload-head{align-items:flex-start;flex-direction:column}.event-detail-payload-head .actions{width:100%;flex-wrap:wrap}}
+
+
+/* Быстрый доступ и палитра действий */
+.quick-access{display:flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);font:600 11px Inter,Segoe UI,sans-serif;cursor:pointer;white-space:nowrap}
+.quick-access:hover{border-color:var(--purple);background:var(--panel2)}
+.quick-access kbd,.quick-actions-search kbd{padding:3px 6px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);color:var(--muted);font:10px Consolas,monospace}
+.quick-actions-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:start center;padding:12vh 18px 24px;background:#050914c9;backdrop-filter:blur(5px)}
+.quick-actions-backdrop[hidden]{display:none}
+.quick-actions-panel{width:min(620px,100%);max-height:76vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 24px 80px #0009}
+.quick-actions-heading{display:flex;justify-content:space-between;align-items:center;padding:20px 20px 14px}
+.quick-actions-heading h2{font-size:18px;margin:6px 0 0}
+.quick-actions-search{display:flex;align-items:center;gap:10px;margin:0 16px 12px;padding:11px 13px;border:1px solid var(--purple);border-radius:10px;background:var(--bg);color:var(--muted)}
+.quick-actions-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text);font:14px Inter,Segoe UI,sans-serif}
+.quick-actions-search input::placeholder{color:var(--muted)}
+.quick-actions-list{display:grid;gap:4px;overflow:auto;padding:0 10px 10px}
+.quick-action{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.quick-action:hover,.quick-action.active{border-color:var(--line);background:var(--panel2)}
+.quick-action-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:9px;background:var(--bg);color:var(--purple);font-size:17px}
+.quick-action-copy{display:grid;gap:3px;min-width:0}
+.quick-action-copy b{font-size:12px}
+.quick-action-copy small{color:var(--muted);font-size:10px;line-height:1.4}
+.quick-action-arrow{margin-left:auto;color:var(--muted)}
+.quick-actions-empty{padding:24px 12px;color:var(--muted);text-align:center;font-size:12px}
+.quick-actions-help{display:flex;gap:16px;padding:11px 18px;border-top:1px solid var(--line);color:var(--muted);font-size:10px}
+@media(max-width:700px){.quick-access span{display:none}.quick-access{padding:8px}.quick-access kbd{display:none}.quick-actions-backdrop{padding:7vh 9px 12px}.quick-actions-help{justify-content:space-between;gap:5px;font-size:9px}.top-right{gap:7px}}
+
+
+/* Компактная сводка интеграций на главной панели */
+.dashboard-platforms{margin-top:25px}
+.platform-overview-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.platform-overview-card{display:grid;gap:8px;min-width:0;padding:15px;text-align:left;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);cursor:pointer;transition:border-color .16s,transform .16s,background .16s}
+.platform-overview-card:hover{border-color:var(--purple);background:var(--panel2);transform:translateY(-2px)}
+.platform-overview-card:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+.platform-overview-top{display:flex;align-items:center;justify-content:space-between}
+.platform-overview-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--panel2);font-size:13px;font-weight:800}
+.platform-overview-mark.twitch{color:#b49aff}.platform-overview-mark.youtube{color:#ff777e}.platform-overview-mark.kick{color:#53d69b}.platform-overview-mark.goodgame{color:#8bb4ff}.platform-overview-mark.vk{color:#80aaff;font-size:10px}
+.platform-overview-card>b{font-size:12px}
+.platform-overview-status{font-size:11px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.platform-overview-card>small{font-size:10px;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+.platform-overview-dot{width:9px;height:9px}
+@media(max-width:1100px){.platform-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.platform-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.platform-overview-card{padding:12px}.dashboard-platforms .section-row{align-items:flex-start;gap:10px}}
+@media(max-width:420px){.platform-overview-grid{grid-template-columns:1fr 1fr;gap:8px}.platform-overview-card>small{font-size:9px}}
+
+/* Центр событий: фильтр важности и экспорт */
+.event-export{align-self:end;min-height:39px;white-space:nowrap}
+.event-toolbar{grid-template-columns:minmax(200px,2fr) minmax(145px,1fr) minmax(160px,1fr) minmax(135px,1fr) auto auto}
+@media(max-width:1180px){.event-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}.event-toolbar .event-search{grid-column:span 2}.event-toolbar .event-autoscroll{grid-column:auto}.event-export{grid-column:auto}}
+@media(max-width:900px){.event-toolbar{grid-template-columns:1fr 1fr}.event-toolbar .event-search{grid-column:1/-1}.event-toolbar .event-autoscroll{grid-column:auto}.event-export{grid-column:auto}}
+@media(max-width:520px){.event-toolbar{grid-template-columns:1fr}.event-toolbar .event-search,.event-toolbar .event-autoscroll,.event-export{grid-column:auto}.event-export{width:100%}}
+
+/* v1.24.0 — расширенный мультичат */
+.multichat-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.multichat-stat{display:grid;gap:6px;min-width:0;padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+.multichat-stat small{color:var(--muted);font-size:10px}
+.multichat-stat strong{font-size:19px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.multichat-toolbar{display:grid;grid-template-columns:minmax(130px,1fr) minmax(130px,1fr) minmax(180px,2fr) minmax(130px,1fr) auto;align-items:end;gap:10px;margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.multichat-toolbar label{display:grid;gap:6px;min-width:0;color:var(--muted);font-size:10px}
+.multichat-toolbar input,.multichat-toolbar select{width:100%;min-width:0;min-height:38px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:inherit}
+.multichat-actions{display:flex;gap:7px;flex-wrap:wrap}
+.multichat-actions .btn{min-height:38px;white-space:nowrap}
+.multi-chat-feed{height:min(58vh,620px);min-height:260px;display:flex;flex-direction:column;gap:0;padding:8px 12px}
+.multi-chat-row{padding:11px 5px;border-bottom:1px solid var(--line)}
+.multi-chat-row:last-child{border-bottom:0}
+.multi-chat-head{gap:9px;min-width:0;flex-wrap:wrap}
+.multi-chat-author-name{font-size:12px;overflow-wrap:anywhere}
+.multi-chat-head time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.multi-chat-message{font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.multi-chat-copy{margin-left:5px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--muted);font-size:9px;cursor:pointer;opacity:.8}
+.multi-chat-copy:hover{border-color:var(--purple);color:var(--text)}
+@media(max-width:1100px){.multichat-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}.multichat-search{grid-column:span 2}.multichat-actions{grid-column:1/-1}}
+@media(max-width:700px){.multichat-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.multichat-toolbar{grid-template-columns:1fr 1fr}.multichat-search{grid-column:1/-1}.multichat-actions{grid-column:1/-1}.multichat-actions .btn{flex:1}.multi-chat-head{align-items:center}}
+@media(max-width:420px){.multichat-toolbar{grid-template-columns:1fr}.multichat-search,.multichat-actions{grid-column:auto}.multichat-actions{display:grid;grid-template-columns:1fr 1fr}.multi-chat-feed{padding:6px 9px}}
+html[data-theme=light] .multichat-toolbar,html[data-theme=light] .multichat-stat{background:var(--panel)}
