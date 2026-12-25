@@ -25,6 +25,9 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
  try{
   require('../main');
   await new Promise(r=>setImmediate(r));
+  const readyDeadline=Date.now()+5000;
+  while(app.listenerCount('before-quit')===0&&Date.now()<readyDeadline)await new Promise(r=>setTimeout(r,10));
+  assert.ok(app.listenerCount('before-quit')>0,'main process should register its shutdown handler after initialization');
   const call=(key,v)=>handlers.get(key)({},v);
   const initial=await call('get-initial');
   assert.equal(initial.version,require('../package.json').version);assert.equal(initial.settings.hasToken,true);assert.ok(!JSON.stringify(initial).includes('secret123456'));assert.match(initial.logs[0].message,/скрыто/);
@@ -44,10 +47,13 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).providerKeys.deepl,Buffer.from('provider-secret').toString('base64'));
  }finally{
   app.emit('before-quit',{preventDefault(){}});
-  const shutdownDeadline=Date.now()+15000;
+  const shutdownDeadline=Date.now()+10000;
   while(!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
-  assert.equal(quitCalled,true,'application should complete its asynchronous shutdown');
-  const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
-  Module._load=load;fs.rmSync(dir,{recursive:true,force:true});
+  try{
+   assert.equal(quitCalled,true,'application should complete its asynchronous shutdown');
+   const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
+  }finally{
+   Module._load=load;fs.rmSync(dir,{recursive:true,force:true});
+  }
  }
 });
