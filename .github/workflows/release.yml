@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - codex/1.7.0-ci-quality-gate
   push:
     tags:
       - "v*"
