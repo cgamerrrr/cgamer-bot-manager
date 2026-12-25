@@ -642,12 +642,10 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else { win.show(); win.focus(); } });
 });
 app.on('before-quit', e => {
- if(quitReady)return;
+ if(quitReady){app.quit();return;}
  e.preventDefault();
  if(quitting){
-  flushJournal();
-  quitReady=true;
-  app.quit();
+  try{flushJournal();}finally{quitReady=true;app.quit();}
   return;
  }
  quitting=true;
