@@ -128,7 +128,7 @@ $('addTimer').onclick=()=>addRow('timers','timer',10);
 for(const id of ['saveAutomation','saveCustom'])$(id).onclick=()=>{if(ready)$('saveSettings').click();};
 function populateExtra(s){
  for(const id of ['antiSpam','ignoreLinks','greetEnabled','wordFilterEnabled','translationToChat','closeToTray'])$(id).checked=!!s[id];
- $('blockedWords').value=(s.blockedWords||[]).join('\\n');
+ $('blockedWords').value=(s.blockedWords||[]).join('\n');
  for(const id of ['greetText','translationMinLength','fallbackProvider','theme','zoom'])$(id).value=s[id];
  $('translationIgnoredUsers').value=(s.translationIgnoredUsers||[]).join(', ');
  $('customCommands').replaceChildren(...(s.customCommands||[]).map(x=>rowEditor('command',x)));
@@ -216,7 +216,7 @@ $('saveSettings').addEventListener('click', async () => {
     commandsEnabled:quickValues.commandsEnabled,timersEnabled:quickValues.timersEnabled,
     customCommands:readRows('customCommands'),timers:readRows('timers'),
     commandRoles:Object.fromEntries(Array.from(document.querySelectorAll('[data-role]'),x=>[x.dataset.role,x.value])),
-    antiSpam:$('antiSpam').checked,ignoreLinks:$('ignoreLinks').checked,wordFilterEnabled:$('wordFilterEnabled').checked,blockedWords:$('blockedWords').value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean),greetEnabled:$('greetEnabled').checked,greetText:$('greetText').value,
+    antiSpam:$('antiSpam').checked,ignoreLinks:$('ignoreLinks').checked,wordFilterEnabled:$('wordFilterEnabled').checked,blockedWords:$('blockedWords').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),greetEnabled:$('greetEnabled').checked,greetText:$('greetText').value,
     translationToChat:$('translationToChat').checked,translationMinLength:Number($('translationMinLength').value),translationIgnoredUsers:$('translationIgnoredUsers').value.split(',').map(x=>x.trim()),
     fallbackProvider:$('fallbackProvider').value,closeToTray:$('closeToTray').checked,theme:$('theme').value,zoom:Number($('zoom').value),
     oauth: $('oauth').value, botUsername:$('botUsername').value.trim(),twitchChannel:$('twitchChannel').value.trim(),autoReconnect:$('autoReconnect').checked,notificationsEnabled:$('notificationsEnabled').checked,
