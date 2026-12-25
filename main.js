@@ -531,7 +531,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
   while(Date.now()<deadline){await new Promise(r=>setTimeout(r,interval*1000));
    try{const token=await axios.post('https://id.twitch.tv/oauth2/token',new URLSearchParams({client_id:TWITCH_CLIENT_ID,device_code:d.device_code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'}),{timeout:15000,maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
     const a=token.data||{};if(!a.access_token||!a.refresh_token)throw new Error('Неполный ответ Twitch.');
-    const access='oauth:'+a.access_token;const valid=await validateTwitchToken(axios,access,settings.twitchChannel);
+    const access='oauth:'+a.access_token;const valid=await validateTwitchToken(axios,access,settings.twitchChannel,['channel:read:subscriptions','bits:read','moderator:read:followers']);
     if(!valid.ok)return {ok:false,message:'Аккаунт EventSub должен совпадать с владельцем канала '+settings.twitchChannel+'. '+valid.message};
     const required=['channel:read:subscriptions','bits:read','moderator:read:followers'];
     const missing=required.filter(scope=>!valid.scopes?.includes(scope));
