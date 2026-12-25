@@ -20,7 +20,7 @@ test('maps EventSub subscription, gift, cheer and raid notifications', () => {
   assert.equal(mapNotification('channel.raid', {
     to_broadcaster_user_login: 'room', from_broadcaster_user_login: 'raider', viewers: 42
   }).payload.viewers, 42);
-  assert.equal(mapNotification('channel.follow', {}), null);
+  assert.deepEqual(mapNotification('channel.follow', { broadcaster_user_login: 'room', user_login: 'newviewer', followed_at: '2026-12-25T12:00:00Z' }), { type: 'twitch.follow', payload: { channel: 'room', username: 'newviewer', followedAt: '2026-12-25T12:00:00Z' } });
   assert.equal(mapNotification('channel.subscribe', { broadcaster_user_login: 'My\nChannel', user_login: 'View\ter', tier: '1000' }).payload.channel, 'my channel');
   assert.equal(mapNotification('channel.subscribe', { broadcaster_user_login: 'room', user_login: 'View\ter', tier: '1000' }).payload.username, 'view er');
   assert.equal(mapNotification('channel.subscribe', { broadcaster_user_login: 'MyChannel', user_login: 'Viewer', tier: '1000' }).payload.username, 'viewer');
@@ -50,6 +50,9 @@ test('opens EventSub websocket, subscribes required event types and deduplicates
   assert.ok(requests.every(request => request.body.transport.session_id === 'session-1'));
   const raidRequest = requests.find(request => request.body.type === 'channel.raid');
   assert.deepEqual(raidRequest.body.condition, { to_broadcaster_user_id: '123' });
+  const followRequest = requests.find(request => request.body.type === 'channel.follow');
+  assert.equal(followRequest.body.version, '2');
+  assert.deepEqual(followRequest.body.condition, { broadcaster_user_id: '123', moderator_user_id: '123' });
   const notification = { metadata: { message_type: 'notification', message_id: 'event-1', subscription_type: 'channel.cheer' }, payload: { event: { broadcaster_user_login: 'room', user_login: 'viewer', bits: 100 } } };
   socket.emit('message', { data: JSON.stringify(notification) });
   socket.emit('message', { data: JSON.stringify(notification) });

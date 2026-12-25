@@ -6,7 +6,8 @@ const SUBSCRIPTIONS = [
   { type: 'channel.subscription.message', version: '1', scope: 'channel:read:subscriptions' },
   { type: 'channel.subscription.gift', version: '1', scope: 'channel:read:subscriptions' },
   { type: 'channel.cheer', version: '1', scope: 'bits:read' },
-  { type: 'channel.raid', version: '1', scope: null }
+  { type: 'channel.raid', version: '1', scope: null },
+  { type: 'channel.follow', version: '2', scope: 'moderator:read:followers' }
 ];
 
 function clean(value, max = 100) {
@@ -23,6 +24,8 @@ function mapNotification(type, data = {}) {
   const base = { channel: clean(channelLogin, 25).toLowerCase() };
   if (!base.channel) return null;
   switch (type) {
+    case 'channel.follow':
+      return { type: 'twitch.follow', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), followedAt: clean(data.followed_at, 40) } };
     case 'channel.subscribe':
       return { type: 'twitch.subscription', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: 0, message: '' } };
     case 'channel.subscription.message':
@@ -74,7 +77,7 @@ function createEventSubClient({
     let succeeded = 0;
     for (const item of SUBSCRIPTIONS) {
       if (stopped) return;
-      const body = { type: item.type, version: item.version, condition: item.type === 'channel.raid' ? { to_broadcaster_user_id: String(broadcasterId) } : { broadcaster_user_id: String(broadcasterId) }, transport: { method: 'websocket', session_id: sessionId } };
+      const body = { type: item.type, version: item.version, condition: item.type === 'channel.raid' ? { to_broadcaster_user_id: String(broadcasterId) } : item.type === 'channel.follow' ? { broadcaster_user_id: String(broadcasterId), moderator_user_id: String(broadcasterId) } : { broadcaster_user_id: String(broadcasterId) }, transport: { method: 'websocket', session_id: sessionId } };
       try {
         await axios.post('https://api.twitch.tv/helix/eventsub/subscriptions', body, { headers, timeout: 15000, maxRedirects: 0 });
         succeeded++;

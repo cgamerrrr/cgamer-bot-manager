@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.14.0] - подготовка
+
+- Added Twitch EventSub v2 follow notifications with `moderator:read:followers` permission.
+- Added follow event normalization, display text, and regression tests.
+
+
 ## [1.13.1] - 2026-12-25
 
 - Hardened credential redaction for JSON fields, URL parameters, camelCase settings, and authorization headers.
