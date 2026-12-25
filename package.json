@@ -57,6 +57,7 @@
       "manager-resilience.js",
       "manager-features.js",
       "platform-accounts.js",
+      "event-bus.js",
       "PLATFORMS_SETUP.md"
     ],
     "win": {

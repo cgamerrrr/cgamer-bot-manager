@@ -8,13 +8,19 @@ const dir=path.resolve(__dirname,'../renderer');
 test('renderer initializes, quick toggles synchronize, diagnostics and backup work with mocked IPC',async()=>{
  const dom=new JSDOM(fs.readFileSync(path.join(dir,'index.html'),'utf8'),{runScripts:'outside-only'}),w=dom.window;
  const settings=preferences({botUsername:'demo_bot',twitchChannel:'demo',timers:[{text:'Example',minutes:2,minMessages:3,activityWindow:5,enabled:true}]});
- let patches=[],backups=0;const data={version:require('../package.json').version,status:{running:false,twitchChannel:'demo',botUsername:'demo_bot',connectionState:'stopped'},update:{status:'dev'},settings,metrics:{},faults:[],languages:[{code:'ru',name:'Русский'}],logs:[{id:1,time:'2026-12-23T10:00:00Z',level:'info',message:'Сохранённое событие'}],translations:[]};
- const mock={initial:async()=>data,quickSettings:async v=>{patches.push(v);return {ok:true,value:Object.values(v)[0],message:'OK'};},twitchDiagnostic:async()=>({ok:true,result:{token:{ok:true,message:'Токен действителен.',expiresIn:3600},state:'connected',joined:true,latency:42,advice:'OK',checkedAt:new Date().toISOString()}}),settingsBackup:async()=>{backups++;return {ok:true,message:'OK'};}};
+ let patches=[],backups=0,managerEventCb;const data={managerEvents:[{id:1,type:'connection.changed',time:'2026-12-25T08:00:00.000Z',payload:{state:'connected'}}],version:require('../package.json').version,status:{running:false,twitchChannel:'demo',botUsername:'demo_bot',connectionState:'stopped'},update:{status:'dev'},settings,metrics:{},faults:[],languages:[{code:'ru',name:'Русский'}],logs:[{id:1,time:'2026-12-23T10:00:00Z',level:'info',message:'Сохранённое событие'}],translations:[]};
+ const mock={initial:async()=>data,onManagerEvent:cb=>managerEventCb=cb,quickSettings:async v=>{patches.push(v);return {ok:true,value:Object.values(v)[0],message:'OK'};},twitchDiagnostic:async()=>({ok:true,result:{token:{ok:true,message:'Токен действителен.',expiresIn:3600},state:'connected',joined:true,latency:42,advice:'OK',checkedAt:new Date().toISOString()}}),settingsBackup:async()=>{backups++;return {ok:true,message:'OK'};}};
  w.cgamer=new Proxy(mock,{get:(o,k)=>o[k]||(()=>{})});
  const wait=()=>new Promise(r=>setImmediate(r)), $=id=>w.document.getElementById(id);
  try{
   w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
   assert.equal($('appVersion').textContent,'Версия '+require('../package.json').version);assert.equal($('quickTranslationEnabled').disabled,false);
+  assert.match($('managerEventFeed').textContent,/connected/);
+  managerEventCb({id:2,type:'chat.message',time:'2026-12-25T08:01:00.000Z',payload:{username:'viewer',text:'hello'}});
+  assert.match($('managerEventFeed').textContent,/viewer: hello/);
+  $('managerEventFilter').value='chat.message';$('managerEventFilter').dispatchEvent(new w.Event('change'));
+  assert.doesNotMatch($('managerEventFeed').textContent,/connected/);
+  $('clearManagerEvents').click();assert.match($('managerEventFeed').textContent,/Нет событий/);
   $('quickTranslationEnabled').click();await wait();
   assert.equal(patches.length,1);assert.equal(patches[0].translationEnabled,true);assert.equal($('translationEnabled').checked,true);assert.match($('translationStatus').textContent,/включён/);
   $('quickCommandsEnabled').click();await wait();assert.equal(patches[1].commandsEnabled,false);

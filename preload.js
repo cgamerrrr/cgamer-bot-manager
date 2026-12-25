@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   restoreProfiles: ()=>ipcRenderer.invoke('profiles-restore'),
   releaseHistory: ()=>ipcRenderer.invoke('release-history'),
   onMetrics: callback=>ipcRenderer.on('metrics',(_e,value)=>callback(value)),
+  onManagerEvent: callback=>ipcRenderer.on('manager-event',(_e,value)=>callback(value)),
   backup: () => ipcRenderer.invoke('backup-create'),
   checkUpdates: () => ipcRenderer.invoke('update-check'),
   installUpdate: () => ipcRenderer.invoke('update-install'),
