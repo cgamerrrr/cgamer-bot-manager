@@ -163,7 +163,7 @@ setInterval(renderUptime,1000);window.cgamer.onMetrics(renderMetrics);
 function renderAnalyticsCharts(rows){
  const target=$('analyticsCharts');if(!target)return;const entries=Object.entries(rows||{}).sort(([a],[b])=>a.localeCompare(b)).slice(-14);
  if(!entries.length){target.textContent='Графики появятся после получения статистики от бота.';return;}
- const specs=[['messages','Сообщения'],['commands','Команды'],['participants','Участники'],['subscriptions','Новые подписки'],['bits','Bits'],['raids','Рейды']];
+ const specs=[['messages','Сообщения'],['commands','Команды'],['participants','Участники'],['follows','Новые Follows'],['subscriptions','Новые подписки'],['bits','Bits'],['raids','Рейды']];
  target.replaceChildren(...specs.map(([key,label])=>{const card=document.createElement('section');card.className='analytics-card';const heading=document.createElement('h4');heading.textContent=label;const chart=document.createElement('div');chart.className='analytics-bars';const max=Math.max(1,...entries.map(([,v])=>Number(v[key])||0));for(const [day,values] of entries){const column=document.createElement('div');column.className='analytics-column';const value=Number(values[key])||0;const bar=document.createElement('div');bar.className='analytics-bar '+key;bar.style.height=Math.max(3,Math.round(value/max*100))+'%';bar.title=day+': '+value.toLocaleString('ru-RU');const number=document.createElement('small');number.textContent=value.toLocaleString('ru-RU');const date=document.createElement('span');date.textContent=day.slice(5);column.append(number,bar,date);chart.append(column);}card.append(heading,chart);return card;}));
 }
 function renderDailyStats(rows){
@@ -171,7 +171,7 @@ function renderDailyStats(rows){
  renderAnalyticsCharts(dailyStatsData);
  const target=$('dailyStats');if(!target)return;const entries=Object.entries(dailyStatsData).sort(([a],[b])=>b.localeCompare(a));
  if(!entries.length){target.textContent='История появится после получения статистики от бота.';return;}
- const columns=[['messages','Сообщения'],['participants','Участники'],['commands','Команды'],['translations','Переводы'],['subscriptions','Новые подписки'],['resubscriptions','Продления'],['giftedSubscriptions','Подарочные подписки'],['giftBombs','Gift bombs'],['cheers','Cheer'],['bits','Bits'],['raids','Рейды'],['raidViewers','Зрители рейдов']];
+ const columns=[['messages','Сообщения'],['participants','Участники'],['commands','Команды'],['translations','Переводы'],['follows','Новые Follows'],['subscriptions','Новые подписки'],['resubscriptions','Продления'],['giftedSubscriptions','Подарочные подписки'],['giftBombs','Gift bombs'],['cheers','Cheer'],['bits','Bits'],['raids','Рейды'],['raidViewers','Зрители рейдов']];
  const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');
  for(const label of ['Дата',...columns.map(([,label])=>label)]){const th=document.createElement('th');th.textContent=label;head.append(th);}table.append(head);
  for(const [day,values] of entries){const row=document.createElement('tr');const date=document.createElement('td');date.textContent=day;row.append(date);for(const [key] of columns){const cell=document.createElement('td');cell.textContent=Number(values[key]||0).toLocaleString('ru-RU');row.append(cell);}table.append(row);}
