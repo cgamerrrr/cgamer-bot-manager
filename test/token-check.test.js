@@ -23,3 +23,10 @@ test('identity mismatch is rejected for either OAuth role',async()=>{
  const result=await validateTwitchToken(client(['channel:read:subscriptions','bits:read','moderator:read:followers']),'oauth:owner123','another-channel',['channel:read:subscriptions','bits:read','moderator:read:followers']);
  assert.equal(result.code,'wrong-account');
 });
+
+test('EventSub account discovery returns its Twitch login when no expected account is set',async()=>{
+ const scopes=['channel:read:subscriptions','bits:read','moderator:read:followers'];
+ const result=await validateTwitchToken(client(scopes),'oauth:owner123','',scopes);
+ assert.equal(result.ok,true);
+ assert.equal(result.login,'owner');
+});
