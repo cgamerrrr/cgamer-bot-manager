@@ -1,7 +1,7 @@
 'use strict';
 const http=require('node:http'),crypto=require('node:crypto');
 const {atomicJson,readJson}=require('./data-safety');
-const PLATFORM_NAMES=Object.freeze({twitch:'Twitch',kick:'Kick',vk:'VK Видео Live'});
+const PLATFORM_NAMES=Object.freeze({twitch:'Twitch',kick:'Kick',vk:'VK Видео Live',youtube:'YouTube',goodgame:'GoodGame'});
 const KICK='https://api.kick.com/public/v1';
 const VK='https://api.live.vkvideo.ru/v1';
 const WEBHOOK_PORT=17421;
