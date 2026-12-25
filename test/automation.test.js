@@ -13,6 +13,18 @@ test('custom command validation, reserved aliases and permission levels',()=>{
  assert.equal(allowedRole('subscriber',{mod:true},'mod','owner'),true);
  assert.equal(allowedRole('owner',{},'owner','owner'),true);
 });
+test('blocked-word filter normalizes phrases and ignores matching chat messages',()=>{
+ const config=normalizeAutomation({wordFilterEnabled:true,blockedWords:[' BadWord ','спам фраза','badword','',123]});
+ assert.deepEqual(config.blockedWords,['badword','спам фраза','123']);
+ let ignored=0;const controller=createAutomation({initial:config,record:key=>{if(key==='ignored')ignored++;}});
+ assert.equal(controller.chat('viewer','Обычное сообщение',{}),true);
+ assert.equal(controller.chat('viewer','Это BADWORD в сообщении',{}),false);
+ assert.equal(controller.chat('viewer','Здесь спам   фраза внутри',{}),false);
+ assert.equal(controller.chat('viewer','badwordish — другое слово',{}),true);
+ assert.equal(ignored,2);
+ const disabled=createAutomation({initial:{blockedWords:['badword'],wordFilterEnabled:false}});
+ assert.equal(disabled.chat('viewer','badword',{}),true);
+});
 test('commands, global cooldown, role, welcome, spam and timers',()=>{
  let time=0;const sent=[],metrics={};
  const controller=createAutomation({now:()=>time,channel:'owner',send:s=>sent.push(s),record:(k)=>{metrics[k]=(metrics[k]||0)+1;},initial:{
