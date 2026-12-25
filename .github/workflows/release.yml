@@ -52,7 +52,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_msix == true }}
         uses: actions/upload-artifact@v4
         with:
-          name: cgamer-bot-manager-msix-${{ github.run_number }}
+          name: cgamer-bot-manager-store-${{ github.run_number }}
           path: |
             dist/*.appx
           if-no-files-found: error
