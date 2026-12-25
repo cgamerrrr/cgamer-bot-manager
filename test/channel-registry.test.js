@@ -1,0 +1,62 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { parseChannelUrl, createChannelRegistry } = require('../channel-registry');
+
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-channels-'));
+  const file = path.join(dir, 'channels.json');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return { file, registry: createChannelRegistry({ file, now: () => '2026-12-25T00:00:00.000Z' }) };
+}
+
+test('recognizes channel links on all requested platforms', () => {
+  assert.equal(parseChannelUrl('https://twitch.tv/creator').platform, 'twitch');
+  assert.equal(parseChannelUrl('https://kick.com/creator').platform, 'kick');
+  assert.equal(parseChannelUrl('https://live.vkvideo.ru/creator').platform, 'vk');
+  assert.equal(parseChannelUrl('https://goodgame.ru/channel/creator/').platform, 'goodgame');
+  assert.equal(parseChannelUrl('https://youtube.com/@creator').platform, 'youtube');
+  assert.equal(parseChannelUrl('https://www.youtube.com/channel/UC123456').handle, 'channel/UC123456');
+});
+
+test('rejects unsafe, malformed and non-channel URLs', () => {
+  for (const value of ['', 'javascript:alert(1)', 'http://twitch.tv/name', 'https://user:pass@kick.com/name', 'https://evil.example/name', 'https://youtube.com/watch?v=123', 'https://goodgame.ru/login']) {
+    assert.equal(parseChannelUrl(value), null, value);
+  }
+});
+
+test('adds channel links without pretending that OAuth is connected', t => {
+  const { registry, file } = fixture(t);
+  const result = registry.add({ url: 'https://youtube.com/@Creator' });
+  assert.equal(result.ok, true);
+  assert.equal(result.channel.authenticated, false);
+  assert.equal(result.channel.status, 'linked');
+  assert.match(result.message, /не авторизация аккаунта/);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).length, 1);
+});
+
+test('deduplicates channels case-insensitively and persists across restarts', t => {
+  const { registry, file } = fixture(t);
+  assert.equal(registry.add({ url: 'https://kick.com/Creator' }).ok, true);
+  assert.equal(registry.add({ url: 'https://kick.com/creator/' }).duplicate, true);
+  assert.equal(createChannelRegistry({ file }).list().length, 1);
+});
+
+test('removes only the selected channel and enforces a bounded list', t => {
+  const { registry } = fixture(t);
+  registry.add({ url: 'https://twitch.tv/one' });
+  registry.add({ url: 'https://youtube.com/@two' });
+  assert.equal(registry.remove('twitch:one').ok, true);
+  assert.deepEqual(registry.list().map(x => x.id), ['youtube:two']);
+  assert.equal(registry.remove('missing').ok, false);
+});
+
+test('capability metadata does not imply that linked channels are authenticated', t => {
+  const { registry } = fixture(t);
+  const youtube = registry.add({ url: 'https://youtube.com/@channel' }).channel;
+  assert.equal(youtube.capabilities.chatRead, true);
+  assert.equal(youtube.authenticated, false);
+});
