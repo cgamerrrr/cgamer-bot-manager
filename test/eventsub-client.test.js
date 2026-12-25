@@ -21,7 +21,8 @@ test('maps EventSub subscription, gift, cheer and raid notifications', () => {
     to_broadcaster_user_login: 'room', from_broadcaster_user_login: 'raider', viewers: 42
   }).payload.viewers, 42);
   assert.equal(mapNotification('channel.follow', {}), null);
-  assert.equal(mapNotification('channel.subscribe', { broadcaster_user_login: 'My\\nChannel', user_login: 'View\\ter', tier: '1000' }).payload.channel, 'my channel');
+  assert.equal(mapNotification('channel.subscribe', { broadcaster_user_login: 'My\nChannel', user_login: 'View\ter', tier: '1000' }).payload.channel, 'my channel');
+  assert.equal(mapNotification('channel.subscribe', { broadcaster_user_login: 'room', user_login: 'View\ter', tier: '1000' }).payload.username, 'view er');
   assert.equal(mapNotification('channel.subscribe', { broadcaster_user_login: 'MyChannel', user_login: 'Viewer', tier: '1000' }).payload.username, 'viewer');
 });
 
