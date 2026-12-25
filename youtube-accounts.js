@@ -26,7 +26,7 @@ function normalizeYouTubeMessage(item) {
 }
 
 function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, onChange = () => {}, openExternal = () => Promise.resolve(), now = Date.now }) {
-  let record = null, server = null, pending = null, pollTimer = null, chatId = '', chatStatus = 'stopped';
+  let record = null, server = null, pending = null, pollTimer = null, chatId = '', chatStatus = 'stopped', authStatus = 'idle', authMessage = '';
   let busy = false, closed = false, lastSend = 0, pageToken = '', pollingInterval = 3000;
   const seen = new Map();
 
@@ -62,7 +62,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
     try {
       const raw = readJson(file, 65536);
       if (raw && typeof raw.accessEncrypted === 'string' && typeof raw.refreshEncrypted === 'string' && typeof raw.clientId === 'string') {
-        record = { accessEncrypted: raw.accessEncrypted, refreshEncrypted: raw.refreshEncrypted, clientId: clean(raw.clientId, 300), username: clean(raw.username, 100), channelId: clean(raw.channelId, 100), expiresAt: Number(raw.expiresAt) || 0 };
+        record = { accessEncrypted: raw.accessEncrypted, refreshEncrypted: raw.refreshEncrypted, clientId: clean(raw.clientId, 300), username: clean(raw.username, 100), channelId: clean(raw.channelId, 100), expiresAt: Number(raw.expiresAt) || 0 };\n        authStatus = 'connected'; authMessage = 'Аккаунт YouTube подключён.';
       }
     } catch {}
   }
@@ -209,7 +209,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
   function logout() {
     if (busy) return { ok: false, message: 'Дождитесь завершения авторизации.' };
     stopChat();
-    try { atomicJson(file, {}); record = null; changed(); return { ok: true, message: 'Локальная авторизация YouTube удалена.' }; }
+    try { atomicJson(file, {}); record = null; authStatus = 'idle'; authMessage = ''; changed(); return { ok: true, message: 'Локальная авторизация YouTube удалена.' }; }
     catch { return { ok: false, message: 'Не удалось удалить локальную авторизацию.' }; }
   }
   function shutdown() { closed = true; closeAuth(); stopChat(); }
