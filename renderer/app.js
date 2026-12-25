@@ -116,10 +116,11 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
 function roleSelect(value='all'){const el=document.createElement('select');for(const [v,t] of [['all','Все'],['subscriber','Подписчики'],['moderator','Модераторы'],['owner','Владелец']])el.add(new Option(t,v));el.value=value||'all';return el;}
 function field(label,control){const el=document.createElement('label');el.append(document.createTextNode(label),control);return el;}
 function control(type,value,options={}){const el=document.createElement('input');el.type=type;if(type==='checkbox')el.checked=!!value;else el.value=value??'';Object.assign(el,options);return el;}
+function eventTypeSelect(value){const el=document.createElement('select');for(const [v,label] of [['twitch.follow','Новый Follows'],['twitch.subscription','Новая подписка'],['twitch.resubscription','Продление'],['twitch.subscription.gift','Подарочная подписка'],['twitch.subscription.gift-bomb','Набор подарков'],['twitch.cheer','Bits'],['twitch.raid','Рейд']]){const o=document.createElement('option');o.value=v;o.textContent=label;el.append(o);}el.value=value||'twitch.follow';return el;}
 function rowEditor(type,row={}){
  const el=document.createElement('div');el.className='editor-row '+(type==='timer'?'timer-row':'');
- const fields=type==='timer'?{text:control('text',row.text,{maxLength:350}),minutes:control('number',row.minutes??10,{min:2,max:1440}),minMessages:control('number',row.minMessages??5,{min:0,max:1000}),activityWindow:control('number',row.activityWindow??5,{min:1,max:60}),enabled:control('checkbox',row.enabled??false)}:{name:control('text',row.name,{placeholder:'!discord',maxLength:33}),reply:control('text',row.reply,{maxLength:350}),role:roleSelect(row.role),cooldown:control('number',row.cooldown??5000,{min:1000,max:600000}),enabled:control('checkbox',row.enabled??true)};
- const labels={name:'Команда',reply:'Ответ',role:'Доступ',cooldown:'Пауза, мс',text:'Сообщение',minutes:'Минуты',minMessages:'Сообщений',activityWindow:'Окно, мин',enabled:'Вкл.'};
+ const fields=type==='timer'?{text:control('text',row.text,{maxLength:350}),minutes:control('number',row.minutes??10,{min:2,max:1440}),minMessages:control('number',row.minMessages??5,{min:0,max:1000}),activityWindow:control('number',row.activityWindow??5,{min:1,max:60}),enabled:control('checkbox',row.enabled??false)}:type==='event'?{type:eventTypeSelect(row.type),reply:control('text',row.reply,{maxLength:350}),cooldown:control('number',row.cooldown??30000,{min:5000,max:600000}),enabled:control('checkbox',row.enabled??false)}:{name:control('text',row.name,{placeholder:'!discord',maxLength:33}),reply:control('text',row.reply,{maxLength:350}),role:roleSelect(row.role),cooldown:control('number',row.cooldown??5000,{min:1000,max:600000}),enabled:control('checkbox',row.enabled??true)};
+ const labels={name:'Команда',type:'Событие',reply:'Ответ в чат',role:'Доступ',cooldown:'Пауза, мс',text:'Сообщение',minutes:'Минуты',minMessages:'Сообщений',activityWindow:'Окно, мин',enabled:'Вкл.'};
  for(const [key,input] of Object.entries(fields)){input.dataset.field=key;el.append(field(labels[key],input));}
  const remove=document.createElement('button');remove.className='btn secondary';remove.type='button';remove.textContent='Удалить';remove.onclick=()=>el.remove();el.append(remove);return el;
 }
@@ -127,6 +128,7 @@ function readRows(id){return Array.from($(id).children,row=>Object.fromEntries(A
 function addRow(id,type,max){if($(id).children.length>=max)return toast('Достигнут лимит записей.');$(id).append(rowEditor(type));}
 $('addCustom').onclick=()=>addRow('customCommands','command',50);
 $('addTimer').onclick=()=>addRow('timers','timer',10);
+$('addEventRule').onclick=()=>addRow('eventRules','event',20);
 for(const id of ['saveAutomation','saveCustom'])$(id).onclick=()=>{if(ready)$('saveSettings').click();};
 function populateExtra(s){
  for(const id of ['antiSpam','ignoreLinks','greetEnabled','wordFilterEnabled','translationToChat','closeToTray'])$(id).checked=!!s[id];
@@ -135,6 +137,7 @@ function populateExtra(s){
  $('translationIgnoredUsers').value=(s.translationIgnoredUsers||[]).join(', ');
  $('customCommands').replaceChildren(...(s.customCommands||[]).map(x=>rowEditor('command',x)));
  $('timers').replaceChildren(...(s.timers||[]).map(x=>rowEditor('timer',x)));
+ $('eventRules').replaceChildren(...(s.eventRules||[]).map(x=>rowEditor('event',x)));
  document.documentElement.dataset.theme=s.theme||'dark';
 }
 async function saveAppearance(){document.documentElement.dataset.theme=$('theme').value;if(!ready)return;try{const r=await window.cgamer.saveAppearance({theme:$('theme').value,zoom:Number($('zoom').value)});if(!r.ok)toast(r.message);}catch{toast('Не удалось сохранить внешний вид.');}}
@@ -224,7 +227,7 @@ $('saveSettings').addEventListener('click', async () => {
   saving=true;lockQuick();
   const input = {
     commandsEnabled:quickValues.commandsEnabled,timersEnabled:quickValues.timersEnabled,
-    customCommands:readRows('customCommands'),timers:readRows('timers'),
+    customCommands:readRows('customCommands'),timers:readRows('timers'),eventRules:readRows('eventRules'),
     commandRoles:Object.fromEntries(Array.from(document.querySelectorAll('[data-role]'),x=>[x.dataset.role,x.value])),
     antiSpam:$('antiSpam').checked,ignoreLinks:$('ignoreLinks').checked,wordFilterEnabled:$('wordFilterEnabled').checked,blockedWords:$('blockedWords').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),greetEnabled:$('greetEnabled').checked,greetText:$('greetText').value,
     translationToChat:$('translationToChat').checked,translationMinLength:Number($('translationMinLength').value),translationIgnoredUsers:$('translationIgnoredUsers').value.split(',').map(x=>x.trim()),
