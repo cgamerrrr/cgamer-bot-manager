@@ -27,7 +27,9 @@ test('rejects invalid usernames and bounds stored viewer count',()=>{
  const f=fixture();try{
   const now=Date.parse('2026-12-25T12:00:00Z');
   assert.equal(recordViewerMessage(f.file,'bad name',now),null);
-  for(let i=0;i<MAX_VIEWERS+1;i++)recordViewerMessage(f.file,'user'+i,now+i);
+  const seed={};for(let i=0;i<MAX_VIEWERS+1;i++){const name='user'+i;seed[name]={firstSeen:new Date(now+i).toISOString(),lastSeen:new Date(now+i).toISOString(),totalMessages:1,daily:{'2026-12-25':1}};}
+  fs.writeFileSync(f.file,JSON.stringify(seed));
+  recordViewerMessage(f.file,'newviewer',now+MAX_VIEWERS+2);
   const raw=JSON.parse(fs.readFileSync(f.file,'utf8'));
   assert.equal(Object.keys(raw).length,MAX_VIEWERS);
  }finally{f.cleanup();}
