@@ -59,7 +59,7 @@
       "platform-accounts.js",
       "event-bus.js",
       "stream-statistics.js",
-      "economy-ledger.js"
+      "economy-ledger.js",
       "PLATFORMS_SETUP.md"
     ],
     "win": {
