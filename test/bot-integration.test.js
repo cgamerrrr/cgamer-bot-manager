@@ -103,5 +103,5 @@ test('accepted ordinary chat earns XP once per minute while repeated messages ar
  assert.match(output.text,/уровень 1/);
  await send({type:'test-chat',username:'xpviewer',text:'!leveltop'});
  const leaderboard=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('ТОП УРОВНЕЙ')));
- assert.match(leaderboard.text,/xpviewer — 1 ур\\. \\(5\/100 XP\\)/);
+ assert.match(leaderboard.text,/xpviewer — 1 ур\. \(5\/100 XP\)/);
 });
