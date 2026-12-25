@@ -37,6 +37,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
   function snapshot() {
     return {
       hasToken: !!record?.accessEncrypted,
+      authStatus, authMessage,
       username: clean(record?.username, 100),
       channelId: clean(record?.channelId, 100),
       chatStatus,
@@ -55,14 +56,15 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
     if (server) { const current = server; server = null; current.close(); current.closeAllConnections?.(); }
   }
   function failAuth(message) {
-    closeAuth(); busy = false; chatStatus = 'stopped'; changed();
+    closeAuth(); busy = false; chatStatus = 'stopped'; authStatus = 'error'; authMessage = message; changed();
     return { ok: false, message };
   }
   function load() {
     try {
       const raw = readJson(file, 65536);
       if (raw && typeof raw.accessEncrypted === 'string' && typeof raw.refreshEncrypted === 'string' && typeof raw.clientId === 'string') {
-        record = { accessEncrypted: raw.accessEncrypted, refreshEncrypted: raw.refreshEncrypted, clientId: clean(raw.clientId, 300), username: clean(raw.username, 100), channelId: clean(raw.channelId, 100), expiresAt: Number(raw.expiresAt) || 0 };\n        authStatus = 'connected'; authMessage = 'Аккаунт YouTube подключён.';
+        record = { accessEncrypted: raw.accessEncrypted, refreshEncrypted: raw.refreshEncrypted, clientId: clean(raw.clientId, 300), username: clean(raw.username, 100), channelId: clean(raw.channelId, 100), expiresAt: Number(raw.expiresAt) || 0 };
+        authStatus = 'connected'; authMessage = 'Аккаунт YouTube подключён.';
       }
     } catch {}
   }
@@ -76,7 +78,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
     if (!safeStorage.isEncryptionAvailable()) return { ok: false, message: 'Защищённое хранилище Windows недоступно.' };
     const clientId = clean(input.clientId, 300);
     if (!/^[^\\s]+\\.apps\\.googleusercontent\\.com$/.test(clientId)) return { ok: false, message: 'Укажи Client ID типа Desktop app из Google Cloud Console.' };
-    busy = true;
+    busy = true; authStatus = 'pending'; authMessage = 'Ожидаем подтверждения в браузере Google.'; changed();
     const pair = pkcePair(), state = crypto.randomBytes(32).toString('base64url');
     const listener = http.createServer(async (req, res) => {
       let callback;
@@ -110,10 +112,10 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
           username: clean(channel.snippet.title, 100),
           channelId: clean(channel.id, 100)
         };
-        persist(next); busy = false; chatStatus = 'stopped';
+        persist(next); busy = false; chatStatus = 'stopped'; authStatus = 'connected'; authMessage = 'Аккаунт YouTube подключён.';
         changed();
       } catch {
-        busy = false; chatStatus = 'stopped'; changed();
+        busy = false; chatStatus = 'stopped'; authStatus = 'error'; authMessage = 'Не удалось проверить канал. Проверь YouTube Data API и разрешения OAuth.'; changed();
       }
     });
     server = listener;
