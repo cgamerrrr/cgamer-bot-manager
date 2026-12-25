@@ -19,6 +19,7 @@ const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
+const { recordViewerMessage, readViewerActivity } = require('./viewer-analytics');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -64,6 +65,7 @@ let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypte
 let twitchSigningOut=false, platformAccounts=null, chatBuffer=[], chatId=0;
 function publishChat(platform,row){
  const entry=normalChat(platform,row);if(!entry)return;
+ if(platform==='twitch'&&entry.username){try{const summary=recordViewerMessage(path.join(dataDir,'viewer-analytics.json'),entry.username);if(summary)emitManagerEvent('viewer.analytics.updated',summary);}catch{log('warn','Не удалось сохранить аналитику активности зрителей.');}}
  const safe={...entry,id:++chatId,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)};
  chatBuffer.push(safe);if(chatBuffer.length>300)chatBuffer.shift();
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
@@ -373,6 +375,7 @@ safeHandle('get-initial', () => ({
   version: app.getVersion(), status: botStatus(), update: updates.getState(),
   logs: logBuffer, translations: translationBuffer, languages: LANGUAGES,metrics:{...metrics,connectionSince},faults,
   managerEvents:managerEvents.getHistory(), dailyStats:readDailyStats(path.join(dataDir,'stream-statistics.json')),
+  viewerAnalytics:readViewerActivity(path.join(dataDir,'viewer-analytics.json')),
   settings: {...preferences(settings),hasToken:!!settings.oauthEncrypted,hasEventSubToken:!!getEventSubToken(),eventSubAccounts:eventSubAccountNames(),activeEventSubUsername:settings.activeEventSubUsername,hasProviderKey:!!settings.providerKeys?.[settings.translationProvider]},
 
   profileFile: profilesPath, commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer

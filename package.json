@@ -64,7 +64,8 @@
       "stream-statistics.js",
       "economy-ledger.js",
       "PLATFORMS_SETUP.md",
-      "reward-store.js"
+      "reward-store.js",
+      "viewer-analytics.js"
     ],
     "win": {
       "target": [
