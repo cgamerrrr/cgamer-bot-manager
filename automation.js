@@ -32,7 +32,7 @@ function renderTemplate(template,{user='',channel='',args=[],uptime=0}={}){
 function containsBlockedWord(text,words=[]){
  const normalize=value=>' '+String(value||'').toLocaleLowerCase('ru-RU').replace(/[^\p{L}\p{N}_]+/gu,' ').trim()+' ';
  const haystack=normalize(text);
- return words.some(word=>{const needle=normalize(word);return needle.length>2&&haystack.includes(needle);});
+ return words.some(word=>{const needle=normalize(word);return needle.length>0&&haystack.includes(needle);});
 }
 function createAutomation({now=Date.now,initial={},send=()=>{},channel='',record=()=>{},onError=()=>{}}={}){').replace(/\\s+/g,'\\s+');
   return new RegExp('(^|[^\\p{L}\\p{N}_])'+escaped+'(?=$|[^\\p{L}\\p{N}_])','iu').test(value);
