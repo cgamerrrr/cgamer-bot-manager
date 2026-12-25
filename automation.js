@@ -30,7 +30,7 @@ function renderTemplate(template,{user='',channel='',args=[],uptime=0}={}){
  return !result||/^[!/.]/.test(result)?'':result;
 }
 function containsBlockedWord(text,words=[]){
- const normalize=value=>' '+String(value||'').toLocaleLowerCase('ru-RU').replace(/[^\\p{L}\\p{N}_]+/gu,' ').trim()+' ';
+ const normalize=value=>' '+String(value||'').toLocaleLowerCase('ru-RU').replace(/[^\p{L}\p{N}_]+/gu,' ').trim()+' ';
  const haystack=normalize(text);
  return words.some(word=>{const needle=normalize(word);return needle.length>2&&haystack.includes(needle);});
 }
