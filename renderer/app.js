@@ -347,7 +347,7 @@ function applyPlatformState(state){
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
  $('vkAccountStatus').textContent=vk.hasToken?'API-токен сохранён · '+vk.channel:'Токен не сохранён';
- $('youtubeAccountStatus').textContent=youtube.hasToken?'Подключён: '+youtube.username+' · '+youtube.channelId:'Аккаунт не подключён';
+ $('youtubeAccountStatus').textContent=youtube.hasToken?'Подключён: '+youtube.username+' · '+youtube.channelId:(youtube.authStatus==='pending'?'Ожидаем вход Google…':youtube.authStatus==='error'?(youtube.authMessage||'Ошибка авторизации YouTube'): 'Аккаунт не подключён');
  $('youtubeChatStatus').textContent=({waiting:'Подключение к YouTube Live Chat…',receiving:'Получение сообщений YouTube Live Chat активно.',error:'Ошибка API. Повторная попытка через 10 секунд.',stopped:'Чат остановлен.'})[youtube.chatStatus]||'Чат остановлен.';
  if(vk.channel&&!$('vkChannel').value)$('vkChannel').value=vk.channel;
  $('kickListener').textContent=({waiting:'Локальный порт открыт. Ожидаются подписанные события.',receiving:'Получено подлинное событие чата.',stopped:'Приём остановлен.'})[kick.listenerStatus]||'Приём остановлен.';
