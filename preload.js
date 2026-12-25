@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('cgamer', {
   exportLogs: filter=>ipcRenderer.invoke('logs-export',filter),
   saveAppearance: value=>ipcRenderer.invoke('appearance-save',value),
   tokenTest: value=>ipcRenderer.invoke('token-test',value),
+  twitchDeviceConnect: ()=>ipcRenderer.invoke('twitch-device-connect'),
+  onTwitchDeviceCode: cb=>ipcRenderer.on('twitch-device-code',(_e,v)=>cb(v)),
   providerTest: ()=>ipcRenderer.invoke('provider-test'),
   getFaults: ()=>ipcRenderer.invoke('faults-get'),
   copyDiagnostic: ()=>ipcRenderer.invoke('diagnostic-copy'),
