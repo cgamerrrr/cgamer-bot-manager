@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.13.1] - 2026-12-25
+
+- Hardened credential redaction for JSON fields, URL parameters, camelCase settings, and authorization headers.
+- Added regression tests to prevent access tokens, refresh tokens, API keys, and secrets from appearing in exported logs.
+
+
 ## [1.13.0] - 2026-12-25
 
 - Added Twitch live event capture for new subscriptions, resubscriptions, anonymous and regular gift subscriptions, gift bombs, Cheers (Bits), and raids.
