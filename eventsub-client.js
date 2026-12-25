@@ -24,10 +24,11 @@ function mapNotification(type, data = {}) {
       return { type: 'twitch.subscription', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: 0, message: '' } };
     case 'channel.subscription.message':
       return { type: 'twitch.resubscription', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: count(data.cumulative_months, 1200), message: clean(data.message?.text, 200) } };
-    case 'channel.subscription.gift':
-      return data.is_anonymous
-        ? { type: 'twitch.subscription.gift-bomb', payload: { ...base, username: 'anonymous', count: 1, tier: clean(data.tier, 20) } }
-        : { type: 'twitch.subscription.gift', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), recipient: clean(data.user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: 0 } };
+    case 'channel.subscription.gift': {
+      const total = count(data.total, 1000);
+      if (data.is_anonymous || total > 1) return { type: 'twitch.subscription.gift-bomb', payload: { ...base, username: data.is_anonymous ? 'anonymous' : clean(data.user_login, 50).toLowerCase(), count: total || 1, tier: clean(data.tier, 20) } };
+      return { type: 'twitch.subscription.gift', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), recipient: clean(data.recipient_user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: 0 } };
+    }
     case 'channel.cheer':
       return { type: 'twitch.cheer', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), bits: count(data.bits, 100000000), message: clean(data.message, 200) } };
     case 'channel.raid':
