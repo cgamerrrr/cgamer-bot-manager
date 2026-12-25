@@ -15,7 +15,8 @@ test('normalizes subscription payload and strips channel prefix', () => {
 });
 
 test('rejects unknown events and bounds unsafe numeric values', () => {
-  assert.equal(normalizeTwitchEvent('twitch.follow', { username: 'viewer' }), null);
+  assert.equal(normalizeTwitchEvent('twitch.unknown', { username: 'viewer' }), null);
+  assert.deepEqual(normalizeTwitchEvent('twitch.follow', { channel: '#Room', username: 'NewViewer', followedAt: '2026-12-25T12:00:00Z' }), { type: 'twitch.follow', payload: { platform: 'twitch', channel: 'room', username: 'newviewer', followedAt: '2026-12-25T12:00:00Z' } });
   const event = normalizeTwitchEvent('twitch.cheer', { username: 'viewer', bits: -5, message: 'x'.repeat(300) });
   assert.equal(event.payload.bits, 0);
   assert.equal(event.payload.message.length, 200);
