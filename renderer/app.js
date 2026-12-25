@@ -464,22 +464,43 @@ function addPlatformChat(entry){
  multiEntries.push(entry);multiEntries.sort((a,b)=>a.id-b.id);multiEntries=multiEntries.slice(-300);renderPlatformChat();
 }
 function renderPlatformChat(){
- const feed=$('multiChatFeed'),selected=$('platformFilter').value,author=$('multiChatAuthor').value.trim().toLowerCase(),query=$('multiChatQuery').value.trim().toLowerCase(),rows=multiEntries.filter(x=>(selected==='all'||x.platform===selected)&&(!author||x.username.toLowerCase().includes(author))&&(!query||x.text.toLowerCase().includes(query)));
- const atBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<50;
+ const feed=$('multiChatFeed');
+ const selected=$('platformFilter').value;
+ const authorQuery=$('multiChatAuthor').value.trim().toLocaleLowerCase('ru-RU');
+ const textQuery=$('multiChatQuery').value.trim().toLocaleLowerCase('ru-RU');
+ const sort=$('multiChatSort')?.value||'newest';
+ const filtered=multiEntries.filter(entry=>(selected==='all'||entry.platform===selected)&&(!authorQuery||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(authorQuery))&&(!textQuery||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(textQuery)));
+ const rows=filtered.slice().sort((x,y)=>sort==='newest'?y.id-x.id:x.id-y.id);
+ const uniqueAuthors=new Set(multiEntries.map(entry=>String(entry.username||'').toLocaleLowerCase('ru-RU')).filter(Boolean)).size;
+ $('multiChatTotal').textContent=multiEntries.length.toLocaleString('ru-RU');
+ $('multiChatAuthors').textContent=uniqueAuthors.toLocaleString('ru-RU');
+ $('multiChatVisible').textContent=filtered.length.toLocaleString('ru-RU');
+ const last=multiEntries[multiEntries.length-1];
+ $('multiChatLast').textContent=last?(new Date(last.time).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})):'—';
  feed.replaceChildren(...rows.map(entry=>{
-  const row=document.createElement('article');row.className='multi-chat-row';
+  const row=document.createElement('article');row.className='multi-chat-row';row.dataset.messageId=String(entry.id);
   const head=document.createElement('div');head.className='multi-chat-head';
   const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;platform.textContent=({twitch:'Twitch',kick:'Kick',youtube:'YouTube',goodgame:'GoodGame'})[entry.platform]||entry.platform;
-  const author=document.createElement('b');author.textContent=entry.username;
-  const time=document.createElement('time');time.textContent=new Date(entry.time).toLocaleTimeString('ru-RU');
-  const text=document.createElement('p');text.textContent=entry.text;
-  head.append(platform,author,time);row.append(head,text);return row;
+  const author=document.createElement('b');author.className='multi-chat-author-name';author.textContent=String(entry.username||'Неизвестный автор');
+  const time=document.createElement('time');const parsed=Date.parse(entry.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleTimeString('ru-RU'):'—';
+  const copy=document.createElement('button');copy.type='button';copy.className='multi-chat-copy';copy.textContent='Копировать';copy.setAttribute('aria-label','Копировать сообщение');
+  copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(String(entry.text||''));toast('Сообщение скопировано.');}catch{toast('Не удалось скопировать сообщение.');}});
+  head.append(platform,author,time,copy);
+  const text=document.createElement('p');text.className='multi-chat-message';text.textContent=String(entry.text||'');
+  row.append(head,text);return row;
  }));
- if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Нет сообщений по выбранному фильтру.';feed.append(empty);}
- if(atBottom)feed.scrollTop=feed.scrollHeight;
+ if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=multiEntries.length?'Нет сообщений по выбранным фильтрам. Сбрось фильтры или измени запрос.':'Нет сообщений. Запусти подключённый чат — новые сообщения появятся здесь.';feed.append(empty);}
 }
 function renderMultiChatStatus(){const s=platformState||{},tw=s.twitch||{},yt=s.youtube||{},gg=s.goodgame||{},kick=s.kick||{};const twitch=currentStatus?.twitchConnected?'подключён':tw.hasToken?'аккаунт сохранён':'не подключён';const youtube=yt.chatStatus&&yt.chatStatus!=='stopped'?yt.chatStatus:yt.hasToken?'аккаунт сохранён':'не подключён';const goodgame=gg.status&&gg.status!=='stopped'?gg.status:'не подключён';const kickStatus=kick.listenerStatus&&kick.listenerStatus!=='stopped'?kick.listenerStatus:kick.hasToken?'аккаунт сохранён':'не подключён';$('multiChatStatus').textContent='Состояние: Twitch — '+twitch+' · YouTube — '+youtube+' · GoodGame — '+goodgame+' · Kick — '+kickStatus+'. Управление: раздел «Платформы».';}
-$('platformFilter').onchange=renderPlatformChat;$('multiChatAuthor').oninput=renderPlatformChat;$('multiChatQuery').oninput=renderPlatformChat;
+$('platformFilter').onchange=renderPlatformChat;$('multiChatAuthor').oninput=renderPlatformChat;$('multiChatQuery').oninput=renderPlatformChat;$('multiChatSort').onchange=renderPlatformChat;
+$('resetMultiChatFilters').onclick=()=>{$('platformFilter').value='all';$('multiChatAuthor').value='';$('multiChatQuery').value='';$('multiChatSort').value='newest';renderPlatformChat();};
+$('exportMultiChat').onclick=()=>{
+ const rows=multiEntries.filter(entry=>{const platform=$('platformFilter').value,author=$('multiChatAuthor').value.trim().toLocaleLowerCase('ru-RU'),query=$('multiChatQuery').value.trim().toLocaleLowerCase('ru-RU');return(platform==='all'||entry.platform===platform)&&(!author||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(author))&&(!query||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(query));});
+ const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
+ const csv=['Платформа,Автор,Время,Сообщение',...rows.map(entry=>[entry.platform,entry.username,entry.time,entry.text].map(quote).join(','))].join('\\r\\n');
+ const blob=new Blob(['\\uFEFF',csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download='cgamer-multichat-'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);toast('Экспортировано сообщений: '+rows.length);
+};
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
 $('linkedChannels').addEventListener('click',event=>{const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));});
 $('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderPlatformChat();};
