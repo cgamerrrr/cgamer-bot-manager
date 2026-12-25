@@ -12,6 +12,8 @@ const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_T
 const { createEconomyLedger } = require('./economy-ledger');
 const { createRewardStore } = require('./reward-store');
 const { attachTwitchEvents } = require('./twitch-events');
+const { createEventSubClient } = require('./eventsub-client');
+const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 
 // ==================================================
 // НАСТРОЙКИ
@@ -127,8 +129,13 @@ const client = new tmi.Client({
 
 const TWITCH_CHANNEL = `#${CHANNEL}`;
 
-attachTwitchEvents(client, event => {
+let eventSubClient = null;
+let eventSubActive = false;
+const publishTwitchEvent = event => {
   if (process.connected && !isShuttingDown) process.send({ type: 'twitch-event', event }, () => {});
+};
+attachTwitchEvents(client, event => {
+  if (!eventSubActive) publishTwitchEvent(event);
 });
 
 // ==================================================
@@ -1368,6 +1375,22 @@ async function connectTwitch(){
  if(validation.invalid){console.error('Проверка Twitch OAuth: '+validation.message);reconnect.authFailed();return;}
  if(!validation.ok)throw Error(validation.message||'Не удалось проверить Twitch OAuth из-за сетевой ошибки.');
  if(isShuttingDown)return;
+ if (!eventSubClient && validation.login?.toLowerCase() === CHANNEL.toLowerCase() && validation.userId) {
+  const requiredScopes = ['channel:read:subscriptions', 'bits:read'];
+  if (requiredScopes.every(scope => validation.scopes?.includes(scope))) {
+   eventSubClient = createEventSubClient({
+    axios, token: OAUTH, clientId: TWITCH_CLIENT_ID, broadcasterId: validation.userId,
+    onEvent: publishTwitchEvent,
+    onStatus: status => { eventSubActive = status === 'ready'; if (status === 'ready') console.log('Twitch EventSub подключён.'); },
+    onError: error => console.error('Twitch EventSub:', error.message)
+   });
+   eventSubClient.start();
+  } else {
+   console.log('Twitch EventSub не запущен: повторно подключи Twitch, чтобы выдать разрешения на подписки и Bits.');
+  }
+ } else if (!eventSubClient && validation.login?.toLowerCase() !== CHANNEL.toLowerCase()) {
+  console.log('Twitch EventSub недоступен: для него требуется авторизация владельца канала; используется IRC/tmi.js.');
+ }
  const state=client.readyState?.();
  if(state==='OPEN'||state==='CONNECTING')return;
  let timer;
@@ -1419,7 +1442,7 @@ function shutdown(signal) {
   if (isShuttingDown) return;
 
   isShuttingDown = true;
-  reconnect.stop();clearInterval(authTimer);clearInterval(statsTimer);clearInterval(automationTimer);for(const job of outQueue.splice(0))job.done(false);
+  reconnect.stop();eventSubClient?.stop();eventSubClient=null;eventSubActive=false;clearInterval(authTimer);clearInterval(statsTimer);clearInterval(automationTimer);for(const job of outQueue.splice(0))job.done(false);
 
   console.log(`Получен ${signal}. Сохраняю данные и отключаю бота...`);
 

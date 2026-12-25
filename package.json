@@ -60,6 +60,7 @@
       "platform-accounts.js",
       "event-bus.js",
       "twitch-events.js",
+      "eventsub-client.js",
       "stream-statistics.js",
       "economy-ledger.js",
       "PLATFORMS_SETUP.md",

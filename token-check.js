@@ -12,7 +12,7 @@ async function validateTwitchToken(axios,token,login){
   if(missing.length)return {ok:false,invalid:true,code:'scopes',message:`Не хватает разрешений: ${missing.join(', ')}. Повтори авторизацию и выдай оба разрешения.`};
   const expires=Number(data.expires_in);
   if(Number.isFinite(expires)&&expires<=0)return {ok:false,invalid:true,code:'expired',message:'Twitch подтвердил, что срок Access Token истёк. Получи новый токен; добавление oauth: срок не продлевает.'};
-  return {ok:true,code:'valid',login:data.login,scopes, message:'Токен действителен, аккаунт и разрешения совпадают.',expiresIn:Number.isFinite(expires)?expires:null};
+  return {ok:true,code:'valid',login:data.login,userId:String(data.user_id||''),scopes, message:'Токен действителен, аккаунт и разрешения совпадают.',expiresIn:Number.isFinite(expires)?expires:null};
  }catch(e){
   const status=Number(e.response?.status);
   if(status===401)return {ok:false,invalid:true,code:'revoked-or-expired',message:'Twitch вернул HTTP 401: токен истёк, отозван или скопирован не полностью. Получи новый Access Token.'};

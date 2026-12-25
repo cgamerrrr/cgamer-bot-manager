@@ -1,0 +1,162 @@
+'use strict';
+
+const ENDPOINT = 'wss://eventsub.wss.twitch.tv/ws';
+const SUBSCRIPTIONS = [
+  { type: 'channel.subscribe', version: '1', scope: 'channel:read:subscriptions' },
+  { type: 'channel.subscription.message', version: '1', scope: 'channel:read:subscriptions' },
+  { type: 'channel.subscription.gift', version: '1', scope: 'channel:read:subscriptions' },
+  { type: 'channel.cheer', version: '1', scope: 'bits:read' },
+  { type: 'channel.raid', version: '1', scope: null }
+];
+
+function clean(value, max = 100) {
+  return String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, max);
+}
+function count(value, max = 1000000) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 0 && n <= max ? n : 0;
+}
+function mapNotification(type, data = {}) {
+  const channelLogin = type === 'channel.raid'
+    ? (data.to_broadcaster_user_login || data.broadcaster_user_login)
+    : data.broadcaster_user_login;
+  const base = { channel: clean(channelLogin, 25).toLowerCase() };
+  if (!base.channel) return null;
+  switch (type) {
+    case 'channel.subscribe':
+      return { type: 'twitch.subscription', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: 0, message: '' } };
+    case 'channel.subscription.message':
+      return { type: 'twitch.resubscription', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: count(data.cumulative_months, 1200), message: clean(data.message?.text, 200) } };
+    case 'channel.subscription.gift': {
+      const total = count(data.total, 1000);
+      if (data.is_anonymous || total > 1) return { type: 'twitch.subscription.gift-bomb', payload: { ...base, username: data.is_anonymous ? 'anonymous' : clean(data.user_login, 50).toLowerCase(), count: total || 1, tier: clean(data.tier, 20) } };
+      return { type: 'twitch.subscription.gift', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), recipient: clean(data.recipient_user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: 0 } };
+    }
+    case 'channel.cheer':
+      return { type: 'twitch.cheer', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), bits: count(data.bits, 100000000), message: clean(data.message, 200) } };
+    case 'channel.raid':
+      return { type: 'twitch.raid', payload: { channel: clean(data.to_broadcaster_user_login || data.from_broadcaster_user_login, 25).toLowerCase(), username: clean(data.from_broadcaster_user_login, 50).toLowerCase(), viewers: count(data.viewers) } };
+    default: return null;
+  }
+}
+
+function createEventSubClient({
+  axios, token, clientId, broadcasterId, WebSocketImpl = globalThis.WebSocket,
+  onEvent = () => {}, onStatus = () => {}, onError = () => {},
+  reconnectDelay = 3000, maxReconnectDelay = 30000, now = Date.now
+} = {}) {
+  if (!axios || typeof axios.post !== 'function') throw new TypeError('An axios-compatible client is required.');
+  if (!token || !clientId || !broadcasterId) throw new TypeError('Token, Client ID and broadcaster ID are required.');
+  let socket = null, stopped = true, retryTimer = null, keepaliveTimer = null, retry = 0, keepaliveSeconds = 10;
+  const seen = new Map();
+  const headers = { 'Client-Id': clientId, Authorization: 'Bearer ' + String(token).replace(/^oauth:/i, ''), 'Content-Type': 'application/json' };
+
+  function clearTimers() {
+    clearTimeout(retryTimer); retryTimer = null;
+    clearTimeout(keepaliveTimer); keepaliveTimer = null;
+  }
+  function scheduleReconnect() {
+    if (stopped || retryTimer) return;
+    const delay = Math.min(maxReconnectDelay, reconnectDelay * (2 ** Math.min(retry++, 5)));
+    onStatus('reconnecting');
+    retryTimer = setTimeout(() => { retryTimer = null; open(ENDPOINT, false); }, delay);
+    retryTimer.unref?.();
+  }
+  function armKeepalive(seconds) {
+    clearTimeout(keepaliveTimer);
+    keepaliveTimer = setTimeout(() => {
+      onError(new Error('EventSub keepalive timeout'));
+      try { socket?.close(); } catch {}
+    }, Math.max(10, Number(seconds) || 10) * 1000);
+    keepaliveTimer.unref?.();
+  }
+  async function subscribe(sessionId) {
+    let succeeded = 0;
+    for (const item of SUBSCRIPTIONS) {
+      if (stopped) return;
+      const body = { type: item.type, version: item.version, condition: item.type === 'channel.raid' ? { to_broadcaster_user_id: String(broadcasterId) } : { broadcaster_user_id: String(broadcasterId) }, transport: { method: 'websocket', session_id: sessionId } };
+      try {
+        await axios.post('https://api.twitch.tv/helix/eventsub/subscriptions', body, { headers, timeout: 15000, maxRedirects: 0 });
+        succeeded++;
+      } catch (error) {
+        if (Number(error.response?.status) === 409) { succeeded++; continue; }
+        onError(new Error('EventSub subscription failed: ' + item.type + ' (' + (error.response?.status || 'network') + ')'));
+      }
+    }
+    if (!stopped && succeeded === SUBSCRIPTIONS.length) onStatus('ready');
+    else if (!stopped) onStatus('subscription-error');
+  }
+  function open(url, reconnecting, previous = null) {
+    if (stopped) return;
+    if (typeof WebSocketImpl !== 'function') {
+      onError(new Error('WebSocket is unavailable in this runtime.'));
+      onStatus('unavailable');
+      return;
+    }
+    let current;
+    try { current = new WebSocketImpl(url); }
+    catch (error) { onError(error); scheduleReconnect(); return; }
+    socket = current;
+    current.addEventListener('open', () => onStatus('connecting'));
+    current.addEventListener('message', async event => {
+      let message;
+      try { message = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data)); }
+      catch { return; }
+      const metadata = message.metadata || {}, payload = message.payload || {};
+      switch (metadata.message_type) {
+        case 'session_welcome': {
+          clearTimeout(retryTimer); retryTimer = null; retry = 0;
+          const sessionId = payload.session?.id;
+          keepaliveSeconds = Math.max(10, Number(payload.session?.keepalive_timeout_seconds) || 10);
+          armKeepalive(keepaliveSeconds);
+          onStatus('connected');
+          if (previous && previous !== current) { try { previous.close(1000, 'Session migrated'); } catch {} }
+          if (!reconnecting && sessionId) await subscribe(sessionId);
+          else if (reconnecting) onStatus('ready');
+          break;
+        }
+        case 'session_keepalive':
+          armKeepalive(keepaliveSeconds);
+          break;
+        case 'session_reconnect':
+          if (payload.session?.reconnect_url) open(payload.session.reconnect_url, true, current);
+          break;
+        case 'notification': {
+          const id = clean(metadata.message_id, 128);
+          if (id && seen.has(id)) return;
+          if (id) {
+            seen.set(id, now());
+            for (const [key, time] of seen) if (now() - time > 600000) seen.delete(key);
+            while (seen.size > 2000) seen.delete(seen.keys().next().value);
+          }
+          const event = mapNotification(metadata.subscription_type, payload.event);
+          if (event) { try { onEvent(event); } catch (error) { onError(error); } }
+          break;
+        }
+        case 'revocation':
+          onStatus('revoked');
+          onError(new Error('Twitch revoked an EventSub subscription.'));
+          break;
+        default: break;
+      }
+    });
+    current.addEventListener('error', () => onError(new Error('EventSub WebSocket connection error.')));
+    current.addEventListener('close', () => {
+      if (socket === current) { socket = null; clearTimeout(keepaliveTimer); keepaliveTimer = null; }
+      if (!stopped && socket === null) scheduleReconnect();
+    });
+  }
+  function start() {
+    if (!stopped) return;
+    stopped = false; retry = 0; onStatus('connecting'); open(ENDPOINT, false);
+  }
+  function stop() {
+    stopped = true; clearTimers();
+    const current = socket; socket = null;
+    try { current?.close(1000, 'Client shutdown'); } catch {}
+    onStatus('stopped');
+  }
+  return Object.freeze({ start, stop, get status() { return stopped ? 'stopped' : socket ? 'connected-or-connecting' : 'reconnecting'; } });
+}
+
+module.exports = { SUBSCRIPTIONS, mapNotification, createEventSubClient };
