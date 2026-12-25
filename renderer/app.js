@@ -357,7 +357,7 @@ function applyPlatformState(state){
  for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).disabled=platformBusy||!tw.hasToken;
  $('kickConnect').disabled=platformBusy||['waiting','receiving'].includes(kick.listenerStatus);
  $('vkConnect').disabled=platformBusy;
- $('youtubeConnect').disabled=platformBusy||youtube.hasToken;
+ $('youtubeConnect').disabled=platformBusy||youtube.hasToken||youtube.authStatus==='pending';
  $('youtubeLogout').disabled=platformBusy||!youtube.hasToken;
  $('youtubeChatStart').disabled=platformBusy||!youtube.hasToken||['waiting','receiving'].includes(youtube.chatStatus);
  $('youtubeChatStop').disabled=platformBusy||!['waiting','receiving','error'].includes(youtube.chatStatus);
