@@ -44,7 +44,7 @@ function createEventSubClient({
 } = {}) {
   if (!axios || typeof axios.post !== 'function') throw new TypeError('An axios-compatible client is required.');
   if (!token || !clientId || !broadcasterId) throw new TypeError('Token, Client ID and broadcaster ID are required.');
-  let socket = null, stopped = true, retryTimer = null, keepaliveTimer = null, retry = 0;
+  let socket = null, stopped = true, retryTimer = null, keepaliveTimer = null, retry = 0, keepaliveSeconds = 10;
   const seen = new Map();
   const headers = { 'Client-Id': clientId, Authorization: 'Bearer ' + String(token).replace(/^oauth:/i, ''), 'Content-Type': 'application/json' };
 
@@ -68,16 +68,20 @@ function createEventSubClient({
     keepaliveTimer.unref?.();
   }
   async function subscribe(sessionId) {
+    let succeeded = 0;
     for (const item of SUBSCRIPTIONS) {
       if (stopped) return;
       const body = { type: item.type, version: item.version, condition: { broadcaster_user_id: String(broadcasterId) }, transport: { method: 'websocket', session_id: sessionId } };
       try {
         await axios.post('https://api.twitch.tv/helix/eventsub/subscriptions', body, { headers, timeout: 15000, maxRedirects: 0 });
+        succeeded++;
       } catch (error) {
-        if (Number(error.response?.status) === 409) continue;
+        if (Number(error.response?.status) === 409) { succeeded++; continue; }
         onError(new Error('EventSub subscription failed: ' + item.type + ' (' + (error.response?.status || 'network') + ')'));
       }
     }
+    if (!stopped && succeeded === SUBSCRIPTIONS.length) onStatus('ready');
+    else if (!stopped) onStatus('subscription-error');
   }
   function open(url, reconnecting, previous = null) {
     if (stopped) return;
@@ -100,14 +104,16 @@ function createEventSubClient({
         case 'session_welcome': {
           clearTimeout(retryTimer); retryTimer = null; retry = 0;
           const sessionId = payload.session?.id;
-          armKeepalive(payload.session?.keepalive_timeout_seconds);
+          keepaliveSeconds = Math.max(10, Number(payload.session?.keepalive_timeout_seconds) || 10);
+          armKeepalive(keepaliveSeconds);
           onStatus('connected');
           if (previous && previous !== current) { try { previous.close(1000, 'Session migrated'); } catch {} }
           if (!reconnecting && sessionId) await subscribe(sessionId);
+          else if (reconnecting) onStatus('ready');
           break;
         }
         case 'session_keepalive':
-          armKeepalive( Math.max(10, Number(payload.session?.keepalive_timeout_seconds) || 10) );
+          armKeepalive(keepaliveSeconds);
           break;
         case 'session_reconnect':
           if (payload.session?.reconnect_url) open(payload.session.reconnect_url, true, current);
