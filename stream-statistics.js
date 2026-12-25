@@ -2,20 +2,35 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const METRICS=['messages','participants','commands','translations'];
+const ADDITIVE_METRICS=['messages','commands','translations'];
 function readDailyStats(file){try{const value=JSON.parse(fs.readFileSync(file,'utf8'));return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}
-function recordDailySnapshot(file,metrics={},now=new Date()){
- const all=readDailyStats(file),day=now.toISOString().slice(0,10),previous=all[day]||{},next={...previous};
- for(const key of METRICS){const value=metrics[key];if(Number.isFinite(value)&&value>=0)next[key]=Math.max(Number(previous[key])||0,value);}
- all[day]=next;
- const days=Object.keys(all).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort().slice(-90);
+function writeStats(file,all){
+ const days=Object.keys(all).filter(x=>/^\\d{4}-\\d{2}-\\d{2}$/.test(x)).sort().slice(-90);
  const output=Object.fromEntries(days.map(x=>[x,all[x]]));
  fs.mkdirSync(path.dirname(file),{recursive:true});
  const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(output,null,2));fs.renameSync(tmp,file);
- return next;
+}
+function recordDailySnapshot(file,metrics={},now=new Date()){
+ const all=readDailyStats(file),day=now.toISOString().slice(0,10),previous=all[day]||{},next={...previous};
+ for(const key of METRICS){const value=metrics[key];if(Number.isFinite(value)&&value>=0)next[key]=Math.max(Number(previous[key])||0,value);}
+ all[day]=next;writeStats(file,all);return next;
+}
+function recordMetricSample(file,metrics={},previous={},now=new Date()){
+ const all=readDailyStats(file),day=now.toISOString().slice(0,10),current=all[day]||{},next={...current};
+ for(const key of ADDITIVE_METRICS){
+  const value=metrics[key],before=previous[key];
+  if(!Number.isFinite(value)||value<0)continue;
+  const baseline=Number.isFinite(before)&&before>=0?before:0;
+  const delta=value>=baseline?value-baseline:value;
+  next[key]=(Number(next[key])||0)+delta;
+ }
+ const participants=metrics.participants;
+ if(Number.isFinite(participants)&&participants>=0)next.participants=Math.max(Number(next.participants)||0,participants);
+ all[day]=next;writeStats(file,all);return next;
 }
 function toCsv(stats={}){
  const rows=[['date',...METRICS]];
  for(const day of Object.keys(stats).sort())rows.push([day,...METRICS.map(key=>Number(stats[day]?.[key])||0)]);
- return '\uFEFF'+rows.map(row=>row.map(value=>{const s=String(value);return /[",\r\n;]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(';')).join('\r\n');
+ return '\\uFEFF'+rows.map(row=>row.map(value=>{const s=String(value);return /[",\\r\\n;]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(';')).join('\\r\\n');
 }
-module.exports={METRICS,readDailyStats,recordDailySnapshot,toCsv};
+module.exports={METRICS,readDailyStats,recordDailySnapshot,recordMetricSample,toCsv};
