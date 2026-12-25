@@ -26,7 +26,10 @@ function loadLogs(file,secrets=[]){
  if(!fs.existsSync(file))return [];
  const data=readJson(file,16*1024*1024);
  if(!Array.isArray(data))throw Error('Некорректный журнал.');
- return data.slice(-2000).filter(e=>e&&['info','warn','error'].includes(e.level)&&typeof e.message==='string'&&typeof e.time==='string'&&Number.isFinite(Date.parse(e.time))).map((e,i)=>({id:i+1,time:new Date(e.time).toISOString(),level:e.level,message:redact(e.message,secrets).slice(0,2000)}));
+ const cleaned=data.slice(-2000).filter(e=>e&&['info','warn','error'].includes(e.level)&&typeof e.message==='string'&&typeof e.time==='string'&&Number.isFinite(Date.parse(e.time))).map((e,i)=>({id:i+1,time:new Date(e.time).toISOString(),level:e.level,message:redact(e.message,secrets).slice(0,2000)}));
+ // Rewrite the journal immediately so credentials from older app versions are removed from disk.
+ saveLogs(file,cleaned,secrets);
+ return cleaned;
 }
 function saveLogs(file,entries,secrets=[]){
  atomicJson(file,entries.slice(-2000).map(e=>({time:e.time,level:e.level,message:redact(e.message,secrets).slice(0,2000)})));
