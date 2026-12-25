@@ -49,6 +49,16 @@
 </div>
 <div class="manager-event-feed" id="managerEventFeed" role="log" aria-live="polite" aria-relevant="additions text"><div class="empty">Событий пока нет. Здесь появятся подключения, сообщения и события канала.</div></div>
 </section>
+<div class="event-detail-backdrop" id="managerEventDetails" hidden role="dialog" aria-modal="true" aria-labelledby="managerEventDetailsTitle">
+ <section class="event-detail-panel">
+  <div class="event-detail-heading"><div><div class="eyebrow">ПОДРОБНОСТИ СОБЫТИЯ</div><h3 id="managerEventDetailsTitle">Событие</h3></div><button class="icon-button" id="managerEventDetailsClose" aria-label="Закрыть">×</button></div>
+  <time id="managerEventDetailsTime" class="event-detail-time"></time>
+  <p id="managerEventDetailsSummary" class="event-detail-summary"></p>
+  <div class="event-detail-payload-head"><b>Данные события</b><div class="actions"><button class="btn secondary" id="managerEventDetailsFilter">Показать этот тип</button><button class="btn secondary" id="managerEventDetailsCopy">Копировать JSON</button></div></div>
+  <pre id="managerEventDetailsPayload" class="event-detail-payload"></pre>
+ </section>
+</div>
+
 <section class="page" id="page-platforms">
 <div class="page-intro"><h2>Аккаунты и платформы</h2><p>Подключения независимы. Токены хранятся локально и не включаются в экспорт настроек.</p></div>
 <div class="settings-card platform-card"><div class="setting-title"><div><b><span class="platform-tag twitch">Twitch</span> Основной бот</b><p id="twitchAccountStatus" role="status">Нет сохранённого токена</p></div><button class="btn secondary" data-goto="settings">Настройки Twitch</button></div><button class="btn danger" id="twitchLogout" disabled>Выйти из Twitch</button></div>
