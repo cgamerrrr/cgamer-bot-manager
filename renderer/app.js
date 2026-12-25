@@ -326,8 +326,23 @@ window.cgamer.onUpdateStatus(updateUpdateUI);
 
 // Платформы: никакие сохранённые токены не передаются renderer.
 let platformState={},platformBusy=false,multiEntries=[],multiCursor=0;
+function renderLinkedChannels(channels){
+ const target=$('linkedChannels');if(!target)return;
+ const rows=Array.isArray(channels)?channels:[];
+ if(!rows.length){target.replaceChildren(Object.assign(document.createElement('div'),{className:'empty',textContent:'Добавленных каналов пока нет.'}));return;}
+ target.replaceChildren(...rows.map(channel=>{
+  const row=document.createElement('article');row.className='linked-channel-row';
+  const info=document.createElement('div');info.className='linked-channel-info';
+  const title=document.createElement('b');title.textContent=channel.platformName+' · '+channel.handle;
+  const url=document.createElement('small');url.textContent=channel.url;
+  const status=document.createElement('small');status.textContent='Ссылка добавлена · авторизация не выполнена';
+  info.append(title,url,status);
+  const remove=document.createElement('button');remove.className='btn danger';remove.type='button';remove.textContent='Удалить';remove.dataset.removeChannel=channel.id;
+  row.append(info,remove);return row;
+ }));
+}
 function applyPlatformState(state){
- if(!state)return;platformState=state;
+ if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);
  const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{};
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
@@ -373,6 +388,8 @@ function renderPlatformChat(){
  if(atBottom)feed.scrollTop=feed.scrollHeight;
 }
 $('platformFilter').onchange=renderPlatformChat;
+$('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
+$('linkedChannels').addEventListener('click',event=>{const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));});
 $('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderPlatformChat();};
 for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).onclick=()=>platformAction(()=>window.cgamer.platformLogout('twitch'));
 $('kickLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('kick'),()=>{$('kickToken').value='';});
