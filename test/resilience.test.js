@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {renderTemplate,createAutomation,normalizeAutomation}=require('../automation');
 const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles}=require('../manager-resilience');
-const {readJson,importPreferences}=require('../data-safety');
+const {readJson,importPreferences,redact}=require('../data-safety');
 test('templates substitute variables once, preserve unsupported placeholders, guard chat commands',()=>{
  assert.equal(renderTemplate('@{user} #{channel} {arg1} {args} {uptime} {other}',{user:'viewer',channel:'stream',args:['{user}','two'],uptime:3720000}),'@viewer #stream {user} {user} two 1ч 2м {other}');
  assert.equal(renderTemplate('{args}',{args:['/ban','someone']}),'');
@@ -79,4 +79,16 @@ test('profile restore quarantines a corrupt current file before replacing it',()
   const result=restoreProfiles({sourceFile:source,destinationFile:destination,backupDir:backups,now:1700000000000});
   assert.deepEqual(readJson(destination),next);assert.match(fs.readFileSync(result.backupFile,'utf8'),/broken/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('redacts credentials in JSON, query strings, camelCase settings and authorization headers',()=>{
+ const samples=[
+  '{"access_token":"access-secret","refresh_token":"refresh-secret","client_secret":"client-secret"}',
+  'refreshToken=camel-refresh-secret&apiKey=camel-api-secret',
+  'Authorization: Bearer header-secret',
+  'https://example.test/?token=query-secret'
+ ];
+ const output=samples.map(value=>redact(value)).join(' ');
+ for(const secret of ['access-secret','refresh-secret','client-secret','camel-refresh-secret','camel-api-secret','header-secret','query-secret'])assert.ok(!output.includes(secret),'secret leaked: '+secret);
+ assert.equal(redact('ordinary message without credentials'),'ordinary message without credentials');
 });
