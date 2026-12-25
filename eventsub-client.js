@@ -10,7 +10,7 @@ const SUBSCRIPTIONS = [
 ];
 
 function clean(value, max = 100) {
-  return String(value ?? '').replace(/[\\r\\n\\t]+/g, ' ').trim().slice(0, max);
+  return String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, max);
 }
 function count(value, max = 1000000) {
   const n = Number(value);
@@ -71,7 +71,7 @@ function createEventSubClient({
     let succeeded = 0;
     for (const item of SUBSCRIPTIONS) {
       if (stopped) return;
-      const body = { type: item.type, version: item.version, condition: { broadcaster_user_id: String(broadcasterId) }, transport: { method: 'websocket', session_id: sessionId } };
+      const body = { type: item.type, version: item.version, condition: item.type === 'channel.raid' ? { to_broadcaster_user_id: String(broadcasterId) } : { broadcaster_user_id: String(broadcasterId) }, transport: { method: 'websocket', session_id: sessionId } };
       try {
         await axios.post('https://api.twitch.tv/helix/eventsub/subscriptions', body, { headers, timeout: 15000, maxRedirects: 0 });
         succeeded++;
