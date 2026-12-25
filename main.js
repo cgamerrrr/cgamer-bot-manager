@@ -23,6 +23,7 @@ const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require
 const { createChannelRegistry } = require('./channel-registry');
 const { createYouTubeAccounts } = require('./youtube-accounts');
 const { createGoodGameChat } = require('./goodgame-chat');
+const { createUnifiedChatStore } = require('./unified-chat');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
