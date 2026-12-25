@@ -11,6 +11,7 @@ const { languageCode, parseLanguageAndText } = require('./translation-config');
 const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_TRANSLATE_LENGTH, IGNORED_USERS } = require('./translator');
 const { createEconomyLedger } = require('./economy-ledger');
 const { createRewardStore } = require('./reward-store');
+const { attachTwitchEvents } = require('./twitch-events');
 
 // ==================================================
 // НАСТРОЙКИ
@@ -125,6 +126,10 @@ const client = new tmi.Client({
 });
 
 const TWITCH_CHANNEL = `#${CHANNEL}`;
+
+attachTwitchEvents(client, event => {
+  if (process.connected && !isShuttingDown) process.send({ type: 'twitch-event', event }, () => {});
+});
 
 // ==================================================
 // ОТПРАВКА СООБЩЕНИЙ
