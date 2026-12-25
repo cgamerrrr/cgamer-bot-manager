@@ -7,7 +7,7 @@ const { normalizeTwitchEvent, attachTwitchEvents } = require('../twitch-events')
 
 test('normalizes subscription payload and strips channel prefix', () => {
   assert.deepEqual(normalizeTwitchEvent('twitch.subscription', {
-    channel: '#MyChannel', username: 'Viewer', tier: '1000', months: '3', message: ' Hello\\nworld '
+    channel: '#MyChannel', username: 'Viewer', tier: '1000', months: '3', message: ' Hello\nworld '
   }), {
     type: 'twitch.subscription',
     payload: { platform: 'twitch', channel: 'mychannel', username: 'viewer', tier: '1000', months: 3, message: 'Hello world' }
