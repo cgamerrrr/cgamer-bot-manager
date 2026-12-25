@@ -114,3 +114,21 @@ html[data-theme=light] .welcome h2 span,html[data-theme=light] .text-btn{color:#
 .quick-actions-empty{padding:24px 12px;color:var(--muted);text-align:center;font-size:12px}
 .quick-actions-help{display:flex;gap:16px;padding:11px 18px;border-top:1px solid var(--line);color:var(--muted);font-size:10px}
 @media(max-width:700px){.quick-access span{display:none}.quick-access{padding:8px}.quick-access kbd{display:none}.quick-actions-backdrop{padding:7vh 9px 12px}.quick-actions-help{justify-content:space-between;gap:5px;font-size:9px}.top-right{gap:7px}}
+
+
+/* Компактная сводка интеграций на главной панели */
+.dashboard-platforms{margin-top:25px}
+.platform-overview-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.platform-overview-card{display:grid;gap:8px;min-width:0;padding:15px;text-align:left;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);cursor:pointer;transition:border-color .16s,transform .16s,background .16s}
+.platform-overview-card:hover{border-color:var(--purple);background:var(--panel2);transform:translateY(-2px)}
+.platform-overview-card:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+.platform-overview-top{display:flex;align-items:center;justify-content:space-between}
+.platform-overview-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--panel2);font-size:13px;font-weight:800}
+.platform-overview-mark.twitch{color:#b49aff}.platform-overview-mark.youtube{color:#ff777e}.platform-overview-mark.kick{color:#53d69b}.platform-overview-mark.goodgame{color:#8bb4ff}.platform-overview-mark.vk{color:#80aaff;font-size:10px}
+.platform-overview-card>b{font-size:12px}
+.platform-overview-status{font-size:11px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.platform-overview-card>small{font-size:10px;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+.platform-overview-dot{width:9px;height:9px}
+@media(max-width:1100px){.platform-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.platform-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.platform-overview-card{padding:12px}.dashboard-platforms .section-row{align-items:flex-start;gap:10px}}
+@media(max-width:420px){.platform-overview-grid{grid-template-columns:1fr 1fr;gap:8px}.platform-overview-card>small{font-size:9px}}
