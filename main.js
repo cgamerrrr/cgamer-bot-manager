@@ -644,7 +644,21 @@ app.whenReady().then(() => {
 app.on('before-quit', e => {
  if(quitReady)return;
  e.preventDefault();if(quitting)return;
- quitting=true;platformAccounts?.shutdown();youtubeAccounts?.shutdown();goodGameChat?.shutdown();stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);updates.stop();
- stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(()=>{flushJournal();try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}quitReady=true;app.quit();});
+ quitting=true;
+ let shutdownFinished=false;
+ const finishShutdown=()=>{
+  if(shutdownFinished)return;
+  shutdownFinished=true;clearTimeout(shutdownFallback);
+  flushJournal();
+  try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}
+  quitReady=true;app.quit();
+ };
+ const shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},8000);
+ try{platformAccounts?.shutdown();}catch{}
+ try{youtubeAccounts?.shutdown();}catch{}
+ try{goodGameChat?.shutdown();}catch{}
+ stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);
+ try{updates.stop();}catch{}
+ stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(finishShutdown);
 });}
 app.on('window-all-closed', () => {});
