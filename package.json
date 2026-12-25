@@ -96,14 +96,15 @@
       "winCodeSign": "1.1.0"
     },
     "appx": {
-      "identityName": "cgamer-bot-manager",
-      "publisherDisplayName": "CGamer",
+      "identityName": "cgamer.CGamerBotManager",
+      "publisherDisplayName": "cgamer__",
       "displayName": "CGamer Bot Manager",
       "languages": [
         "en-US",
         "ru-RU"
       ],
-      "minVersion": "10.0.17763.0"
+      "minVersion": "10.0.17763.0",
+      "publisher": "CN=805049DB-0D8E-40C7-B180-96EB9E01A0DB"
     }
   },
   "allowScripts": {
