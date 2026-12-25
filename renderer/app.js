@@ -159,9 +159,10 @@ $('managerEventQuery').oninput=renderManagerEvents;
 $('managerEventFeed').addEventListener('click',event=>{const card=event.target.closest('[data-event-id]');if(card)showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));});
 $('managerEventFeed').addEventListener('keydown',event=>{if(event.key!=='Enter'&&event.key!==' ')return;const card=event.target.closest('[data-event-id]');if(card){event.preventDefault();showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));}});
 $('managerEventDetailsClose').onclick=()=>{$('managerEventDetails').hidden=true;};
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('managerEventDetails').hidden)$('managerEventDetails').hidden=true;});
 $('managerEventDetails').addEventListener('click',event=>{if(event.target===$('managerEventDetails'))$('managerEventDetails').hidden=true;});
 $('managerEventDetailsCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('managerEventDetailsPayload').textContent);toast('Подробности события скопированы.');}catch{toast('Не удалось скопировать. Выдели текст вручную.');}};
-$('managerEventDetailsFilter').onclick=()=>{const id=$('managerEventDetails').dataset.eventId;const item=managerEventEntries.find(entry=>String(entry.id)===id);if(item){$('managerEventFilter').value=item.type;$('managerEventCategory').value='all';$('managerEventQuery').value='';renderManagerEvents();}$('managerEventDetails').hidden=true;};
+$('managerEventDetailsFilter').onclick=()=>{const id=$('managerEventDetails').dataset.eventId;const item=managerEventEntries.find(entry=>String(entry.id)===id);if(item){if(!Array.from($('managerEventFilter').options).some(option=>option.value===item.type))$('managerEventFilter').add(new Option(item.type,item.type));$('managerEventFilter').value=item.type;$('managerEventCategory').value='all';$('managerEventQuery').value='';renderManagerEvents();}$('managerEventDetails').hidden=true;};
 $('clearManagerEvents').onclick=()=>{clearedManagerEventId=Math.max(clearedManagerEventId,...managerEventEntries.map(event=>event.id));managerEventEntries=[];managerEventIds.clear();renderManagerEvents();};
 
 $('logLevel').onchange=renderLogs;$('logQuery').oninput=renderLogs;
