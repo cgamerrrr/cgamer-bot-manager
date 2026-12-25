@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0] - 2026-12-25
+
+- Added Twitch live event capture for new subscriptions, resubscriptions, anonymous and regular gift subscriptions, gift bombs, Cheers (Bits), and raids.
+- Forwarded normalized events into the manager event center with per-event filters.
+- Added bounded payload validation and automated coverage for event mapping and listener cleanup.
+
+
 ## [1.12.1] - 2026-12-25
 
 - Fixed stable GitHub auto-update channel selection to avoid prerelease feed resolution and broken download URLs.
