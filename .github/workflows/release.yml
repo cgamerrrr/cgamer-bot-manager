@@ -10,7 +10,7 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
-      build_msix:
+      build_appx:
         description: Build a Microsoft Store AppX package (requires Store identity setup)
         required: false
         type: boolean
@@ -44,12 +44,12 @@ jobs:
       - name: Build Windows installer
         run: npx electron-builder --win nsis --x64 --publish never
 
-      - name: Build Microsoft Store MSIX submission package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_msix == true }}
+      - name: Build Microsoft Store AppX package
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_appx == true }}
         run: npm run build:store
 
       - name: Upload Microsoft Store package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_msix == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_appx == true }}
         uses: actions/upload-artifact@v4
         with:
           name: cgamer-bot-manager-store-${{ github.run_number }}
