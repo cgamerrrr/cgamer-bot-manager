@@ -12,11 +12,11 @@ function preferences(v={}){
 }
 function redact(text,secrets=[]){
  let result=String(text)
-  // Cover JSON/config fields and camelCase variants as well as URL query parameters.
+  // Redact complete authorization credentials before parsing key/value fields.
+  .replace(/(?:Bearer|DeepL-Auth-Key)\s+[^\s,;"']+/gi,'[скрыто]')
   .replace(/(["']?(?:access[_-]?token|refresh[_-]?token|oauth[_-]?token|client[_-]?secret|api[_-]?key|auth[_-]?key|authorization|password|secret|token)["']?\s*[:=]\s*["']?)[^"'&\s},]+/gi,'$1[скрыто]')
   .replace(/([?&](?:api_key|access_token|refresh_token|auth_key|token|key|client_secret)=)[^&\s#]+/gi,'$1[скрыто]')
-  .replace(/oauth:[a-z0-9]+/gi,'[скрыто]')
-  .replace(/(?:Bearer|DeepL-Auth-Key)\s+[^\s,;"']+/gi,'[скрыто]');
+  .replace(/oauth:[a-z0-9]+/gi,'[скрыто]');
  for(const s of secrets.filter(x=>typeof x==='string'&&x.length>=4).sort((a,b)=>b.length-a.length))result=result.split(s).join('[скрыто]');
  return result;
 }
