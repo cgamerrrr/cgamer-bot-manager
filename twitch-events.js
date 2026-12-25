@@ -6,7 +6,8 @@ const EVENT_TYPES = new Set([
   'twitch.subscription.gift',
   'twitch.subscription.gift-bomb',
   'twitch.cheer',
-  'twitch.raid'
+  'twitch.raid',
+  'twitch.follow'
 ]);
 
 function cleanText(value, max = 200) {
@@ -35,6 +36,8 @@ function normalizeTwitchEvent(type, payload = {}) {
       return { type, payload: { ...base, bits: safeCount(payload.bits, 100000000), message: cleanText(payload.message) } };
     case 'twitch.raid':
       return { type, payload: { ...base, viewers: safeCount(payload.viewers, 1000000) } };
+    case 'twitch.follow':
+      return { type, payload: { ...base, followedAt: cleanText(payload.followedAt, 40) } };
     default:
       return null;
   }
