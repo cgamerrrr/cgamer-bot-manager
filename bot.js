@@ -475,7 +475,7 @@ function addRewardCommand(username, tags, args) {
     return;
   }
   const priceText = String(args[0] || '');
-  if (!/^\\d{1,7}$/.test(priceText) || args.length < 2) {
+  if (!/^\d{1,7}$/.test(priceText) || args.length < 2) {
     say(`@${username}, пример: !добавитьнаграду 500 Роль VIP на один стрим`);
     return;
   }
@@ -492,7 +492,7 @@ function removeRewardCommand(username, tags, idText) {
     say(`@${username}, удалять награды может только стример или модератор.`);
     return;
   }
-  if (!/^\\d{1,9}$/.test(String(idText || ''))) {
+  if (!/^\d{1,9}$/.test(String(idText || ''))) {
     say(`@${username}, пример: !удалитьнаграду 3`);
     return;
   }
@@ -505,7 +505,7 @@ function removeRewardCommand(username, tags, idText) {
 }
 
 function redeemRewardCommand(username, idText) {
-  if (!/^\\d{1,9}$/.test(String(idText || ''))) {
+  if (!/^\d{1,9}$/.test(String(idText || ''))) {
     say(`@${username}, пример: !заказать 2`);
     return;
   }
