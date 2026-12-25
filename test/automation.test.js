@@ -72,3 +72,12 @@ test('fallback is blocked when it would exceed request character budget',async()
  const tr=createTranslator({detectAll:()=>[],request:async()=>{throw Error('offline');},fallbackRequest:async()=>{calls++;return 'x';},publish:async()=>{},limits:{...LIMITS,dailyChars:7},log:{warn(){}}});
  assert.equal(await tr.translate('hello','en','ru'),null);assert.equal(calls,0);tr.stop();
 });
+
+test('event automation validates rules, renders Twitch placeholders and applies cooldowns',()=>{
+ const sent=[];let now=100000;
+ const automation=createAutomation({now:()=>now,channel:'streamer',send:message=>{sent.push(message);return true;},initial:{eventRules:[{type:'twitch.follow',reply:'Спасибо, {user}! Добро пожаловать в {channel}! ({event})',enabled:true,cooldown:30000},{type:'unknown',reply:'invalid',enabled:true}]}});
+ assert.equal(automation.event({type:'twitch.follow',payload:{username:'viewer',channel:'streamer'}}),true);
+ assert.deepEqual(sent,['Спасибо, viewer! Добро пожаловать в streamer! (twitch.follow)']);
+ automation.event({type:'twitch.follow',payload:{username:'viewer2'}});assert.equal(sent.length,1);
+ now+=30001;automation.event({type:'twitch.follow',payload:{username:'viewer3'}});assert.equal(sent.length,2);
+});
