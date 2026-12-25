@@ -164,7 +164,7 @@ function loadSettings() {
    const file=path.join(dataDir,name);
    try{if(fs.existsSync(file)){const old=readJson(file);if(old?.format!=='cgamer-preferences')atomicJson(file,safePreferences(old,secretValues));}}catch{log('warn','Не удалось обновить формат старой копии настроек.');}
   }
-  try{const previous=loadLogs(journalPath,secretValues);const early=logBuffer;logBuffer=previous;logId=previous.length;for(const entry of early)logBuffer.push({...entry,id:++logId,message:redact(entry.message,secretValues)});logBuffer=logBuffer.slice(-MAX_LOG_LINES);}
+  try{const previous=loadLogs(journalPath,secretValues);const early=logBuffer;logBuffer=previous;logId=previous.length;for(const entry of early)logBuffer.push({...entry,id:++logId,message:redact(entry.message,secretValues)});logBuffer=logBuffer.slice(-MAX_LOG_LINES);saveLogs(journalPath,logBuffer,secretValues);}
   catch{log('warn','Не удалось прочитать сохранённый журнал.');}
 }
 function saveSettings() {
