@@ -1,0 +1,42 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {normalizeGoodGameMessage,normalizeChannelId,createGoodGameChat,ENDPOINT}=require('../goodgame-chat');
+test('GoodGame accepts numeric chat IDs only',()=>{
+ assert.equal(normalizeChannelId('5'),'5');
+ assert.equal(normalizeChannelId('123456789012'),'123456789012');
+ for(const value of ['0','-1','abc','5/../6','1234567890123',''])assert.equal(normalizeChannelId(value),'');
+});
+test('GoodGame message normalizer validates channel and bounds user content',()=>{
+ assert.equal(normalizeGoodGameMessage({channel_id:'6',user_name:'viewer',text:'hello'},'5'),null);
+ assert.equal(normalizeGoodGameMessage({channel_id:'5',user_name:' ',text:'hello'},'5'),null);
+ const entry=normalizeGoodGameMessage({channel_id:'5',user_name:' viewer\nname ',text:'hello\u0000 world',timestamp:1700000000},'5');
+ assert.equal(entry.platform,'goodgame');
+ assert.equal(entry.username,'viewer name');
+ assert.equal(entry.text,'hello  world');
+ assert.equal(entry.channel,'5');
+ assert.equal(entry.time,new Date(1700000000*1000).toISOString());
+ assert.equal(normalizeGoodGameMessage({channel_id:'5',user_name:'x',text:'x'.repeat(700)},'5').text.length,500);
+});
+test('GoodGame guest chat joins the selected room and forwards only new matching messages',()=>{
+ const sent=[],events=[],handlers={};
+ class MockSocket{
+  constructor(url){this.url=url;this.readyState=0;this.listeners={};handlers.socket=this;}
+  addEventListener(name,fn){this.listeners[name]=fn;}
+  send(raw){sent.push(JSON.parse(raw));}
+  close(){this.readyState=3;this.listeners.close?.();}
+  emit(name,data){this.listeners[name]?.(data);}
+ }
+ const manager=createGoodGameChat({WebSocketImpl:MockSocket,onChat:e=>events.push(e)});
+ assert.equal(manager.start({channelId:'42'}).ok,true);
+ const ws=handlers.socket;assert.equal(ws.url,ENDPOINT);
+ ws.readyState=1;ws.emit('open');
+ assert.ok(sent.some(x=>x.type==='auth'&&x.data.user_id===0));
+ assert.ok(sent.some(x=>x.type==='join'&&x.data.channel_id==='42'));
+ ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
+ assert.equal(manager.snapshot().status,'receiving');
+ ws.emit('message',{data:JSON.stringify({type:'message',data:{channel_id:'42',user_name:'viewer',text:'hello',timestamp:1700000000}})});
+ ws.emit('message',{data:JSON.stringify({type:'message',data:{channel_id:'99',user_name:'other',text:'ignore'}})});
+ assert.equal(events.length,1);assert.equal(events[0].text,'hello');
+ manager.stop();assert.equal(manager.snapshot().status,'stopped');
+});
