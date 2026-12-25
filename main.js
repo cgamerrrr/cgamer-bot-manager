@@ -92,7 +92,7 @@ function log(level, message) {
 function handleConnection(state,detail={}){
   const previous=connectionState;
   connectionState=state;connectionDetail=detail;
-  emitManagerEvent('connection.changed',{state,detail});
+  emitManagerEvent('connection.changed',{state});
   if(state==='connected'&&previous!=='connected')connectionSince=Date.now();
   if(state!=='connected'){connectionSince=null;roomJoined=false;}
   if(state==='auth-error'||(state==='disconnected'&&previous==='connected'))recordFault(state);
