@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id);
 let logEntries=[];let clearedLogId=0;let ready=false;
 let currentStatus = { running: false };
+let managerEventEntries=[];let managerEventIds=new Set();let clearedManagerEventId=0;
 let languageNames = new Map();
 let translationIds = new Set();
 let lastClearedId = 0;
@@ -61,10 +62,48 @@ function logRow(entry){const row=document.createElement('div');row.className='lo
 function matchesLog(e){return ($('logLevel').value==='all'||e.level===$('logLevel').value)&&e.message.toLowerCase().includes($('logQuery').value.toLowerCase());}
 function renderLogs(){const target=$('allLogs');target.replaceChildren(...logEntries.filter(e=>e.id>clearedLogId&&matchesLog(e)).map(logRow));if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по фильтру.'}));target.scrollTop=target.scrollHeight;}
 function addLog(entry){if(logEntries.some(e=>e.id===entry.id))return;logEntries.push(entry);logEntries.sort((a,b)=>a.id-b.id);if(logEntries.length>2000)logEntries.shift();const target=$('recentLogs');target.replaceChildren(...logEntries.slice(-5).map(logRow));renderLogs();}
+
+function managerEventSummary(event){
+ const p=event.payload||{};
+ switch(event.type){
+  case 'connection.changed':return 'Состояние подключения: '+String(p.state||'неизвестно');
+  case 'chat.message':return '@'+String(p.username||'зритель')+': '+String(p.text||'');
+  case 'chat.cleared':return 'Очищена история чата: '+String(p.platform||'платформа');
+  case 'platforms.changed':return 'Обновлено состояние подключённых платформ';
+  case 'metrics.updated':return 'Сообщений: '+Number(p.messages||0)+' · участников: '+Number(p.participants||0)+' · команд: '+Number(p.commands||0);
+  case 'log.created':return '['+String(p.level||'info')+'] '+String(p.message||'');
+  default:return 'Событие получено';
+ }
+}
+function managerEventRow(event){
+ const row=document.createElement('div');row.className='log-entry';
+ const time=document.createElement('span');time.className='log-time';const parsed=Date.parse(event.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleTimeString('ru-RU'):'—';
+ const type=document.createElement('span');type.className='log-level info';type.textContent=event.type;
+ const message=document.createElement('span');message.className='log-message';message.textContent=managerEventSummary(event);
+ row.append(time,type,message);return row;
+}
+function renderManagerEvents(){
+ const target=$('managerEventFeed');if(!target)return;
+ const filter=$('managerEventFilter')?.value||'all';
+ const rows=managerEventEntries.filter(event=>event.id>clearedManagerEventId&&(filter==='all'||event.type===filter));
+ target.replaceChildren(...rows.slice(-500).map(managerEventRow));
+ if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранному фильтру.'}));
+ target.scrollTop=target.scrollHeight;
+}
+function addManagerEvent(event){
+ if(!event||!Number.isSafeInteger(event.id)||managerEventIds.has(event.id)||event.id<=clearedManagerEventId)return;
+ managerEventIds.add(event.id);managerEventEntries.push(event);
+ managerEventEntries.sort((x,y)=>x.id-y.id);
+ while(managerEventEntries.length>500){const removed=managerEventEntries.shift();managerEventIds.delete(removed.id);}
+ renderManagerEvents();
+}
+$('managerEventFilter').onchange=renderManagerEvents;
+$('clearManagerEvents').onclick=()=>{clearedManagerEventId=Math.max(clearedManagerEventId,...managerEventEntries.map(event=>event.id));managerEventEntries=[];managerEventIds.clear();renderManagerEvents();};
+
 $('logLevel').onchange=renderLogs;$('logQuery').oninput=renderLogs;
 $('exportLogs').onclick=async()=>{try{toast((await window.cgamer.exportLogs({level:$('logLevel').value,query:$('logQuery').value})).message);}catch{toast('Не удалось экспортировать журнал.');}};
 function updateStatus(s){currentStatus=s;$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5'}
-function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${name}`));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page===name));const titles={overview:'Панель управления',commands:'Команды бота',translations:'Переводы чата',automation:'Автоматизация',logs:'Журнал событий',settings:'Настройки',platforms:'Платформы',multichat:'Мультичат'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager'}
+function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${name}`));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page===name));const titles={overview:'Панель управления',commands:'Команды бота',translations:'Переводы чата',automation:'Автоматизация',logs:'Журнал событий',events:'Центр событий',settings:'Настройки',platforms:'Платформы',multichat:'Мультичат'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager'}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
 function roleSelect(value='all'){const el=document.createElement('select');for(const [v,t] of [['all','Все'],['subscriber','Подписчики'],['moderator','Модераторы'],['owner','Владелец']])el.add(new Option(t,v));el.value=value||'all';return el;}
 function field(label,control){const el=document.createElement('label');el.append(document.createTextNode(label),control);return el;}
@@ -183,7 +222,7 @@ $('saveSettings').addEventListener('click', async () => {
   finally { saving=false;lockQuick(); }
 });
 $('backupBtn').addEventListener('click',async()=>{const r=await window.cgamer.backup();toast(r.message)});$('folderBtn').addEventListener('click',()=>window.cgamer.openDataFolder());$('openFolder').addEventListener('click',()=>window.cgamer.openDataFolder());$('clearLogs').addEventListener('click',()=>{clearedLogId=logEntries.at(-1)?.id||0;renderLogs();});
-window.cgamer.onLog(addLog);window.cgamer.onStatus(updateStatus);
+window.cgamer.onLog(addLog);window.cgamer.onStatus(updateStatus);window.cgamer.onManagerEvent(addManagerEvent);
 window.cgamer.initial().then(data => {
   updateStatus(data.status); updateUpdateUI(data.update);
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
@@ -207,6 +246,7 @@ window.cgamer.initial().then(data => {
   $('tokenHint').textContent = data.settings.hasToken ? 'OAuth-токен уже сохранён в защищённом хранилище Windows.' : 'Токен ещё не добавлен. Вставь значение, начинающееся с oauth:.';
   $('profileState').textContent = 'Локально';
   if (data.logs.length) { for(const entry of data.logs)if(!logEntries.some(e=>e.id===entry.id))logEntries.push(entry); logEntries.sort((a,b)=>a.id-b.id);logEntries=logEntries.slice(-2000); $('recentLogs').replaceChildren(...logEntries.slice(-5).map(logRow));renderLogs(); }
+  (data.managerEvents||[]).forEach(addManagerEvent);
   data.translations.forEach(addTranslation);
   applyPlatformState(data.platforms||{twitch:{hasToken:data.settings.hasToken,username:data.settings.botUsername}});
   (data.platformChat||[]).forEach(addPlatformChat);
