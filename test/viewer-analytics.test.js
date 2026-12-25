@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {MAX_VIEWERS,recordViewerMessage,readViewerActivity}=require('../viewer-analytics');
+const {MAX_VIEWERS,recordViewerMessage,readViewerActivity,flushViewerActivity}=require('../viewer-analytics');
 
 function fixture(){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-viewers-'));return {file:path.join(dir,'viewers.json'),cleanup:()=>fs.rmSync(dir,{recursive:true,force:true})};}
 
@@ -30,6 +30,7 @@ test('rejects invalid usernames and bounds stored viewer count',()=>{
   const seed={};for(let i=0;i<MAX_VIEWERS+1;i++){const name='user'+i;seed[name]={firstSeen:new Date(now+i).toISOString(),lastSeen:new Date(now+i).toISOString(),totalMessages:1,daily:{'2026-12-25':1}};}
   fs.writeFileSync(f.file,JSON.stringify(seed));
   recordViewerMessage(f.file,'newviewer',now+MAX_VIEWERS+2);
+  flushViewerActivity(f.file);
   const raw=JSON.parse(fs.readFileSync(f.file,'utf8'));
   assert.equal(Object.keys(raw).length,MAX_VIEWERS);
  }finally{f.cleanup();}
