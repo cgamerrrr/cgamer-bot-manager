@@ -9,6 +9,7 @@ const http = require('http');
 const { detectAll } = require('tinyld');
 const { languageCode, parseLanguageAndText } = require('./translation-config');
 const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_TRANSLATE_LENGTH, IGNORED_USERS } = require('./translator');
+const { createEconomyLedger } = require('./economy-ledger');
 
 // ==================================================
 // НАСТРОЙКИ
@@ -35,6 +36,7 @@ const requestedPort = process.env.PORT === undefined || process.env.PORT === '' 
 const PORT = Number.isInteger(requestedPort) && requestedPort >= 0 && requestedPort <= 65535 ? requestedPort : 10000;
 const HOST = process.env.HOST || '0.0.0.0';
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'fish_data.json');
+const economyLedger = createEconomyLedger(DATA_FILE + '.transactions.json');
 
 const FISH_COOLDOWN = 15 * 1000;
 const COMMAND_COOLDOWN = 1500;
@@ -271,9 +273,11 @@ function saveProfiles() {
     );
 
     fs.renameSync(tempFile, DATA_FILE);
+    return true;
 
   } catch (error) {
     console.error('Ошибка сохранения профилей:', error.message);
+    return false;
   }
 }
 
@@ -498,6 +502,67 @@ function balanceCommand(username) {
   const p = getProfile(username);
 
   say(`💰 @${username}, баланс: ${p.coins} монет. Уровень: ${p.level}. XP: ${p.xp}/${p.level * 100}.`);
+}
+
+function transferCommand(username, targetInput, amountInput) {
+  const sender = String(username || '').toLowerCase();
+  const recipient = String(targetInput || '').replace(/^@/, '').toLowerCase();
+  const amountText = String(amountInput || '');
+  if (!/^[a-z0-9_]{1,25}$/.test(recipient) || !/^\d{1,9}$/.test(amountText)) {
+    say(`@${sender}, пример: !перевести viewer 100`);
+    return;
+  }
+  const amount = Number(amountText);
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) {
+    say(`@${sender}, сумма должна быть от 1 до 1 000 000 монет.`);
+    return;
+  }
+  if (sender === recipient) {
+    say(`@${sender}, нельзя переводить монеты самому себе.`);
+    return;
+  }
+  const from = getProfile(sender);
+  const to = getProfile(recipient);
+  if (from.coins < amount) {
+    say(`@${sender}, недостаточно монет. Баланс: ${from.coins}.`);
+    return;
+  }
+  const oldFrom = from.coins;
+  const oldTo = to.coins;
+  from.coins -= amount;
+  to.coins += amount;
+  if (!saveProfiles()) {
+    from.coins = oldFrom;
+    to.coins = oldTo;
+    say(`@${sender}, не удалось сохранить перевод. Попробуй позже.`);
+    return;
+  }
+  try {
+    const entry = economyLedger.recordTransfer(sender, recipient, amount);
+    say(`💸 @${sender} перевёл @${recipient} ${amount} монет. Новый баланс: ${from.coins}. Перевод №${entry.id}.`);
+  } catch (error) {
+    from.coins = oldFrom;
+    to.coins = oldTo;
+    if (!saveProfiles()) console.error('Не удалось откатить баланс после ошибки журнала экономики.');
+    console.error('Не удалось записать перевод в журнал экономики.');
+    say(`@${sender}, перевод не выполнен: журнал операций недоступен.`);
+  }
+}
+
+function economyHistoryCommand(username) {
+  const entries = economyLedger.getHistory(username, 5);
+  if (!entries.length) {
+    say(`@${username}, история переводов пока пуста.`);
+    return;
+  }
+  const rows = entries.map(entry => {
+    const sent = entry.from === username;
+    const other = sent ? entry.to : entry.from;
+    const direction = sent ? 'отправил' : 'получил';
+    const date = new Date(entry.createdAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `#${entry.id} ${direction} ${entry.amount} @${other} (${date})`;
+  });
+  say(`📜 @${username}, последние операции: ${rows.join(' | ')}`);
 }
 
 // ==================================================
@@ -1035,6 +1100,20 @@ client.on('message', async (channel, tags, message, self) => {
       case '!баланс':
       case '!balance':
         balanceCommand(username);
+        break;
+
+      case '!перевести':
+      case '!pay':
+        if (args.length < 2) {
+          say(`@${username}, пример: !перевести viewer 100`);
+        } else {
+          transferCommand(username, args[0], args[1]);
+        }
+        break;
+
+      case '!история':
+      case '!history':
+        economyHistoryCommand(username);
         break;
 
       case '!рыбалка':

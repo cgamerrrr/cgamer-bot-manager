@@ -1,0 +1,77 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DEFAULT_MAX_ENTRIES = 5000;
+const USERNAME = /^[a-z0-9_]{1,25}$/;
+
+function emptyState() {
+  return { version: 1, nextId: 1, entries: [] };
+}
+
+function normalizeState(value, maxEntries) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      value.version !== 1 || !Number.isSafeInteger(value.nextId) ||
+      value.nextId < 1 || !Array.isArray(value.entries)) {
+    throw new Error('Некорректный формат журнала экономики.');
+  }
+  const entries = value.entries.filter(entry =>
+    entry && Number.isSafeInteger(entry.id) && entry.id > 0 &&
+    typeof entry.from === 'string' && USERNAME.test(entry.from) &&
+    typeof entry.to === 'string' && USERNAME.test(entry.to) &&
+    Number.isSafeInteger(entry.amount) && entry.amount > 0 &&
+    typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
+  ).slice(-maxEntries);
+  return { version: 1, nextId: Math.max(value.nextId, ...entries.map(entry => entry.id + 1), 1), entries };
+}
+
+function createEconomyLedger(file, { maxEntries = DEFAULT_MAX_ENTRIES, now = () => new Date() } = {}) {
+  if (typeof file !== 'string' || !file) throw new TypeError('Путь к журналу обязателен.');
+  const limit = Number.isInteger(maxEntries) ? Math.max(1, Math.min(50000, maxEntries)) : DEFAULT_MAX_ENTRIES;
+
+  function read() {
+    if (!fs.existsSync(file)) return emptyState();
+    return normalizeState(JSON.parse(fs.readFileSync(file, 'utf8')), limit);
+  }
+
+  function write(state) {
+    const directory = path.dirname(file);
+    fs.mkdirSync(directory, { recursive: true });
+    const temp = file + '.' + process.pid + '.tmp';
+    try {
+      fs.writeFileSync(temp, JSON.stringify(state, null, 2), { encoding: 'utf8', flag: 'w' });
+      fs.renameSync(temp, file);
+    } catch (error) {
+      try { fs.rmSync(temp, { force: true }); } catch {}
+      throw error;
+    }
+  }
+
+  function recordTransfer(from, to, amount) {
+    const sender = String(from || '').trim().toLowerCase();
+    const recipient = String(to || '').replace(/^@/, '').trim().toLowerCase();
+    if (!USERNAME.test(sender) || !USERNAME.test(recipient)) throw new TypeError('Некорректный логин.');
+    if (sender === recipient) throw new Error('Нельзя переводить монеты самому себе.');
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new TypeError('Сумма должна быть положительным целым числом.');
+    const state = read();
+    const entry = { id: state.nextId, type: 'transfer', from: sender, to: recipient, amount, createdAt: now().toISOString() };
+    state.nextId += 1;
+    state.entries.push(entry);
+    if (state.entries.length > limit) state.entries.splice(0, state.entries.length - limit);
+    write(state);
+    return { ...entry };
+  }
+
+  function getHistory(username, requestedLimit = 5) {
+    const user = String(username || '').trim().toLowerCase();
+    if (!USERNAME.test(user)) return [];
+    const count = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(10, requestedLimit)) : 5;
+    return read().entries.filter(entry => entry.from === user || entry.to === user)
+      .slice(-count).reverse().map(entry => ({ ...entry }));
+  }
+
+  return Object.freeze({ recordTransfer, getHistory });
+}
+
+module.exports = { createEconomyLedger };
