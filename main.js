@@ -21,6 +21,7 @@ const { normalizeTwitchEvent } = require('./twitch-events');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
 const { createChannelRegistry } = require('./channel-registry');
+const { createYouTubeAccounts } = require('./youtube-accounts');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -64,7 +65,7 @@ const journalPath=path.join(dataDir,'events.json');
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
-let twitchSigningOut=false, platformAccounts=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
+let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
 function publishChat(platform,row){
  const entry=normalChat(platform,row);if(!entry)return;
  if(platform==='twitch'&&entry.username){try{const file=path.join(dataDir,'viewer-analytics.json');recordViewerMessage(file,entry.username);if(!viewerAnalyticsTimer){viewerAnalyticsTimer=setTimeout(()=>{viewerAnalyticsTimer=null;try{emitManagerEvent('viewer.analytics.updated',readViewerActivity(file));}catch{log('warn','Не удалось обновить аналитику активности зрителей.');}},2000);viewerAnalyticsTimer.unref?.();}}catch{log('warn','Не удалось сохранить аналитику активности зрителей.');}}
@@ -73,7 +74,7 @@ function publishChat(platform,row){
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
  emitManagerEvent('chat.message',safe);
 }
-function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot(),channels:channelRegistry.list()};}
+function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),channels:channelRegistry.list()};}
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
 function clearPlatformChat(platform){chatBuffer=chatBuffer.filter(x=>x.platform!==platform);if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);
  emitManagerEvent('chat.cleared',{platform});}
@@ -386,6 +387,10 @@ safeHandle('stats-export',async()=>{const stats=readDailyStats(path.join(dataDir
 safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAccounts.connect(input.platform,input);if(result.ok)clearPlatformChat(input.platform);return result;});
 safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input);if(result.ok)publishPlatforms();return result;});
 safeHandle('channel-remove',(_e,id)=>{const result=channelRegistry.remove(id);if(result.ok)publishPlatforms();return result;});
+safeHandle('youtube-connect',async(_e,input={})=>{const result=await youtubeAccounts.beginAuth(input);if(result.ok){try{await shell.openExternal(result.authUrl);return {ok:true,message:'Браузер Google открыт. Заверши вход и вернись в приложение.'};}catch{return {ok:false,message:'Не удалось открыть браузер Google.'};}}return result;});
+safeHandle('youtube-chat-start',()=>youtubeAccounts.startChat());
+safeHandle('youtube-chat-stop',()=>youtubeAccounts.stopChat());
+safeHandle('youtube-chat-send',(_e,text)=>youtubeAccounts.send(text));
 safeHandle('kick-start',()=>platformAccounts.start());
 safeHandle('kick-stop',()=>platformAccounts.stop());
 safeHandle('kick-subscribe',()=>platformAccounts.subscribe());
@@ -397,10 +402,11 @@ safeHandle('platform-open',(_e,platform)=>{
  return shell.openExternal(urls[platform]+(channel?encodeURIComponent(channel):''));
 });
 safeHandle('platform-logout',async(_e,platform)=>{
- if(!['twitch','kick','vk'].includes(platform))return {ok:false,message:'Неизвестная платформа.'};
+ if(!['twitch','kick','vk','youtube'].includes(platform))return {ok:false,message:'Неизвестная платформа.'};
  if(platform==='twitch'&&twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
- const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Выйти из '+({twitch:'Twitch',kick:'Kick',vk:'VK Видео Live'})[platform]+'?',detail:'Будет остановлено подключение этой платформы и удалён сохранённый локальный токен. Остальные настройки останутся. Токен на стороне сервиса отзывается отдельно.',buttons:['Отмена','Выйти'],defaultId:0,cancelId:0});
+ const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Выйти из '+({twitch:'Twitch',kick:'Kick',vk:'VK Видео Live',youtube:'YouTube'})[platform]+'?',detail:'Будет остановлено подключение этой платформы и удалён сохранённый локальный токен. Остальные настройки останутся. Токен на стороне сервиса отзывается отдельно.',buttons:['Отмена','Выйти'],defaultId:0,cancelId:0});
  if(confirm.response!==1)return {ok:false,message:'Выход отменён.'};
+ if(platform==='youtube'){const result=youtubeAccounts.logout();if(result.ok)clearPlatformChat(platform);return result;}
  if(platform!=='twitch'){const result=platformAccounts.logout(platform);if(result.ok)clearPlatformChat(platform);return result;}
  if(twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
  twitchSigningOut=true;
@@ -622,6 +628,7 @@ else {app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();w
 app.whenReady().then(() => {
   loadSettings();
   platformAccounts=createPlatformAccounts({axios,safeStorage,file:path.join(dataDir,'platform-accounts.json'),onChat:entry=>publishChat(entry.platform,entry),onChange:publishPlatforms,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
+  youtubeAccounts=createYouTubeAccounts({axios,safeStorage,file:path.join(dataDir,'youtube-account.json'),onChat:entry=>publishChat(entry.platform,entry),onChange:publishPlatforms,openExternal:url=>shell.openExternal(url)});
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
   startBackupSchedule();
   updates.start();
@@ -631,7 +638,7 @@ app.whenReady().then(() => {
 app.on('before-quit', e => {
  if(quitReady)return;
  e.preventDefault();if(quitting)return;
- quitting=true;platformAccounts?.shutdown();stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);updates.stop();
+ quitting=true;platformAccounts?.shutdown();youtubeAccounts?.shutdown();stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);updates.stop();
  stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(()=>{flushJournal();try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}quitReady=true;app.quit();});
 });}
 app.on('window-all-closed', () => {});
