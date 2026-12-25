@@ -44,6 +44,9 @@ jobs:
       - name: Build Windows installer
         run: npx electron-builder --win nsis --x64 --publish never
 
+      - name: Verify release metadata and installer checksums
+        run: npm run verify:release
+
       - name: Build Microsoft Store AppX package
         if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.build_appx == true) }}
         run: npm run build:store
@@ -57,9 +60,6 @@ jobs:
             dist/*.appx
           if-no-files-found: error
           retention-days: 14
-
-      - name: Verify release metadata and installer checksums
-        run: npm run verify:release
 
       - name: Publish verified installer
         if: startsWith(github.ref, 'refs/tags/v')
