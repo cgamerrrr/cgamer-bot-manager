@@ -1,4 +1,3 @@
-
 name: Build and publish Windows installer
 
 on:
@@ -21,14 +20,24 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+
+      - name: Run automated tests
+        run: npm test
 
       - name: Build bot bundle
         run: npm run build:bot
 
-      - name: Build and publish installer
+      - name: Build installer without publishing
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Verify release metadata and installer checksums
+        run: npm run verify:release
+
+      - name: Publish verified installer
         run: npx electron-builder --win nsis --x64 --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
