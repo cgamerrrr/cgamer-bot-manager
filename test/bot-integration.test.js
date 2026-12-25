@@ -148,3 +148,47 @@ test('viewer transfers persist balances and transaction history without allowing
  assert.equal(after.sender.coins,175);
  assert.equal(after.receiver.coins,125);
 });
+
+test('reward shop supports moderator catalogue management and viewer redemptions', {timeout:20000}, async(t)=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-reward-shop-'));
+ const dataFile=path.join(dir,'fish_data.json');
+ fs.writeFileSync(dataFile,JSON.stringify({viewer:{coins:600,xp:0,level:1}}),'utf8');
+ const child=fork(path.resolve(__dirname,'../bot.js'),[],{
+  execArgv:['-r',path.resolve(__dirname,'fixtures/mock-bot-deps.cjs')],
+  env:{...process.env,TWITCH_OAUTH:'oauth:test',DATA_FILE:dataFile,PORT:'0',HOST:'127.0.0.1',CGAMER_AUTO_TRANSLATE:'false',CGAMER_TRANSLATION_TARGET:'ru'},
+  stdio:['ignore','pipe','pipe','ipc']
+ });
+ const messages=[];let logs='';
+ child.on('message',msg=>messages.push(msg));
+ child.stdout.on('data',d=>{logs+=d;});child.stderr.on('data',d=>{logs+=d;});
+ const until=async predicate=>{for(let i=0;i<350;i++){const value=predicate();if(value)return value;await new Promise(r=>setTimeout(r,40));}throw Error('Timed out. Child output: '+logs);};
+ const send=msg=>new Promise((resolve,reject)=>child.send(msg,err=>err?reject(err):resolve()));
+ t.after(async()=>{
+  if(child.exitCode===null&&child.signalCode===null){const exiting=once(child,'exit');child.kill('SIGTERM');await exiting;}
+  fs.rmSync(dir,{recursive:true,force:true});
+ });
+ await until(()=>logs.includes('Подключено к Twitch'));
+ await until(()=>messages.some(x=>x.type==='room-status'&&x.joined===true));
+ await send({type:'test-chat',tags:{username:'moderator',mod:true},text:'!addreward 250 VIP приветствие'});
+ const added=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('добавлена под номером #1')));
+ assert.match(added.text,/VIP приветствие/);
+ await send({type:'test-chat',username:'viewer',text:'!rewards'});
+ await until(()=>messages.some(x=>x.type==='test-chat-output'&&x.text.includes('#1 VIP приветствие — 250 монет')));
+ await send({type:'test-chat',username:'viewer',text:'!redeem 1'});
+ const accepted=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('заказ «VIP приветствие» принят')));
+ assert.match(accepted.text,/Баланс: 350/);
+ const profiles=JSON.parse(fs.readFileSync(dataFile,'utf8'));
+ assert.equal(profiles.viewer.coins,350);
+ const rewardFile=JSON.parse(fs.readFileSync(dataFile+'.rewards.json','utf8'));
+ assert.equal(rewardFile.redemptions.length,1);
+ assert.equal(rewardFile.redemptions[0].username,'viewer');
+ await send({type:'test-chat',username:'viewer',text:'!myrewards'});
+ await until(()=>messages.some(x=>x.type==='test-chat-output'&&x.text.includes('последние заказы')&&x.text.includes('VIP приветствие')));
+ await send({type:'test-chat',username:'viewer',text:'!delreward 1'});
+ await until(()=>messages.some(x=>x.type==='test-chat-output'&&x.text.includes('удалять награды может только стример или модератор')));
+ await send({type:'test-chat',tags:{username:'moderator',mod:true},text:'!delreward 1'});
+ await until(()=>messages.some(x=>x.type==='test-chat-output'&&x.text.includes('награда #1 удалена')));
+ const final=JSON.parse(fs.readFileSync(dataFile+'.rewards.json','utf8'));
+ assert.equal(final.rewards.length,0);
+ assert.equal(final.redemptions.length,1,'past orders survive catalogue deletion');
+});
