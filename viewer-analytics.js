@@ -37,7 +37,7 @@ function writeStore(file,store){
 function scheduleFlush(file,state){
  state.dirty=true;
  if(state.timer)clearTimeout(state.timer);
- state.timer=setTimeout(()=>{state.timer=null;flushViewerActivity(file);},FLUSH_DELAY_MS);
+ state.timer=setTimeout(()=>{state.timer=null;try{flushViewerActivity(file);}catch{state.dirty=true;}},FLUSH_DELAY_MS);
  state.timer.unref?.();
 }
 function flushViewerActivity(file){
