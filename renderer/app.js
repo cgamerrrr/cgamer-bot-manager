@@ -69,6 +69,12 @@ function managerEventSummary(event){
   case 'connection.changed':return 'Состояние подключения: '+String(p.state||'неизвестно');
   case 'chat.message':return '@'+String(p.username||'зритель')+': '+String(p.text||'');
   case 'chat.cleared':return 'Очищена история чата: '+String(p.platform||'платформа');
+  case 'twitch.subscription':return 'Новая подписка: @'+String(p.username||'зритель')+' · уровень '+String(p.tier||'—');
+  case 'twitch.resubscription':return 'Продление подписки: @'+String(p.username||'зритель')+' · месяцев: '+Number(p.months||0);
+  case 'twitch.subscription.gift':return 'Подарочная подписка от @'+String(p.username||'зритель')+' для @'+String(p.recipient||'зритель');
+  case 'twitch.subscription.gift-bomb':return 'Подарено подписок: '+Number(p.count||0)+' · @'+String(p.username||'зритель');
+  case 'twitch.cheer':return 'Cheer: '+Number(p.bits||0)+' Bits от @'+String(p.username||'зритель');
+  case 'twitch.raid':return 'Рейд от @'+String(p.username||'канал')+' · зрителей: '+Number(p.viewers||0);
   case 'platforms.changed':return 'Обновлено состояние подключённых платформ';
   case 'metrics.updated':return 'Сообщений: '+Number(p.messages||0)+' · участников: '+Number(p.participants||0)+' · команд: '+Number(p.commands||0);
   case 'log.created':return '['+String(p.level||'info')+'] '+String(p.message||'');

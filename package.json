@@ -59,6 +59,7 @@
       "manager-features.js",
       "platform-accounts.js",
       "event-bus.js",
+      "twitch-events.js",
       "stream-statistics.js",
       "economy-ledger.js",
       "PLATFORMS_SETUP.md",
