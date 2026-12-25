@@ -167,7 +167,29 @@ $('clearManagerEvents').onclick=()=>{clearedManagerEventId=Math.max(clearedManag
 
 $('logLevel').onchange=renderLogs;$('logQuery').oninput=renderLogs;
 $('exportLogs').onclick=async()=>{try{toast((await window.cgamer.exportLogs({level:$('logLevel').value,query:$('logQuery').value})).message);}catch{toast('Не удалось экспортировать журнал.');}};
-function updateStatus(s){currentStatus=s;$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5'}
+
+function setDashboardPlatform(id,status,detail,tone=''){
+ const statusEl=$('dashboard'+id+'Status'),detailEl=$('dashboard'+id+'Detail'),dot=$('dashboard'+id+'Dot');
+ if(statusEl)statusEl.textContent=status;
+ if(detailEl)detailEl.textContent=detail;
+ if(dot)dot.className='platform-overview-dot dot'+(tone?' '+tone:'');
+}
+function renderDashboardPlatforms(){
+ const s=platformState||{},tw=s.twitch||{},yt=s.youtube||{},kick=s.kick||{},gg=s.goodgame||{},vk=s.vk||{};
+ const twitchLive=!!currentStatus?.twitchConnected;
+ setDashboardPlatform('Twitch',twitchLive?'Чат подключён':currentStatus?.running?(currentStatus.twitchState||'Подключение…'):tw.hasToken?'Аккаунт сохранён':'Не подключён',tw.hasToken?(tw.username||'OAuth сохранён'):'Добавь OAuth в настройках',twitchLive?'green':currentStatus?.running?'blue':'');
+ const ytStates={waiting:['Подключение чата','Live Chat запускается','blue'],receiving:['Чат активен','Сообщения поступают','green'],error:['Ошибка чата','Проверь авторизацию и доступ','red'],stopped:['Чат остановлен','Можно запустить в настройках','']};
+ const ytView=ytStates[yt.chatStatus]||[yt.hasToken?'Аккаунт подключён':'Не подключён',yt.hasToken?(yt.username||'Google OAuth сохранён'):'Подключи Google-аккаунт',yt.hasToken?'blue':''];
+ setDashboardPlatform('Youtube',ytView[0],ytView[1],ytView[2]);
+ const kickStates={waiting:['Ожидание событий','Локальный приём запущен','blue'],receiving:['Приём активен','Подписанные события поступают','green'],stopped:['Приём остановлен','Можно запустить в настройках','']};
+ const kickView=kickStates[kick.listenerStatus]||[kick.hasToken?'Аккаунт привязан':'Не подключён',kick.hasToken?(kick.username||'Kick OAuth сохранён'):'Подключи Kick-аккаунт',kick.hasToken?'blue':''];
+ setDashboardPlatform('Kick',kickView[0],kickView[1],kickView[2]);
+ const ggStates={connecting:['Подключение…','Соединение с GoodGame','blue'],joining:['Вход в чат…','Присоединение к каналу','blue'],receiving:['Чат активен','Сообщения поступают','green'],reconnecting:['Переподключение','Восстановление соединения','blue'],error:['Ошибка чата',gg.lastError||'Не удалось подключиться','red'],stopped:['Чат остановлен','Публичный чат не запущен','']};
+ const ggView=ggStates[gg.status]||ggStates.stopped;
+ setDashboardPlatform('Goodgame',ggView[0],ggView[1],ggView[2]);
+ setDashboardPlatform('Vk',vk.hasToken?'API-токен сохранён':'Не подключён',vk.hasToken?(vk.channel||'Канал задан'):'Добавь API-токен в настройках',vk.hasToken?'blue':'');
+}
+function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5'}
 function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${name}`));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page===name));const titles={overview:'Панель управления',commands:'Команды бота',translations:'Переводы чата',automation:'Автоматизация',logs:'Журнал событий',events:'Центр событий',settings:'Настройки',platforms:'Платформы',multichat:'Мультичат'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager'}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
 function roleSelect(value='all'){const el=document.createElement('select');for(const [v,t] of [['all','Все'],['subscriber','Подписчики'],['moderator','Модераторы'],['owner','Владелец']])el.add(new Option(t,v));el.value=value||'all';return el;}
@@ -387,7 +409,7 @@ function renderLinkedChannels(channels){
  }));
 }
 function applyPlatformState(state){
- if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();
+ if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();
  const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
