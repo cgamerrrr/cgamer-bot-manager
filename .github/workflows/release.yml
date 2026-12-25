@@ -31,13 +31,21 @@ jobs:
       - name: Build bot bundle
         run: npm run build:bot
 
-      - name: Build installer without publishing
+      - name: Build Windows installer
         run: npx electron-builder --win nsis --x64 --publish never
 
       - name: Verify release metadata and installer checksums
         run: npm run verify:release
 
       - name: Publish verified installer
-        run: npx electron-builder --win nsis --x64 --publish always
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          prerelease: true
+          files: |
+            dist/CGamer-Bot-Manager-Setup-*.exe
+            dist/CGamer-Bot-Manager-Setup-*.exe.blockmap
+            dist/latest.yml
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
