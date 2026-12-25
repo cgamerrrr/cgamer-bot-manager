@@ -16,6 +16,7 @@ const { LANGUAGES, normalizeTranslationSettings } = require('./translation-confi
 const { normalizeRuntime, COMMAND_GROUPS }=require('./runtime-config');
 const { normalizeProvider, endpoint }=require('./translation-providers');
 const { createUpdateController } = require('./update-controller');
+const { createEventBus } = require('./event-bus');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -33,8 +34,14 @@ let connectionState='stopped';
 let connectionDetail={};
 let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
 let metrics={}, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
+const managerEvents=createEventBus({maxHistory:500});
+function emitManagerEvent(type,payload={}){
+ const event=managerEvents.publish(type,payload);
+ if(win&&!win.isDestroyed())win.webContents.send('manager-event',event);
+ return event;
+}
 const faultPath=()=>path.join(dataDir,'fault-history.json');
-const sendMetrics=()=>{if(win&&!win.isDestroyed())win.webContents.send('metrics',{...metrics,connectionSince});};
+const sendMetrics=()=>{const snapshot={...metrics,connectionSince};if(win&&!win.isDestroyed())win.webContents.send('metrics',snapshot);emitManagerEvent('metrics.updated',snapshot);};
 function recordFault(kind){faults.push({time:new Date().toISOString(),kind});faults=faults.slice(-100);try{atomicJson(faultPath(),faults);}catch{}}
 
 let stoppingTimer;
@@ -58,10 +65,12 @@ function publishChat(platform,row){
  const safe={...entry,id:++chatId,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)};
  chatBuffer.push(safe);if(chatBuffer.length>300)chatBuffer.shift();
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
+ emitManagerEvent('chat.message',safe);
 }
 function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel},...platformAccounts?.snapshot()};}
-function publishPlatforms(){if(win&&!win.isDestroyed())win.webContents.send('platform-state',platformSnapshot());}
-function clearPlatformChat(platform){chatBuffer=chatBuffer.filter(x=>x.platform!==platform);if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);}
+function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
+function clearPlatformChat(platform){chatBuffer=chatBuffer.filter(x=>x.platform!==platform);if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);
+ emitManagerEvent('chat.cleared',{platform});}
 
 
 function flushJournal(){
@@ -77,11 +86,13 @@ function log(level, message) {
   if(logBuffer.length>MAX_LOG_LINES)logBuffer.shift();
   queueJournal();
   if(win&&!win.isDestroyed())win.webContents.send('log-entry',entry);
+  emitManagerEvent('log.created',entry);
   if(level==='error'&&/критическая ошибка|ошибка запуска процесса/i.test(text))notify('Ошибка CGamer Bot',text,'bot-error');
 }
 function handleConnection(state,detail={}){
   const previous=connectionState;
   connectionState=state;connectionDetail=detail;
+  emitManagerEvent('connection.changed',{state,detail});
   if(state==='connected'&&previous!=='connected')connectionSince=Date.now();
   if(state!=='connected'){connectionSince=null;roomJoined=false;}
   if(state==='auth-error'||(state==='disconnected'&&previous==='connected'))recordFault(state);
@@ -339,6 +350,7 @@ function safeHandle(channel,handler){
 safeHandle('get-initial', () => ({
   version: app.getVersion(), status: botStatus(), update: updates.getState(),
   logs: logBuffer, translations: translationBuffer, languages: LANGUAGES,metrics:{...metrics,connectionSince},faults,
+  managerEvents:managerEvents.getHistory(),
   settings: {...preferences(settings),hasToken:!!settings.oauthEncrypted,hasProviderKey:!!settings.providerKeys?.[settings.translationProvider]},
 
   profileFile: profilesPath, commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
