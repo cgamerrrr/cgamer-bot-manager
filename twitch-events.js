@@ -54,8 +54,14 @@ function attachTwitchEvents(client, emit) {
     ['subgift', (channel, username, streakMonths, recipient, method) => ({
       type: 'twitch.subscription.gift', payload: { channel, username, recipient, tier: method?.plan, months: streakMonths }
     })],
+    ['anonsubgift', (channel, streakMonths, recipient, method) => ({
+      type: 'twitch.subscription.gift', payload: { channel, username: 'anonymous', recipient, tier: method?.plan, months: streakMonths }
+    })],
     ['submysterygift', (channel, username, count, method) => ({
       type: 'twitch.subscription.gift-bomb', payload: { channel, username, count, tier: method?.plan }
+    })],
+    ['anonsubmysterygift', (channel, count, method) => ({
+      type: 'twitch.subscription.gift-bomb', payload: { channel, username: 'anonymous', count, tier: method?.plan }
     })],
     ['cheer', (channel, userstate, message) => ({
       type: 'twitch.cheer', payload: { channel, username: userstate?.username, bits: userstate?.bits, message }
