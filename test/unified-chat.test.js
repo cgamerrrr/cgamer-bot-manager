@@ -5,7 +5,7 @@ const {normalizeUnifiedMessage,createUnifiedChatStore}=require('../unified-chat'
 
 test('unified chat normalizes supported platform messages and preserves source timestamps',()=>{
  const time='2026-12-25T12:34:56.000Z';
- const entry=normalizeUnifiedMessage({platform:'goodgame',username:' viewer\\nname ',text:' hello ',channel:'42',time});
+ const entry=normalizeUnifiedMessage({platform:'goodgame',username:' viewer\nname ',text:' hello ',channel:'42',time});
  assert.equal(entry.platform,'goodgame');
  assert.equal(entry.username,'viewer name');
  assert.equal(entry.text,'hello');
