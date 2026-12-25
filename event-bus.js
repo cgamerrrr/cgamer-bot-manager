@@ -16,6 +16,14 @@ function clonePayload(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function freezeDeep(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) freezeDeep(child);
+  }
+  return value;
+}
+
 function createEventBus({ maxHistory = DEFAULT_LIMIT, now = () => new Date() } = {}) {
   const limit = Number.isInteger(maxHistory) ? Math.max(1, Math.min(MAX_LIMIT, maxHistory)) : DEFAULT_LIMIT;
   if (typeof now !== 'function') throw new TypeError('Clock must be a function.');
@@ -31,7 +39,7 @@ function createEventBus({ maxHistory = DEFAULT_LIMIT, now = () => new Date() } =
       id: ++nextId,
       type,
       time: now().toISOString(),
-      payload: Object.freeze(clonePayload(payload))
+      payload: freezeDeep(clonePayload(payload))
     });
     history.push(event);
     if (history.length > limit) history.splice(0, history.length - limit);
@@ -44,6 +52,7 @@ function createEventBus({ maxHistory = DEFAULT_LIMIT, now = () => new Date() } =
   function getHistory({ afterId = 0, limit: requestedLimit = limit } = {}) {
     const cursor = Number.isSafeInteger(afterId) && afterId >= 0 ? afterId : 0;
     const count = Number.isInteger(requestedLimit) ? Math.max(0, Math.min(limit, requestedLimit)) : limit;
+    if (count === 0) return [];
     return history.filter(event => event.id > cursor).slice(-count);
   }
 
