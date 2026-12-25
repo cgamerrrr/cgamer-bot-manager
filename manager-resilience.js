@@ -35,4 +35,30 @@ function diagnosis(token,status,metrics,joined,now=Date.now()){
  const state=status.connectionState||'stopped';
  return {checkedAt:new Date(now).toISOString(),token:{ok:token.ok===true,invalid:token.invalid===true,message:token.message,expiresIn:token.expiresIn??null},state,joined:state==='connected'&&joined===true,latency:state==='connected'&&Number.isFinite(metrics.latency)?metrics.latency:null,advice:!token.ok?token.message:state!=='connected'?'Запустите бота или проверьте соединение Twitch.':!joined?'IRC подключён, но вход в канал ещё не подтверждён. Проверьте имя канала и журнал.':'Авторизация и вход в чат подтверждены.'};
 }
-module.exports={quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,FLAGS};
+
+function restoreProfiles({sourceFile,destinationFile,backupDir,now=Date.now()}){
+ if(!sourceFile||!destinationFile||!backupDir)throw Error('Не заданы пути восстановления.');
+ if(path.resolve(sourceFile)===path.resolve(destinationFile))throw Error('Нельзя восстанавливать файл поверх самого себя.');
+ const restored=require('./data-safety').validateProfiles(readJson(sourceFile));
+ fs.mkdirSync(backupDir,{recursive:true});
+ let backupFile=null;
+ if(fs.existsSync(destinationFile)){
+  const stamp=new Date(now).toISOString().replace(/[:.]/g,'-');
+  const validBackup=path.join(backupDir,'fish_data-before-restore-'+stamp+'.json');
+  try{
+   const current=require('./data-safety').validateProfiles(readJson(destinationFile));
+   atomicJson(validBackup,current);
+  }catch{
+   const quarantine=path.join(backupDir,'fish_data-corrupt-'+stamp+'.json');
+   fs.copyFileSync(destinationFile,quarantine,fs.constants.COPYFILE_EXCL);
+  }
+  backupFile=fs.existsSync(validBackup)?validBackup:path.join(backupDir,'fish_data-corrupt-'+stamp+'.json');
+  const retained=fs.readdirSync(backupDir).filter(name=>/^fish_data-(?:before-restore|corrupt)-.*\\.json$/.test(name))
+   .map(name=>({name,time:fs.statSync(path.join(backupDir,name)).mtimeMs})).sort((a,b)=>b.time-a.time);
+  for(const old of retained.slice(7))fs.unlinkSync(path.join(backupDir,old.name));
+ }
+ atomicJson(destinationFile,restored);
+ return {restored:true,backupFile};
+}
+
+module.exports={quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles,FLAGS};

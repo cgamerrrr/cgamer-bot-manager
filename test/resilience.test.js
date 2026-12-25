@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {renderTemplate,createAutomation,normalizeAutomation}=require('../automation');
-const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis}=require('../manager-resilience');
+const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles}=require('../manager-resilience');
 const {readJson,importPreferences}=require('../data-safety');
 test('templates substitute variables once, preserve unsupported placeholders, guard chat commands',()=>{
  assert.equal(renderTemplate('@{user} #{channel} {arg1} {args} {uptime} {other}',{user:'viewer',channel:'stream',args:['{user}','two'],uptime:3720000}),'@viewer #stream {user} {user} two 1ч 2м {other}');
@@ -54,4 +54,29 @@ test('Twitch diagnostics distinguish token validity, socket connection and confi
  assert.equal(diagnosis(token,{connectionState:'connected'},{latency:33},true).latency,33);
  assert.equal(diagnosis(token,{connectionState:'disconnected'},{latency:33},true).latency,null);
  assert.equal(diagnosis({ok:false,invalid:true,message:'expired'},{connectionState:'connected'},{},true).advice,'expired');
+});
+
+test('profile restore validates source and preserves the previous valid profile file',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-restore-'));
+ try{
+  const source=path.join(dir,'source.json'),destination=path.join(dir,'fish_data.json'),backups=path.join(dir,'backups');
+  const previous={viewer:{level:3,xp:25,coins:10}},next={viewer:{level:4,xp:40,coins:15}};
+  fs.writeFileSync(source,JSON.stringify(next));fs.writeFileSync(destination,JSON.stringify(previous));
+  const result=restoreProfiles({sourceFile:source,destinationFile:destination,backupDir:backups,now:1700000000000});
+  assert.equal(result.restored,true);assert.deepEqual(readJson(destination),next);assert.ok(result.backupFile);
+  assert.deepEqual(readJson(result.backupFile),previous);
+  fs.writeFileSync(source,JSON.stringify({bad:{level:-1}}));
+  assert.throws(()=>restoreProfiles({sourceFile:source,destinationFile:destination,backupDir:backups,now:1700000001000}));
+  assert.deepEqual(readJson(destination),next);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('profile restore quarantines a corrupt current file before replacing it',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-restore-corrupt-'));
+ try{
+  const source=path.join(dir,'source.json'),destination=path.join(dir,'fish_data.json'),backups=path.join(dir,'backups');
+  const next={viewer:{level:1,xp:0,coins:0}};
+  fs.writeFileSync(source,JSON.stringify(next));fs.writeFileSync(destination,'{broken');
+  const result=restoreProfiles({sourceFile:source,destinationFile:destination,backupDir:backups,now:1700000000000});
+  assert.deepEqual(readJson(destination),next);assert.match(fs.readFileSync(result.backupFile,'utf8'),/broken/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

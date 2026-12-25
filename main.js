@@ -4,7 +4,7 @@ const axios=require('axios');
 const {createPlatformAccounts,normalChat,channelName}=require('./platform-accounts');
 const {normalizeAutomation}=require('./automation');
 const {preferences,redact,readJson,atomicJson,validateProfiles,exportPreferences,importPreferences}=require('./data-safety');
-const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis}=require('./manager-resilience');
+const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles}=require('./manager-resilience');
 const {validateTwitchToken}=require('./token-check');
 const {createProviderRequester}=require('./translation-providers');
 const { spawn } = require('child_process');
@@ -512,12 +512,17 @@ safeHandle('settings-import',async()=>{
 });
 safeHandle('profiles-restore',async()=>{
  if(bot||restartTimer)return {ok:false,message:'Сначала останови бота.'};
- const {filePaths,canceled}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});if(canceled)return {ok:false,message:'Восстановление отменено.'};
- try{const data=validateProfiles(readJson(filePaths[0]));const result=await dialog.showMessageBox(win,{type:'warning',message:'Заменить профили зрителей из копии?',buttons:['Отмена','Восстановить'],defaultId:0,cancelId:0});if(result.response!==1)return {ok:false,message:'Восстановление отменено.'};if(bot||restartTimer)return {ok:false,message:'Бот запущен. Сначала останови его.'};
- if(fs.existsSync(profilesPath)&&!createAutomaticBackup()){
-  const dest=path.join(dataDir,'backups','unvalidated-'+Date.now()+'.json');fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(profilesPath,dest,fs.constants.COPYFILE_EXCL);
- }atomicJson(profilesPath,data);return {ok:true,message:'Профили восстановлены.'};
- }catch{return {ok:false,message:'Файл некорректен или не удалось сохранить резервную копию.'};}
+ const {filePaths,canceled}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});
+ if(canceled)return {ok:false,message:'Восстановление отменено.'};
+ try{
+  validateProfiles(readJson(filePaths[0]));
+  const result=await dialog.showMessageBox(win,{type:'warning',message:'Заменить профили зрителей из выбранной копии? Текущий файл будет сохранён перед восстановлением.',buttons:['Отмена','Восстановить'],defaultId:0,cancelId:0});
+  if(result.response!==1)return {ok:false,message:'Восстановление отменено.'};
+  if(bot||restartTimer)return {ok:false,message:'Бот запущен. Сначала останови его.'};
+  const backup=restoreProfiles({sourceFile:filePaths[0],destinationFile:profilesPath,backupDir:path.join(dataDir,'backups')});
+  log('info',backup.backupFile?'Профили восстановлены; предыдущая версия сохранена.':'Профили восстановлены из проверенной копии.');
+  return {ok:true,message:backup.backupFile?'Профили восстановлены. Предыдущий файл сохранён в backups.':'Профили восстановлены.'};
+ }catch(e){log('error','Восстановление профилей не выполнено: '+e.message);return {ok:false,message:'Файл некорректен или не удалось сохранить предыдущую версию. Исходные данные не заменены.'};}
 });
 safeHandle('release-history',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-bot-manager/releases'));
 safeHandle('open-data-folder', () => require('electron').shell.openPath(dataDir));
