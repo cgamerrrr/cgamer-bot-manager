@@ -81,7 +81,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
     const listener = http.createServer(async (req, res) => {
       let callback;
       try { callback = new URL(req.url, 'http://127.0.0.1'); } catch { res.writeHead(400).end(); return; }
-      if (req.method !== 'GET' || callback.pathname !== '/oauth2callback') { res.writeHead(404).end(); return; }
+      if (req.method !== 'GET' || callback.pathname !== '/') { res.writeHead(404).end(); return; }
       if (callback.searchParams.get('state') !== state) { res.writeHead(400).end('Invalid state'); return; }
       if (callback.searchParams.has('error')) {
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Авторизация YouTube отменена. Можно закрыть это окно.');
@@ -116,7 +116,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
     listener.on('error', () => { if (server === listener) failAuth('Не удалось открыть локальный порт авторизации Google.'); });
     listener.listen(0, '127.0.0.1', async () => {
       const address = listener.address();
-      const redirectUri = 'http://127.0.0.1:' + address.port + '/oauth2callback';
+      const redirectUri = 'http://127.0.0.1:' + address.port;
       pending = { redirectUri, timeout: setTimeout(() => failAuth('Время ожидания авторизации истекло.'), 5 * 60 * 1000) };
       pending.timeout.unref?.();
       const url = new URL(AUTH_URL);
@@ -162,7 +162,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
       const response = await api('GET', '/liveChat/messages', params);
       const data = response.data || {};
       pageToken = typeof data.nextPageToken === 'string' ? data.nextPageToken : pageToken;
-      pollingInterval = Math.max(1000, Math.min(15000, Number(data.pollingIntervalMillis) || pollingInterval));
+      pollingInterval = Math.max(1000, Math.min(60000, Number(data.pollingIntervalMillis) || pollingInterval));
       for (const item of Array.isArray(data.items) ? data.items : []) {
         if (typeof item.id !== 'string' || seen.has(item.id)) continue;
         seen.set(item.id, now()); while (seen.size > 3000) seen.delete(seen.keys().next().value);
