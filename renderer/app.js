@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 let logEntries=[];let clearedLogId=0;let ready=false;
 let currentStatus = { running: false };
-let managerEventEntries=[];let managerEventIds=new Set();let clearedManagerEventId=0;
+let managerEventEntries=[];let managerEventIds=new Set();let clearedManagerEventId=0;let dailyStatsData={};
 let languageNames = new Map();
 let translationIds = new Set();
 let lastClearedId = 0;
@@ -97,6 +97,7 @@ function renderManagerEvents(){
  target.scrollTop=target.scrollHeight;
 }
 function addManagerEvent(event){
+ if(event?.type==='twitch.analytics.updated'&&event.payload&&typeof event.payload==='object'){dailyStatsData[new Date().toISOString().slice(0,10)]={...(dailyStatsData[new Date().toISOString().slice(0,10)]||{}),...event.payload};renderDailyStats(dailyStatsData);}
  if(!event||!Number.isSafeInteger(event.id)||managerEventIds.has(event.id)||event.id<=clearedManagerEventId)return;
  managerEventIds.add(event.id);managerEventEntries.push(event);
  managerEventEntries.sort((x,y)=>x.id-y.id);
@@ -161,16 +162,19 @@ setInterval(renderUptime,1000);window.cgamer.onMetrics(renderMetrics);
 function renderAnalyticsCharts(rows){
  const target=$('analyticsCharts');if(!target)return;const entries=Object.entries(rows||{}).sort(([a],[b])=>a.localeCompare(b)).slice(-14);
  if(!entries.length){target.textContent='Графики появятся после получения статистики от бота.';return;}
- const specs=[['messages','Сообщения'],['commands','Команды'],['participants','Участники']];
+ const specs=[['messages','Сообщения'],['commands','Команды'],['participants','Участники'],['subscriptions','Новые подписки'],['bits','Bits'],['raids','Рейды']];
  target.replaceChildren(...specs.map(([key,label])=>{const card=document.createElement('section');card.className='analytics-card';const heading=document.createElement('h4');heading.textContent=label;const chart=document.createElement('div');chart.className='analytics-bars';const max=Math.max(1,...entries.map(([,v])=>Number(v[key])||0));for(const [day,values] of entries){const column=document.createElement('div');column.className='analytics-column';const value=Number(values[key])||0;const bar=document.createElement('div');bar.className='analytics-bar '+key;bar.style.height=Math.max(3,Math.round(value/max*100))+'%';bar.title=day+': '+value.toLocaleString('ru-RU');const number=document.createElement('small');number.textContent=value.toLocaleString('ru-RU');const date=document.createElement('span');date.textContent=day.slice(5);column.append(number,bar,date);chart.append(column);}card.append(heading,chart);return card;}));
 }
 function renderDailyStats(rows){
- renderAnalyticsCharts(rows);
- const target=$('dailyStats');if(!target)return;const entries=Object.entries(rows||{}).sort(([a],[b])=>b.localeCompare(a));
+ dailyStatsData=rows&&typeof rows==='object'?rows:{};
+ renderAnalyticsCharts(dailyStatsData);
+ const target=$('dailyStats');if(!target)return;const entries=Object.entries(dailyStatsData).sort(([a],[b])=>b.localeCompare(a));
  if(!entries.length){target.textContent='История появится после получения статистики от бота.';return;}
+ const columns=[['messages','Сообщения'],['participants','Участники'],['commands','Команды'],['translations','Переводы'],['subscriptions','Новые подписки'],['resubscriptions','Продления'],['giftedSubscriptions','Подарочные подписки'],['giftBombs','Gift bombs'],['cheers','Cheer'],['bits','Bits'],['raids','Рейды'],['raidViewers','Зрители рейдов']];
  const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');
- for(const label of ['Дата','Сообщения','Участники','Команды','Переводы']){const th=document.createElement('th');th.textContent=label;head.append(th);}table.append(head);
- for(const [day,values] of entries){const row=document.createElement('tr');const date=document.createElement('td');date.textContent=day;row.append(date);for(const key of ['messages','participants','commands','translations']){const cell=document.createElement('td');cell.textContent=Number(values[key]||0).toLocaleString('ru-RU');row.append(cell);}table.append(row);}target.replaceChildren(table);
+ for(const label of ['Дата',...columns.map(([,label])=>label)]){const th=document.createElement('th');th.textContent=label;head.append(th);}table.append(head);
+ for(const [day,values] of entries){const row=document.createElement('tr');const date=document.createElement('td');date.textContent=day;row.append(date);for(const [key] of columns){const cell=document.createElement('td');cell.textContent=Number(values[key]||0).toLocaleString('ru-RU');row.append(cell);}table.append(row);}
+ const wrapper=document.createElement('div');wrapper.style.overflowX='auto';wrapper.append(table);target.replaceChildren(wrapper);
 }
 $('exportStats').onclick=async()=>{try{const r=await window.cgamer.exportStats();toast(r.message);}catch{toast('Не удалось экспортировать статистику.');}};
 function renderFaults(rows){const el=$('faultHistory');if(!rows?.length){el.textContent='Нет сохранённых сбоев.';return;}el.replaceChildren(...rows.slice().reverse().map(r=>{const row=document.createElement('div');row.className='fault-row';const time=document.createElement('span');time.textContent=new Date(r.time).toLocaleString('ru-RU');const name=document.createElement('b');name.textContent=({crash:'Аварийное завершение',disconnected:'Разрыв соединения','auth-error':'Ошибка авторизации'})[r.kind]||'Сбой';row.append(name,time);return row;}));}
