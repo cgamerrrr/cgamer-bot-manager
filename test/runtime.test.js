@@ -7,7 +7,7 @@ test('command aliases share disable and cooldown; settings normalize logins',()=
  const settings=normalizeRuntime({botUsername:' Bot_1 ',twitchChannel:'test',disabledCommands:['!fish','!invalid'],commandCooldowns:{'!weather':500000,'!daily':0}});
  assert.equal(settings.botUsername,'bot_1');assert.equal(commandPolicy('!рыба',settings).enabled,false);
  assert.equal(commandPolicy('!погода',settings).cooldown,60000);assert.equal(commandPolicy('!daily',settings).cooldown,500);
- assert.equal(commandPolicy('!unknown',settings),null);
+ assert.equal(commandPolicy('!unknown',settings),null);\n assert.equal(commandPolicy('!pay',settings).key,'!перевести');\n assert.equal(commandPolicy('!history',settings).key,'!история');
 });
 test('reconnect retries failed startup, doubles delay, resets online and cancels on auth failure',async()=>{
  let next;const events=[];let tries=0;let ctrl;
