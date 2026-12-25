@@ -343,10 +343,13 @@ function renderLinkedChannels(channels){
 }
 function applyPlatformState(state){
  if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);
- const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},youtube=state.youtube||{};
+ const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
  $('vkAccountStatus').textContent=vk.hasToken?'API-токен сохранён · '+vk.channel:'Токен не сохранён';
+ $('goodgameStatus').textContent=({connecting:'Подключение к серверу GoodGame…',joining:'Входим в публичный чат…',receiving:'Получение сообщений активно (только чтение).',reconnecting:'Связь потеряна. Автоматическое переподключение…',error:goodgame.lastError||'Ошибка подключения GoodGame.',stopped:'Чат не подключён.'})[goodgame.status]||'Чат не подключён.';
+ $('goodgameStop').disabled=platformBusy||!goodgame.status||goodgame.status==='stopped';
+ $('goodgameStart').disabled=platformBusy||['connecting','joining','receiving','reconnecting'].includes(goodgame.status);
  $('youtubeAccountStatus').textContent=youtube.hasToken?'Подключён: '+youtube.username+' · '+youtube.channelId:(youtube.authStatus==='pending'?'Ожидаем вход Google…':youtube.authStatus==='error'?(youtube.authMessage||'Ошибка авторизации YouTube'): 'Аккаунт не подключён');
  $('youtubeChatStatus').textContent=({waiting:'Подключение к YouTube Live Chat…',receiving:'Получение сообщений YouTube Live Chat активно.',error:'Ошибка API. Повторная попытка через 10 секунд.',stopped:'Чат остановлен.'})[youtube.chatStatus]||'Чат остановлен.';
  if(vk.channel&&!$('vkChannel').value)$('vkChannel').value=vk.channel;
@@ -410,6 +413,9 @@ $('vkLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('vk'),
 $('kickConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'kick',token:$('kickToken').value.trim()}),()=>{$('kickToken').value='';});
 $('vkConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'vk',token:$('vkToken').value.trim(),channel:$('vkChannel').value.trim()}),()=>{$('vkToken').value='';});
 for(const [id,platform] of [['kickDocs','kickDocs'],['vkDocs','vkDocs'],['kickOpen','kick'],['vkOpen','vk']])$(id).onclick=()=>platformAction(()=>window.cgamer.platformOpen(platform));
+$('goodgameStart').onclick=()=>platformAction(()=>window.cgamer.goodgameChatStart({channelId:$('goodgameChannel').value.trim()}));
+$('goodgameStop').onclick=()=>platformAction(()=>window.cgamer.goodgameChatStop());
+$('goodgameOpen').onclick=()=>platformAction(()=>window.cgamer.platformOpen('goodgame'));
 $('kickStart').onclick=()=>platformAction(()=>window.cgamer.kickStart());
 $('kickStop').onclick=()=>platformAction(()=>window.cgamer.kickStop());
 $('kickSubscribe').onclick=()=>platformAction(()=>window.cgamer.kickSubscribe());
