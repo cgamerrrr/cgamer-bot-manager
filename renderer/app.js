@@ -151,7 +151,14 @@ function renderMetrics(m){latestMetrics=m||{};
  $('statLatency').textContent=Number.isFinite(m?.latency)?m.latency+' мс':'—';renderUptime();}
 function renderUptime(){const n=latestMetrics.connectionSince?Math.floor(Math.max(0,Date.now()-latestMetrics.connectionSince)/1000):null;$('statUptime').textContent=n===null?'—':Math.floor(n/3600)+'ч '+Math.floor(n%3600/60)+'м';}
 setInterval(renderUptime,1000);window.cgamer.onMetrics(renderMetrics);
+function renderAnalyticsCharts(rows){
+ const target=$('analyticsCharts');if(!target)return;const entries=Object.entries(rows||{}).sort(([a],[b])=>a.localeCompare(b)).slice(-14);
+ if(!entries.length){target.textContent='Графики появятся после получения статистики от бота.';return;}
+ const specs=[['messages','Сообщения'],['commands','Команды'],['participants','Участники']];
+ target.replaceChildren(...specs.map(([key,label])=>{const card=document.createElement('section');card.className='analytics-card';const heading=document.createElement('h4');heading.textContent=label;const chart=document.createElement('div');chart.className='analytics-bars';const max=Math.max(1,...entries.map(([,v])=>Number(v[key])||0));for(const [day,values] of entries){const column=document.createElement('div');column.className='analytics-column';const value=Number(values[key])||0;const bar=document.createElement('div');bar.className='analytics-bar '+key;bar.style.height=Math.max(3,Math.round(value/max*100))+'%';bar.title=day+': '+value.toLocaleString('ru-RU');const number=document.createElement('small');number.textContent=value.toLocaleString('ru-RU');const date=document.createElement('span');date.textContent=day.slice(5);column.append(number,bar,date);chart.append(column);}card.append(heading,chart);return card;}));
+}
 function renderDailyStats(rows){
+ renderAnalyticsCharts(rows);
  const target=$('dailyStats');if(!target)return;const entries=Object.entries(rows||{}).sort(([a],[b])=>b.localeCompare(a));
  if(!entries.length){target.textContent='История появится после получения статистики от бота.';return;}
  const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');

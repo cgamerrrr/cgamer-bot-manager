@@ -17,7 +17,7 @@ const { normalizeRuntime, COMMAND_GROUPS }=require('./runtime-config');
 const { normalizeProvider, endpoint }=require('./translation-providers');
 const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
-const { recordDailySnapshot, readDailyStats, toCsv } = require('./stream-statistics');
+const { recordMetricSample, readDailyStats, toCsv } = require('./stream-statistics');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -34,7 +34,7 @@ let twitchConnected = false;
 let connectionState='stopped';
 let connectionDetail={};
 let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
-let metrics={}, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
+let metrics={}, lastMetricSample=null, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
 const managerEvents=createEventBus({maxHistory:500});
 function emitManagerEvent(type,payload={}){
  const event=managerEvents.publish(type,payload);
@@ -208,7 +208,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
   clearTimeout(restartTimer);restartTimer=null;
   if (!isAutomaticRestart) restartAttempt = 0;
   twitchConnected = false;
-  connectionState='connecting';roomJoined=false;metrics={};sendMetrics();refreshSecrets();
+  connectionState='connecting';roomJoined=false;metrics={};lastMetricSample=null;sendMetrics();refreshSecrets();
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1',
     CGAMER_AUTO_TRANSLATE: String(settings.translationEnabled),
     CGAMER_TRANSLATION_TARGET: settings.translationTarget,
@@ -238,7 +238,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     child.on('message', message => {
       if(child!==bot)return;
       if(message?.type==='chat'){if(!stoppingByUser&&!twitchSigningOut)publishChat('twitch',message.entry);return;}
-      if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;try{recordDailySnapshot(path.join(dataDir,'stream-statistics.json'),metrics);}catch{log('warn','Не удалось сохранить дневную статистику.');}sendMetrics();return;}
+      if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;try{recordMetricSample(path.join(dataDir,'stream-statistics.json'),metrics,lastMetricSample||{});lastMetricSample={...metrics};}catch{log('warn','Не удалось сохранить дневную статистику.');}sendMetrics();return;}
       if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
       if(message?.type==='connection'){if(!stoppingByUser)handleConnection(message.state,message.detail);return;}
       if(message?.type !== 'translation' || !message.entry) return;

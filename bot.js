@@ -23,6 +23,7 @@ const {validateTwitchToken}=require('./token-check');
 let roomJoined=false;
 let automationConfig=JSON.parse(process.env.CGAMER_AUTOMATION||'{}');
 const stats={messages:0,participants:0,commands:0,translations:0,ignored:0,timers:0,requests:0,characters:0,cacheHits:0,fallbacks:0,reconnects:0,latency:null};
+const participantNames=new Set();
 const metric=(key,amount=1)=>{if(Object.hasOwn(stats,key))stats[key]+=amount;};
 const sendStats=()=>{if(process.connected)process.send({type:'metrics',stats:{...stats}},()=>{});};
 const statsTimer=setInterval(sendStats,2000);statsTimer.unref();
@@ -141,7 +142,7 @@ async function drainOutput(){
  }}finally{sending=false;}
 }
 function sendChat(message){
- const text=cleanText(message).replace(/[\r\n\x00-\x1f]/g,' ');
+ const text=cleanText(message).replace(/[\r\x00-\x1f]/g,' ');
  if(!text||/^[!/]/.test(text)||isShuttingDown||outQueue.length>=12)return Promise.resolve(false);
  let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
  return new Promise(done=>{outQueue.push({text:bounded,done,at:Date.now()});void drainOutput();});
@@ -1157,6 +1158,8 @@ client.on('message', async (channel, tags, message, self) => {
     return;
   }
 
+  metric('messages');
+  if(!participantNames.has(username)){participantNames.add(username);if(participantNames.size>50000)participantNames.delete(participantNames.values().next().value);stats.participants=participantNames.size;}
   if(process.connected)process.send({type:'chat',entry:{username,text,channel:String(channel).replace(/^#/,'')}},()=>{});
   if(!automation.chat(username,text,tags))return;
   // Опыт начисляется только за обычные сообщения, не чаще одного раза в минуту.
