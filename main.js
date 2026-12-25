@@ -23,6 +23,7 @@ const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require
 const { createChannelRegistry } = require('./channel-registry');
 const { createYouTubeAccounts } = require('./youtube-accounts');
 const { createGoodGameChat } = require('./goodgame-chat');
+const { createUnifiedChatStore } = require('./unified-chat');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -67,17 +68,18 @@ const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
 let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
+const unifiedChat=createUnifiedChatStore({limit:300});
 function publishChat(platform,row){
  const entry=normalChat(platform,row);if(!entry)return;
  if(platform==='twitch'&&entry.username){try{const file=path.join(dataDir,'viewer-analytics.json');recordViewerMessage(file,entry.username);if(!viewerAnalyticsTimer){viewerAnalyticsTimer=setTimeout(()=>{viewerAnalyticsTimer=null;try{emitManagerEvent('viewer.analytics.updated',readViewerActivity(file));}catch{log('warn','Не удалось обновить аналитику активности зрителей.');}},2000);viewerAnalyticsTimer.unref?.();}}catch{log('warn','Не удалось сохранить аналитику активности зрителей.');}}
- const safe={...entry,id:++chatId,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)};
- chatBuffer.push(safe);if(chatBuffer.length>300)chatBuffer.shift();
+ const safe=unifiedChat.add({...entry,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)});if(!safe)return;
+ chatId=safe.id;chatBuffer=unifiedChat.list();
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
  emitManagerEvent('chat.message',safe);
 }
 function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),channels:channelRegistry.list()};}
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
-function clearPlatformChat(platform){chatBuffer=chatBuffer.filter(x=>x.platform!==platform);if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);
+function clearPlatformChat(platform){unifiedChat.clear(platform);chatBuffer=unifiedChat.list();if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);
  emitManagerEvent('chat.cleared',{platform});}
 
 
@@ -163,7 +165,7 @@ function loadSettings() {
    const file=path.join(dataDir,name);
    try{if(fs.existsSync(file)){const old=readJson(file);if(old?.format!=='cgamer-preferences')atomicJson(file,safePreferences(old,secretValues));}}catch{log('warn','Не удалось обновить формат старой копии настроек.');}
   }
-  try{const previous=loadLogs(journalPath,secretValues);const early=logBuffer;logBuffer=previous;logId=previous.length;for(const entry of early)logBuffer.push({...entry,id:++logId,message:redact(entry.message,secretValues)});logBuffer=logBuffer.slice(-MAX_LOG_LINES);}
+  try{const previous=loadLogs(journalPath,secretValues);const early=logBuffer;logBuffer=previous;logId=previous.length;for(const entry of early)logBuffer.push({...entry,id:++logId,message:redact(entry.message,secretValues)});logBuffer=logBuffer.slice(-MAX_LOG_LINES);saveLogs(journalPath,logBuffer,secretValues);}
   catch{log('warn','Не удалось прочитать сохранённый журнал.');}
 }
 function saveSettings() {
@@ -641,9 +643,27 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else { win.show(); win.focus(); } });
 });
 app.on('before-quit', e => {
- if(quitReady)return;
- e.preventDefault();if(quitting)return;
- quitting=true;platformAccounts?.shutdown();youtubeAccounts?.shutdown();goodGameChat?.shutdown();stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);updates.stop();
- stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(()=>{flushJournal();try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}quitReady=true;app.quit();});
+ if(quitReady){app.quit();return;}
+ e.preventDefault();
+ if(quitting){
+  try{flushJournal();}finally{quitReady=true;app.quit();}
+  return;
+ }
+ quitting=true;
+ let shutdownFinished=false;
+ const finishShutdown=()=>{
+  if(shutdownFinished)return;
+  shutdownFinished=true;clearTimeout(shutdownFallback);
+  flushJournal();
+  try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}
+  quitReady=true;app.quit();
+ };
+ const shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},8000);
+ try{platformAccounts?.shutdown();}catch{}
+ try{youtubeAccounts?.shutdown();}catch{}
+ try{goodGameChat?.shutdown();}catch{}
+ stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);
+ try{updates.stop();}catch{}
+ stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(finishShutdown);
 });}
 app.on('window-all-closed', () => {});

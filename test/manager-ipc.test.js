@@ -6,10 +6,12 @@ const {EventEmitter}=require('node:events');
 const Module=require('node:module');
 test('real main IPC: quick switch, secret-free backups, diagnostic and persistent log across initial load',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-main-')),handlers=new Map();
- const app=new EventEmitter();Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){},isPackaged:false});
+ let quitCalled=false,mainShutdownHandler=null;
+ const app=new EventEmitter();Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){quitCalled=true;},isPackaged:false});
  class Window extends EventEmitter{constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{send(){},setZoomFactor(){},setWindowOpenHandler(){}});}loadFile(){}isDestroyed(){return false;}}
  class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
  const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(k,v)=>handlers.set(k,v)},nativeImage:{createFromDataURL:()=>({})},safeStorage:{isEncryptionAvailable:()=>true,decryptString:x=>x.toString(),encryptString:x=>Buffer.from(x)},Notification:{isSupported:()=>false},dialog:{showMessageBox:async()=>({response:1})},shell:{},clipboard:{}};
+ const initialBeforeQuitListeners=app.listenerCount('before-quit');
  const load=Module._load;
  const token='oauth:secret123456';
  fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({autoStartBot:false,oauthEncrypted:Buffer.from(token).toString('base64'),botUsername:'demo_bot',providerKeys:{deepl:Buffer.from('provider-secret').toString('base64')}}));
@@ -24,6 +26,10 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
  try{
   require('../main');
   await new Promise(r=>setImmediate(r));
+  const readyDeadline=Date.now()+5000;
+  const findMainShutdownHandler=()=>app.listeners('before-quit').find(listener=>{const source=Function.prototype.toString.call(listener);return source.includes('quitReady')&&source.includes('stopAndWait');});
+  while(!(mainShutdownHandler=findMainShutdownHandler())&&Date.now()<readyDeadline)await new Promise(r=>setTimeout(r,10));
+  assert.ok(mainShutdownHandler,'main process should register its shutdown handler after initialization');
   const call=(key,v)=>handlers.get(key)({},v);
   const initial=await call('get-initial');
   assert.equal(initial.version,require('../package.json').version);assert.equal(initial.settings.hasToken,true);assert.ok(!JSON.stringify(initial).includes('secret123456'));assert.match(initial.logs[0].message,/скрыто/);
@@ -42,9 +48,18 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal((await call('bot-start')).ok,false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).providerKeys.deepl,Buffer.from('provider-secret').toString('base64'));
  }finally{
-  app.emit('before-quit',{preventDefault(){}});
-  await new Promise(r=>setImmediate(r));
-  const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
-  Module._load=load;fs.rmSync(dir,{recursive:true,force:true});
+  // Invoke the exact main-process handler: other mocked Electron listeners must not
+  // intercept the lifecycle event and make this test depend on listener ordering.
+  if(mainShutdownHandler)mainShutdownHandler.call(app,{preventDefault(){}});
+  // A second quit request must complete shutdown even if an earlier async stop is still pending.
+  if(!quitCalled&&mainShutdownHandler)mainShutdownHandler.call(app,{preventDefault(){}});
+  const shutdownDeadline=Date.now()+10000;
+  while(!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
+  try{
+   assert.equal(quitCalled,true,'application should complete its asynchronous shutdown');
+   const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
+  }finally{
+   Module._load=load;fs.rmSync(dir,{recursive:true,force:true});
+  }
  }
 });

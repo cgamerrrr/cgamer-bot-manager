@@ -342,7 +342,7 @@ function renderLinkedChannels(channels){
  }));
 }
 function applyPlatformState(state){
- if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);
+ if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();
  const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
@@ -383,7 +383,7 @@ function addPlatformChat(entry){
  multiEntries.push(entry);multiEntries.sort((a,b)=>a.id-b.id);multiEntries=multiEntries.slice(-300);renderPlatformChat();
 }
 function renderPlatformChat(){
- const feed=$('multiChatFeed'),selected=$('platformFilter').value,rows=multiEntries.filter(x=>selected==='all'||x.platform===selected);
+ const feed=$('multiChatFeed'),selected=$('platformFilter').value,author=$('multiChatAuthor').value.trim().toLowerCase(),query=$('multiChatQuery').value.trim().toLowerCase(),rows=multiEntries.filter(x=>(selected==='all'||x.platform===selected)&&(!author||x.username.toLowerCase().includes(author))&&(!query||x.text.toLowerCase().includes(query)));
  const atBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<50;
  feed.replaceChildren(...rows.map(entry=>{
   const row=document.createElement('article');row.className='multi-chat-row';
@@ -397,7 +397,8 @@ function renderPlatformChat(){
  if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Нет сообщений по выбранному фильтру.';feed.append(empty);}
  if(atBottom)feed.scrollTop=feed.scrollHeight;
 }
-$('platformFilter').onchange=renderPlatformChat;
+function renderMultiChatStatus(){const s=platformState||{},tw=s.twitch||{},yt=s.youtube||{},gg=s.goodgame||{},kick=s.kick||{};const twitch=currentStatus?.twitchConnected?'подключён':tw.hasToken?'аккаунт сохранён':'не подключён';const youtube=yt.chatStatus&&yt.chatStatus!=='stopped'?yt.chatStatus:yt.hasToken?'аккаунт сохранён':'не подключён';const goodgame=gg.status&&gg.status!=='stopped'?gg.status:'не подключён';const kickStatus=kick.listenerStatus&&kick.listenerStatus!=='stopped'?kick.listenerStatus:kick.hasToken?'аккаунт сохранён':'не подключён';$('multiChatStatus').textContent='Состояние: Twitch — '+twitch+' · YouTube — '+youtube+' · GoodGame — '+goodgame+' · Kick — '+kickStatus+'. Управление: раздел «Платформы».';}
+$('platformFilter').onchange=renderPlatformChat;$('multiChatAuthor').oninput=renderPlatformChat;$('multiChatQuery').oninput=renderPlatformChat;
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
 $('linkedChannels').addEventListener('click',event=>{const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));});
 $('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderPlatformChat();};
