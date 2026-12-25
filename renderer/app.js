@@ -82,20 +82,56 @@ function managerEventSummary(event){
   default:return 'Событие получено';
  }
 }
+function managerEventSeverity(event){
+ const level=String(event?.payload?.level||'').toLowerCase();
+ if(level==='error'||level==='fatal'||String(event?.type||'').includes('error')||String(event?.type||'').includes('failed'))return 'error';
+ if(level==='warn'||level==='warning')return 'warning';
+ return 'info';
+}
 function managerEventRow(event){
- const row=document.createElement('div');row.className='log-entry';
- const time=document.createElement('span');time.className='log-time';const parsed=Date.parse(event.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleTimeString('ru-RU'):'—';
- const type=document.createElement('span');type.className='log-level info';type.textContent=event.type;
- const message=document.createElement('span');message.className='log-message';message.textContent=managerEventSummary(event);
- row.append(time,type,message);return row;
+ const row=document.createElement('article');row.className='manager-event-card category-'+managerEventCategory(event)+' severity-'+managerEventSeverity(event);
+ row.tabIndex=0;row.setAttribute('role','button');row.dataset.eventId=String(event.id);row.setAttribute('aria-label','Подробности: '+event.type);
+ const time=document.createElement('time');time.className='manager-event-time';const parsed=Date.parse(event.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Время неизвестно';
+ const type=document.createElement('span');type.className='manager-event-type';type.textContent=event.type;
+ const severity=document.createElement('span');severity.className='manager-event-severity';severity.textContent=({error:'Ошибка',warning:'Предупреждение',info:'Событие'})[managerEventSeverity(event)];
+ const message=document.createElement('p');message.className='manager-event-message';message.textContent=managerEventSummary(event);
+ const hint=document.createElement('small');hint.className='manager-event-hint';hint.textContent='Нажми, чтобы открыть подробности';
+ const header=document.createElement('div');header.className='manager-event-header';const labels=document.createElement('div');labels.className='manager-event-labels';labels.append(type,severity);header.append(labels,time);row.append(header,message,hint);return row;
+}
+function showManagerEventDetails(event){
+ if(!event)return;
+ $('managerEventDetailsTitle').textContent=event.type;
+ $('managerEventDetailsTime').textContent=Number.isFinite(Date.parse(event.time))?new Date(event.time).toLocaleString('ru-RU'):'Время неизвестно';
+ $('managerEventDetailsSummary').textContent=managerEventSummary(event);
+ $('managerEventDetailsPayload').textContent=JSON.stringify(event.payload||{},null,2);
+ $('managerEventDetails').dataset.eventId=String(event.id);$('managerEventDetails').hidden=false;$('managerEventDetailsClose').focus();
+}
+function managerEventCategory(event){
+ const type=String(event?.type||'');
+ if(type.startsWith('twitch.'))return 'twitch';
+ if(type.startsWith('chat.'))return 'chat';
+ if(type.includes('connection')||type.includes('platform'))return 'connections';
+ if(type.includes('analytics')||type==='metrics.updated')return 'analytics';
+ if(type==='log.created')return 'logs';
+ return 'system';
 }
 function renderManagerEvents(){
  const target=$('managerEventFeed');if(!target)return;
  const filter=$('managerEventFilter')?.value||'all';
- const rows=managerEventEntries.filter(event=>event.id>clearedManagerEventId&&(filter==='all'||event.type===filter));
- target.replaceChildren(...rows.slice(-500).map(managerEventRow));
- if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранному фильтру.'}));
- target.scrollTop=target.scrollHeight;
+ const category=$('managerEventCategory')?.value||'all';
+ const query=($('managerEventQuery')?.value||'').trim().toLocaleLowerCase('ru-RU');
+ const rows=managerEventEntries.filter(event=>{
+  if(event.id<=clearedManagerEventId)return false;
+  if(filter!=='all'&&event.type!==filter)return false;
+  if(category!=='all'&&managerEventCategory(event)!==category)return false;
+  if(query){const haystack=[event.type,managerEventSummary(event),JSON.stringify(event.payload||{})].join(' ').toLocaleLowerCase('ru-RU');if(!haystack.includes(query))return false;}
+  return true;
+ });
+ const total=managerEventEntries.filter(event=>event.id>clearedManagerEventId).length;
+ const count=$('managerEventCount');if(count)count.textContent=rows.length+' из '+total+' событий';
+ target.replaceChildren(...rows.slice().reverse().slice(0,500).map(managerEventRow));
+ if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранным фильтрам. Измени поиск или категорию.'}));
+ if($('managerEventAutoScroll')?.checked)target.scrollTop=0;
 }
 function renderViewerAnalytics(data){
  const target=$('viewerAnalytics');if(!target)return;
@@ -118,6 +154,15 @@ function addManagerEvent(event){
  renderManagerEvents();
 }
 $('managerEventFilter').onchange=renderManagerEvents;
+$('managerEventCategory').onchange=renderManagerEvents;
+$('managerEventQuery').oninput=renderManagerEvents;
+$('managerEventFeed').addEventListener('click',event=>{const card=event.target.closest('[data-event-id]');if(card)showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));});
+$('managerEventFeed').addEventListener('keydown',event=>{if(event.key!=='Enter'&&event.key!==' ')return;const card=event.target.closest('[data-event-id]');if(card){event.preventDefault();showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));}});
+$('managerEventDetailsClose').onclick=()=>{$('managerEventDetails').hidden=true;};
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('managerEventDetails').hidden)$('managerEventDetails').hidden=true;});
+$('managerEventDetails').addEventListener('click',event=>{if(event.target===$('managerEventDetails'))$('managerEventDetails').hidden=true;});
+$('managerEventDetailsCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('managerEventDetailsPayload').textContent);toast('Подробности события скопированы.');}catch{toast('Не удалось скопировать. Выдели текст вручную.');}};
+$('managerEventDetailsFilter').onclick=()=>{const id=$('managerEventDetails').dataset.eventId;const item=managerEventEntries.find(entry=>String(entry.id)===id);if(item){if(!Array.from($('managerEventFilter').options).some(option=>option.value===item.type))$('managerEventFilter').add(new Option(item.type,item.type));$('managerEventFilter').value=item.type;$('managerEventCategory').value='all';$('managerEventQuery').value='';renderManagerEvents();}$('managerEventDetails').hidden=true;};
 $('clearManagerEvents').onclick=()=>{clearedManagerEventId=Math.max(clearedManagerEventId,...managerEventEntries.map(event=>event.id));managerEventEntries=[];managerEventIds.clear();renderManagerEvents();};
 
 $('logLevel').onchange=renderLogs;$('logQuery').oninput=renderLogs;

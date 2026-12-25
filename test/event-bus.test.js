@@ -55,3 +55,19 @@ test('a throwing listener does not block other subscribers or future events',()=
   bus.publish('second');
   assert.deepEqual(received,[1,2]);
 });
+
+
+test('restores validated history and continues IDs without replaying old events',()=>{
+  const bus=createEventBus({maxHistory:3});
+  const count=bus.restore([
+    {id:4,type:'chat.message',time:'2026-01-01T00:00:00.000Z',payload:{text:'hello'}},
+    {id:2,type:'bad type',time:'2026-01-01T00:00:00.000Z',payload:{}},
+    {id:5,type:'metrics.updated',time:'not-a-date',payload:{}},
+    {id:6,type:'connection.changed',time:'2026-01-02T00:00:00.000Z',payload:{state:'online'}},
+    {id:7,type:'chat.message',time:'2026-01-03T00:00:00.000Z',payload:{text:'latest'}}
+  ]);
+  assert.equal(count,3);
+  assert.deepEqual(bus.getHistory().map(event=>event.id),[4,6,7]);
+  assert.equal(bus.publish('chat.message',{text:'new'}).id,8);
+  assert.throws(()=>bus.restore({}),TypeError);
+});
