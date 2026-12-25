@@ -1,0 +1,12 @@
+node_modules/
+dist/
+electron-win.zip
+*.log
+.env
+.env.*
+!.env.example
+fish_data.json
+.DS_Store
+Thumbs.db
+*.pem
+*.keys*.key

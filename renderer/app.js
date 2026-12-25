@@ -128,6 +128,8 @@ action('runDiagnostic',async()=>{
 });
 $('toggleOauth').onclick=()=>{const field=$('oauth');const visible=field.type==='password';field.type=visible?'text':'password';$('toggleOauth').textContent=visible?'Скрыть':'Показать';$('toggleOauth').setAttribute('aria-label',visible?'Скрыть токен':'Показать токен');$('toggleOauth').setAttribute('aria-pressed',String(visible));};
 action('tokenTest',async()=>{const r=await window.cgamer.tokenTest({oauth:$('oauth').value,botUsername:$('botUsername').value.trim()});$('savedTokenStatus').textContent=r.ok?'Токен действителен и принадлежит '+$('botUsername').value.trim()+'.':r.message||'Проверка не пройдена.';return r;});
+window.cgamer.onTwitchDeviceCode(v=>{if(v.complete){$('deviceCodeStatus').textContent='Авторизация завершена. Twitch подключён.';return;}$('deviceCodeStatus').textContent='Открой '+v.verificationUri+' и введи код: '+v.userCode;});
+action('twitchDeviceConnect',async()=>{ $('deviceCodeStatus').textContent='Запрашиваю код у Twitch…'; const r=await window.cgamer.twitchDeviceConnect(); if(r.ok){$('savedTokenStatus').textContent='Twitch подключён. Токен сохранён защищённо.';$('tokenHint').textContent='Access Token обновляется автоматически.';$('setupPrompt').hidden=true;} else $('deviceCodeStatus').textContent=r.message||'Не удалось подключить Twitch.'; return r;});
 action('providerTest',()=>window.cgamer.providerTest());
 action('copyDiagnostic',()=>window.cgamer.copyDiagnostic());
 action('copyLogs',()=>window.cgamer.copyLogs({level:$('logLevel').value,query:$('logQuery').value}));
