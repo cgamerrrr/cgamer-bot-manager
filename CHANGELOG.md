@@ -1,3 +1,9 @@
+# Changelog
+
+## [1.12.1] - 2026-12-25
+
+- Fixed stable GitHub auto-update channel selection to avoid prerelease feed resolution and broken download URLs.
+
 # История изменений CGamer Bot Manager
 
 ## 1.12.0 — расширенная статистика стримов (кандидат)
