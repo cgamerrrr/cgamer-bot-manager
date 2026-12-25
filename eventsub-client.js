@@ -25,7 +25,7 @@ function mapNotification(type, data = {}) {
   if (!base.channel) return null;
   switch (type) {
     case 'channel.follow':
-      return { type: 'twitch.follow', payload: { ...base, followedAt: clean(data.followed_at, 40) } };
+      return { type: 'twitch.follow', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), followedAt: clean(data.followed_at, 40) } };
     case 'channel.subscribe':
       return { type: 'twitch.subscription', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: 0, message: '' } };
     case 'channel.subscription.message':
