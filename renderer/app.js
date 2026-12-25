@@ -497,8 +497,8 @@ $('resetMultiChatFilters').onclick=()=>{$('platformFilter').value='all';$('multi
 $('exportMultiChat').onclick=()=>{
  const rows=multiEntries.filter(entry=>{const platform=$('platformFilter').value,author=$('multiChatAuthor').value.trim().toLocaleLowerCase('ru-RU'),query=$('multiChatQuery').value.trim().toLocaleLowerCase('ru-RU');return(platform==='all'||entry.platform===platform)&&(!author||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(author))&&(!query||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(query));});
  const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
- const csv=['Платформа,Автор,Время,Сообщение',...rows.map(entry=>[entry.platform,entry.username,entry.time,entry.text].map(quote).join(','))].join('\\r\\n');
- const blob=new Blob(['\\uFEFF',csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+ const csv=['Платформа,Автор,Время,Сообщение',...rows.map(entry=>[entry.platform,entry.username,entry.time,entry.text].map(quote).join(','))].join('\r\n');
+ const blob=new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
  link.href=url;link.download='cgamer-multichat-'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);toast('Экспортировано сообщений: '+rows.length);
 };
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
