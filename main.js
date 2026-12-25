@@ -20,6 +20,7 @@ const { createEventBus } = require('./event-bus');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
+const { createChannelRegistry } = require('./channel-registry');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -58,6 +59,7 @@ const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
+const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
@@ -71,7 +73,7 @@ function publishChat(platform,row){
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
  emitManagerEvent('chat.message',safe);
 }
-function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot()};}
+function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot(),channels:channelRegistry.list()};}
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
 function clearPlatformChat(platform){chatBuffer=chatBuffer.filter(x=>x.platform!==platform);if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);
  emitManagerEvent('chat.cleared',{platform});}
@@ -382,6 +384,8 @@ safeHandle('get-initial', () => ({
 }));
 safeHandle('stats-export',async()=>{const stats=readDailyStats(path.join(dataDir,'stream-statistics.json'));const result=await dialog.showSaveDialog(win,{title:'Экспорт статистики',defaultPath:'cgamer-stream-statistics.csv',filters:[{name:'CSV',extensions:['csv']}]});if(result.canceled||!result.filePath)return {ok:false,message:'Экспорт отменён.'};fs.writeFileSync(result.filePath,toCsv(stats),'utf8');return {ok:true,message:'Статистика экспортирована в CSV.'};});
 safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAccounts.connect(input.platform,input);if(result.ok)clearPlatformChat(input.platform);return result;});
+safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input);if(result.ok)publishPlatforms();return result;});
+safeHandle('channel-remove',(_e,id)=>{const result=channelRegistry.remove(id);if(result.ok)publishPlatforms();return result;});
 safeHandle('kick-start',()=>platformAccounts.start());
 safeHandle('kick-stop',()=>platformAccounts.stop());
 safeHandle('kick-subscribe',()=>platformAccounts.subscribe());

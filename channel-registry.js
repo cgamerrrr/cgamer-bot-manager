@@ -1,0 +1,85 @@
+'use strict';
+
+const { atomicJson, readJson } = require('./data-safety');
+
+const PLATFORM_CATALOG = Object.freeze({
+  twitch: { name: 'Twitch', hosts: ['twitch.tv'], chatRead: true, chatWrite: true, events: true, accountAuth: 'OAuth' },
+  kick: { name: 'Kick', hosts: ['kick.com'], chatRead: true, chatWrite: true, events: true, accountAuth: 'OAuth 2.1' },
+  vk: { name: 'VK Видео Live', hosts: ['live.vkvideo.ru', 'vkvideo.ru'], chatRead: false, chatWrite: false, events: false, accountAuth: 'API access token (experimental)' },
+  goodgame: { name: 'GoodGame', hosts: ['goodgame.ru', 'www.goodgame.ru'], chatRead: false, chatWrite: false, events: false, accountAuth: 'Public channel link; API integration pending' },
+  youtube: { name: 'YouTube', hosts: ['youtube.com', 'www.youtube.com', 'm.youtube.com'], chatRead: true, chatWrite: true, events: false, accountAuth: 'Google OAuth 2.0' }
+});
+
+function clean(value, max = 180) {
+  return typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, max) : '';
+}
+
+function parseChannelUrl(input) {
+  const raw = clean(input, 500);
+  if (!raw || raw.length > 500) return null;
+  let url;
+  try {
+    url = new URL(/^https:\/\//i.test(raw) ? raw : 'https://' + raw);
+  } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname.split('/').filter(Boolean);
+  let platform = '', handle = '';
+  if (host === 'twitch.tv' && path.length >= 1) {
+    platform = 'twitch'; handle = path[0].replace(/^@/, '');
+  } else if (host === 'kick.com' && path.length >= 1) {
+    platform = 'kick'; handle = path[0].replace(/^@/, '');
+  } else if (['live.vkvideo.ru', 'vkvideo.ru'].includes(host)) {
+    platform = 'vk';
+    handle = host === 'live.vkvideo.ru' ? (path[0] || '') : (path[0]?.startsWith('@') ? path[0].slice(1) : '');
+  } else if (['goodgame.ru', 'www.goodgame.ru'].includes(host) && path.length >= 2 && path[0] === 'channel') {
+    platform = 'goodgame'; handle = path[1];
+  } else if (['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(host)) {
+    platform = 'youtube';
+    if (path[0]?.startsWith('@')) handle = path[0].slice(1);
+    else if (['channel', 'c', 'user'].includes(path[0]) && path[1]) handle = path[0] + '/' + path[1];
+  }
+  if (!platform || !PLATFORM_CATALOG[platform] || !/^[\p{L}\p{N}._@/-]{1,120}$/u.test(handle)) return null;
+  url.search = ''; url.hash = '';
+  return { platform, handle, url: url.toString().replace(/\/$/, '') };
+}
+
+function createChannelRegistry({ file, now = () => new Date().toISOString() }) {
+  let records = [];
+  function load() {
+    try {
+      const raw = readJson(file, 256 * 1024);
+      if (Array.isArray(raw)) records = raw.filter(x => x && typeof x.id === 'string' && PLATFORM_CATALOG[x.platform] && typeof x.url === 'string').slice(-100);
+    } catch { records = []; }
+  }
+  function list() {
+    return records.map(({ id, platform, handle, url, createdAt }) => ({
+      id, platform, platformName: PLATFORM_CATALOG[platform].name, handle, url,
+      createdAt, status: 'linked', authenticated: false,
+      capabilities: { chatRead: PLATFORM_CATALOG[platform].chatRead, chatWrite: PLATFORM_CATALOG[platform].chatWrite, events: PLATFORM_CATALOG[platform].events }
+    }));
+  }
+  function add(input) {
+    const parsed = parseChannelUrl(input?.url);
+    if (!parsed) return { ok: false, message: 'Ссылка не распознана. Используй HTTPS-ссылку на страницу канала поддерживаемой платформы.' };
+    const existing = records.find(x => x.platform === parsed.platform && x.handle.toLowerCase() === parsed.handle.toLowerCase());
+    if (existing) return { ok: true, duplicate: true, channel: list().find(x => x.id === existing.id), message: 'Этот канал уже добавлен.' };
+    if (records.length >= 100) return { ok: false, message: 'Достигнут лимит в 100 добавленных каналов.' };
+    const id = parsed.platform + ':' + parsed.handle.toLowerCase();
+    const record = { id, platform: parsed.platform, handle: parsed.handle, url: parsed.url, createdAt: now() };
+    try { atomicJson(file, [...records, record]); records = [...records, record]; }
+    catch { return { ok: false, message: 'Не удалось сохранить список каналов.' }; }
+    return { ok: true, channel: list().find(x => x.id === id), message: PLATFORM_CATALOG[parsed.platform].name + ': канал добавлен. Это привязка ссылки, не авторизация аккаунта.' };
+  }
+  function remove(id) {
+    const key = clean(id, 180);
+    if (!records.some(x => x.id === key)) return { ok: false, message: 'Канал не найден.' };
+    const next = records.filter(x => x.id !== key);
+    try { atomicJson(file, next); records = next; return { ok: true, message: 'Канал удалён из списка.' }; }
+    catch { return { ok: false, message: 'Не удалось сохранить список каналов.' }; }
+  }
+  load();
+  return { list, add, remove };
+}
+
+module.exports = { PLATFORM_CATALOG, parseChannelUrl, createChannelRegistry };

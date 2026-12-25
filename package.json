@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -65,7 +65,8 @@
       "economy-ledger.js",
       "PLATFORMS_SETUP.md",
       "reward-store.js",
-      "viewer-analytics.js"
+      "viewer-analytics.js",
+      "channel-registry.js"
     ],
     "win": {
       "target": [
