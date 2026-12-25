@@ -343,10 +343,12 @@ function renderLinkedChannels(channels){
 }
 function applyPlatformState(state){
  if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);
- const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{};
+ const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},youtube=state.youtube||{};
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
  $('vkAccountStatus').textContent=vk.hasToken?'API-токен сохранён · '+vk.channel:'Токен не сохранён';
+ $('youtubeAccountStatus').textContent=youtube.hasToken?'Подключён: '+youtube.username+' · '+youtube.channelId:'Аккаунт не подключён';
+ $('youtubeChatStatus').textContent=({waiting:'Подключение к YouTube Live Chat…',receiving:'Получение сообщений YouTube Live Chat активно.',error:'Ошибка API. Повторная попытка через 10 секунд.',stopped:'Чат остановлен.'})[youtube.chatStatus]||'Чат остановлен.';
  if(vk.channel&&!$('vkChannel').value)$('vkChannel').value=vk.channel;
  $('kickListener').textContent=({waiting:'Локальный порт открыт. Ожидаются подписанные события.',receiving:'Получено подлинное событие чата.',stopped:'Приём остановлен.'})[kick.listenerStatus]||'Приём остановлен.';
  $('setupPrompt').hidden=!!tw.hasToken;
@@ -355,6 +357,11 @@ function applyPlatformState(state){
  for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).disabled=platformBusy||!tw.hasToken;
  $('kickConnect').disabled=platformBusy||['waiting','receiving'].includes(kick.listenerStatus);
  $('vkConnect').disabled=platformBusy;
+ $('youtubeConnect').disabled=platformBusy||youtube.hasToken;
+ $('youtubeLogout').disabled=platformBusy||!youtube.hasToken;
+ $('youtubeChatStart').disabled=platformBusy||!youtube.hasToken||['waiting','receiving'].includes(youtube.chatStatus);
+ $('youtubeChatStop').disabled=platformBusy||!['waiting','receiving','error'].includes(youtube.chatStatus);
+ $('youtubeChatSend').disabled=platformBusy||!youtube.hasToken||!youtube.liveChatId;
  $('kickLogout').disabled=platformBusy||!kick.hasToken;
  $('vkLogout').disabled=platformBusy||!vk.hasToken;
  $('kickStart').disabled=platformBusy||!kick.hasToken||['waiting','receiving'].includes(kick.listenerStatus);
@@ -369,7 +376,7 @@ async function platformAction(fn,onSuccess){
  finally{platformBusy=false;applyPlatformState(platformState);}
 }
 function addPlatformChat(entry){
- if(!entry||!Number.isSafeInteger(entry.id)||entry.id<=multiCursor||multiEntries.some(x=>x.id===entry.id)||!['twitch','kick'].includes(entry.platform))return;
+ if(!entry||!Number.isSafeInteger(entry.id)||entry.id<=multiCursor||multiEntries.some(x=>x.id===entry.id)||!['twitch','kick','youtube','goodgame'].includes(entry.platform))return;
  multiEntries.push(entry);multiEntries.sort((a,b)=>a.id-b.id);multiEntries=multiEntries.slice(-300);renderPlatformChat();
 }
 function renderPlatformChat(){
@@ -378,7 +385,7 @@ function renderPlatformChat(){
  feed.replaceChildren(...rows.map(entry=>{
   const row=document.createElement('article');row.className='multi-chat-row';
   const head=document.createElement('div');head.className='multi-chat-head';
-  const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;platform.textContent=entry.platform==='kick'?'Kick':'Twitch';
+  const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;platform.textContent=({twitch:'Twitch',kick:'Kick',youtube:'YouTube',goodgame:'GoodGame'})[entry.platform]||entry.platform;
   const author=document.createElement('b');author.textContent=entry.username;
   const time=document.createElement('time');time.textContent=new Date(entry.time).toLocaleTimeString('ru-RU');
   const text=document.createElement('p');text.textContent=entry.text;
@@ -393,6 +400,12 @@ $('linkedChannels').addEventListener('click',event=>{const button=event.target.c
 $('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderPlatformChat();};
 for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).onclick=()=>platformAction(()=>window.cgamer.platformLogout('twitch'));
 $('kickLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('kick'),()=>{$('kickToken').value='';});
+$('youtubeConnect').onclick=()=>platformAction(()=>window.cgamer.youtubeConnect({clientId:$('youtubeClientId').value.trim()}));
+$('youtubeLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('youtube'));
+$('youtubeChatStart').onclick=()=>platformAction(()=>window.cgamer.youtubeChatStart());
+$('youtubeChatStop').onclick=()=>platformAction(()=>window.cgamer.youtubeChatStop());
+$('youtubeChatSend').onclick=()=>platformAction(()=>window.cgamer.youtubeChatSend($('youtubeOutgoing').value),()=>{$('youtubeOutgoing').value='';});
+$('youtubeDocs').onclick=()=>platformAction(()=>window.cgamer.platformOpen('youtubeDocs'));
 $('vkLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('vk'),()=>{$('vkToken').value='';});
 $('kickConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'kick',token:$('kickToken').value.trim()}),()=>{$('kickToken').value='';});
 $('vkConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'vk',token:$('vkToken').value.trim(),channel:$('vkChannel').value.trim()}),()=>{$('vkToken').value='';});
