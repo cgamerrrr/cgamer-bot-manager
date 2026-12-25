@@ -9,6 +9,12 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      build_msix:
+        description: Build a Microsoft Store MSIX upload package (requires Store identity setup)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,6 +43,21 @@ jobs:
 
       - name: Build Windows installer
         run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Build Microsoft Store MSIX submission package
+        if: ${{ inputs.build_msix == true }}
+        run: npm run build:store
+
+      - name: Upload Microsoft Store package
+        if: ${{ inputs.build_msix == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cgamer-bot-manager-msix-${{ github.run_number }}
+          path: |
+            dist/*.msixupload
+            dist/*.msix
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Verify release metadata and installer checksums
         run: npm run verify:release
