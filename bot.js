@@ -10,6 +10,7 @@ const { detectAll } = require('tinyld');
 const { languageCode, parseLanguageAndText } = require('./translation-config');
 const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_TRANSLATE_LENGTH, IGNORED_USERS } = require('./translator');
 const { createEconomyLedger } = require('./economy-ledger');
+const { createRewardStore } = require('./reward-store');
 
 // ==================================================
 // НАСТРОЙКИ
@@ -37,6 +38,7 @@ const PORT = Number.isInteger(requestedPort) && requestedPort >= 0 && requestedP
 const HOST = process.env.HOST || '0.0.0.0';
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'fish_data.json');
 const economyLedger = createEconomyLedger(DATA_FILE + '.transactions.json');
+const rewardStore = createRewardStore(DATA_FILE + '.rewards.json');
 
 const FISH_COOLDOWN = 15 * 1000;
 const COMMAND_COOLDOWN = 1500;
@@ -450,7 +452,98 @@ function dailyCommand(username) {
 // ==================================================
 
 function shopCommand() {
-  say('🛒 Магазин: Обычная — бесплатно; Улучшенная — 500 монет; Золотая — 1500 монет. Покупка: !купить улучшенная или !купить золотая.');
+  say('🛒 Магазин удочек: Обычная — бесплатно; Улучшенная — 500 монет; Золотая — 1500 монет. Покупка: !купить улучшенная или !купить золотая. Награды стримера: !награды.');
+}
+
+function rewardListCommand(username) {
+  const rewards = rewardStore.listRewards();
+  if (!rewards.length) {
+    say(`@${username}, магазин наград пока пуст. Стример может добавить награды командой !добавитьнаграду цена название.`);
+    return;
+  }
+  const rows = rewards.slice(0, 8).map(item => `#${item.id} ${item.name} — ${item.price} монет`);
+  say(`🎁 Награды: ${rows.join(' | ')}. Заказ: !заказать номер.`);
+}
+
+function isRewardManager(username, tags) {
+  return username === CHANNEL || tags?.mod === true || tags?.badges?.broadcaster === '1' || tags?.badges?.moderator === '1';
+}
+
+function addRewardCommand(username, tags, args) {
+  if (!isRewardManager(username, tags)) {
+    say(`@${username}, добавлять награды может только стример или модератор.`);
+    return;
+  }
+  const priceText = String(args[0] || '');
+  if (!/^\\d{1,7}$/.test(priceText) || args.length < 2) {
+    say(`@${username}, пример: !добавитьнаграду 500 Роль VIP на один стрим`);
+    return;
+  }
+  try {
+    const reward = rewardStore.addReward(args.slice(1).join(' '), Number(priceText));
+    say(`🎁 @${username}, награда «${reward.name}» добавлена под номером #${reward.id} за ${reward.price} монет.`);
+  } catch (error) {
+    say(`@${username}, не удалось добавить награду: ${error.message}`);
+  }
+}
+
+function removeRewardCommand(username, tags, idText) {
+  if (!isRewardManager(username, tags)) {
+    say(`@${username}, удалять награды может только стример или модератор.`);
+    return;
+  }
+  if (!/^\\d{1,9}$/.test(String(idText || ''))) {
+    say(`@${username}, пример: !удалитьнаграду 3`);
+    return;
+  }
+  try {
+    const removed = rewardStore.removeReward(Number(idText));
+    say(removed ? `🗑️ @${username}, награда #${idText} удалена из магазина.` : `@${username}, награда #${idText} не найдена.`);
+  } catch {
+    say(`@${username}, не удалось изменить магазин наград.`);
+  }
+}
+
+function redeemRewardCommand(username, idText) {
+  if (!/^\\d{1,9}$/.test(String(idText || ''))) {
+    say(`@${username}, пример: !заказать 2`);
+    return;
+  }
+  let reward;
+  try { reward = rewardStore.listRewards().find(item => item.id === Number(idText)); }
+  catch { say(`@${username}, магазин наград временно недоступен.`); return; }
+  if (!reward) { say(`@${username}, награда #${idText} не найдена. Используй !награды.`); return; }
+  const profile = getProfile(username);
+  if (profile.coins < reward.price) {
+    say(`@${username}, недостаточно монет для «${reward.name}». Нужно ${reward.price}, у тебя ${profile.coins}.`);
+    return;
+  }
+  const oldCoins = profile.coins;
+  profile.coins -= reward.price;
+  if (!saveProfiles()) {
+    profile.coins = oldCoins;
+    say(`@${username}, не удалось сохранить заказ. Монеты не списаны.`);
+    return;
+  }
+  try {
+    const entry = rewardStore.recordRedemption(username, reward.id);
+    say(`🎉 @${username}, заказ «${entry.rewardName}» принят! Списано ${entry.price} монет. Баланс: ${profile.coins}. Номер заказа #${entry.id}. Стример увидит заказ в журнале.`);
+  } catch {
+    profile.coins = oldCoins;
+    if (!saveProfiles()) console.error('Не удалось восстановить баланс после сбоя магазина наград.');
+    say(`@${username}, заказ не выполнен: журнал наград недоступен, списание отменено.`);
+  }
+}
+
+function myRewardsCommand(username) {
+  try {
+    const entries = rewardStore.getRedemptions(username, 5);
+    if (!entries.length) { say(`@${username}, у тебя пока нет заказов наград.`); return; }
+    const rows = entries.map(item => `#${item.id} ${item.rewardName} — ${item.price} монет`);
+    say(`📦 @${username}, последние заказы: ${rows.join(' | ')}`);
+  } catch {
+    say(`@${username}, история заказов временно недоступна.`);
+  }
 }
 
 function buyRodCommand(username, rodName) {
@@ -1013,7 +1106,7 @@ function timeCommand(username, city) {
 // ==================================================
 
 function helpCommand() {
-  say('📚 Команды: '+COMMAND_GROUPS.filter(group=>commandPolicy(group[0],runtime).enabled).map(group=>group[0]).join(', '));
+  say('📚 Команды: '+COMMAND_GROUPS.filter(group=>commandPolicy(group[0],runtime).enabled).map(group=>group[0]).join(', ')+'. Награды: !награды, !заказать номер, !моинаграды. Модераторы: !добавитьнаграду цена название, !удалитьнаграду номер.');
 }
 
 // ==================================================
@@ -1130,6 +1223,31 @@ client.on('message', async (channel, tags, message, self) => {
       case '!магазин':
       case '!shop':
         shopCommand();
+        break;
+
+      case '!награды':
+      case '!rewards':
+        rewardListCommand(username);
+        break;
+
+      case '!добавитьнаграду':
+      case '!addreward':
+        addRewardCommand(username, tags, args);
+        break;
+
+      case '!удалитьнаграду':
+      case '!delreward':
+        removeRewardCommand(username, tags, args[0]);
+        break;
+
+      case '!заказать':
+      case '!redeem':
+        redeemRewardCommand(username, args[0]);
+        break;
+
+      case '!моинаграды':
+      case '!myrewards':
+        myRewardsCommand(username);
         break;
 
       case '!купить':
