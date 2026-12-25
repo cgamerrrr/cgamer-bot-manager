@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {recordDailySnapshot,recordMetricSample,readDailyStats,toCsv}=require('../stream-statistics');
+const {recordDailySnapshot,recordMetricSample,recordTwitchEvent,readDailyStats,toCsv}=require('../stream-statistics');
 test('daily statistics keep maximum session counters and last 90 days',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-'));const file=path.join(dir,'stats.json');
  try{
@@ -29,5 +29,33 @@ test('metric samples accumulate totals, handle process counter resets, and keep 
   recordMetricSample(file,{messages:9,commands:3,translations:2,participants:4},{messages:5,commands:2,translations:1,participants:3},day);
   recordMetricSample(file,{messages:2,commands:1,translations:0,participants:2},{messages:9,commands:3,translations:2,participants:4},day);
   assert.deepEqual(readDailyStats(file)['2026-12-25'],{messages:11,commands:4,translations:2,participants:4});
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('Twitch event analytics persist subscriptions, gifts, Bits and raids by day',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-twitch-events-'));const file=path.join(dir,'stats.json');
+ try{
+  const day=new Date('2026-12-25T10:00:00Z');
+  recordTwitchEvent(file,{type:'twitch.subscription',payload:{}},day);
+  recordTwitchEvent(file,{type:'twitch.resubscription',payload:{}},day);
+  recordTwitchEvent(file,{type:'twitch.subscription.gift',payload:{}},day);
+  recordTwitchEvent(file,{type:'twitch.subscription.gift-bomb',payload:{count:5}},day);
+  recordTwitchEvent(file,{type:'twitch.cheer',payload:{bits:250}},day);
+  const totals=recordTwitchEvent(file,{type:'twitch.raid',payload:{viewers:42}},day);
+  assert.deepEqual({
+   subscriptions:totals.subscriptions,
+   resubscriptions:totals.resubscriptions,
+   giftedSubscriptions:totals.giftedSubscriptions,
+   giftBombs:totals.giftBombs,
+   cheers:totals.cheers,
+   bits:totals.bits,
+   raids:totals.raids,
+   raidViewers:totals.raidViewers
+  },{subscriptions:1,resubscriptions:1,giftedSubscriptions:1,giftBombs:1,cheers:1,bits:250,raids:1,raidViewers:42});
+  assert.equal(recordTwitchEvent(file,{type:'twitch.follow',payload:{}},day),null);
+  assert.equal(readDailyStats(file)['2026-12-25'].bits,250);
+  const csv=toCsv(readDailyStats(file));
+  assert.match(csv,/subscriptions;resubscriptions;giftedSubscriptions;giftBombs;cheers;bits;raids;raidViewers/);
+  assert.match(csv,/2026-12-25;0;0;0;0;1;1;1;1;1;250;1;42/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
