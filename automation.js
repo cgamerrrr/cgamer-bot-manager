@@ -34,11 +34,6 @@ function containsBlockedWord(text,words=[]){
  const haystack=normalize(text);
  return words.some(word=>{const needle=normalize(word);return needle.length>0&&haystack.includes(needle);});
 }
-function createAutomation({now=Date.now,initial={},send=()=>{},channel='',record=()=>{},onError=()=>{}}={}){').replace(/\\s+/g,'\\s+');
-  return new RegExp('(^|[^\\p{L}\\p{N}_])'+escaped+'(?=$|[^\\p{L}\\p{N}_])','iu').test(value);
- });
-}
-function createAutomation({now=Date.now,initial={},send=()=>{},channel='',record=()=>{},onError=()=>{}}={}){
  let config=normalizeAutomation(initial),online=false,connectedAt=0,lastGreeting=-Infinity,lastTimer=-Infinity;
  const users=new Set(),recent=new Map(),cooldowns=new Map(); let due=[],activity=[],pending=false,epoch=0,sequence=0;
  const reset=()=>{epoch++;activity=[];due=config.timers.map(t=>({at:now()+t.minutes*60000,sequence}));};
