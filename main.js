@@ -485,7 +485,7 @@ safeHandle('twitch-device-connect',async()=>{
  if(deviceAuthBusy)return {ok:false,message:'Авторизация Twitch уже выполняется.'};
  deviceAuthBusy=true;
  try{
-  const device=await axios.post('https://id.twitch.tv/oauth2/device',new URLSearchParams({client_id:TWITCH_CLIENT_ID,scopes:'chat:read chat:edit channel:read:subscriptions bits:read'}),{timeout:15000,maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+  const device=await axios.post('https://id.twitch.tv/oauth2/device',new URLSearchParams({client_id:TWITCH_CLIENT_ID,scopes:'chat:read chat:edit channel:read:subscriptions bits:read moderator:read:followers'}),{timeout:15000,maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
   const d=device.data||{};if(!d.device_code||!d.user_code||!d.verification_uri)throw new Error('Twitch не вернул код устройства.');
   await shell.openExternal(d.verification_uri);
   if(win&&!win.isDestroyed())win.webContents.send('twitch-device-code',{userCode:d.user_code,verificationUri:d.verification_uri});
