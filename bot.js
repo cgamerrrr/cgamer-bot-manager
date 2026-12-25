@@ -1377,7 +1377,7 @@ async function connectTwitch(){
  if(!validation.ok)throw Error(validation.message||'Не удалось проверить Twitch OAuth из-за сетевой ошибки.');
  if(isShuttingDown)return;
  if (!eventSubClient && EVENTSUB_OAUTH) {
-  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,CHANNEL);
+  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,CHANNEL,['channel:read:subscriptions','bits:read','moderator:read:followers']);
   if(eventValidation.ok&&eventValidation.userId){
    const requiredScopes=['channel:read:subscriptions','bits:read','moderator:read:followers'];
    const missing=requiredScopes.filter(scope=>!eventValidation.scopes?.includes(scope));
