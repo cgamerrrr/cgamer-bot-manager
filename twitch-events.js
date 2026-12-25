@@ -10,7 +10,7 @@ const EVENT_TYPES = new Set([
 ]);
 
 function cleanText(value, max = 200) {
-  return String(value ?? '').replace(/[\\r\\n\\t]+/g, ' ').trim().slice(0, max);
+  return String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, max);
 }
 
 function safeCount(value, max = 1000000) {
