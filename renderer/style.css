@@ -139,3 +139,27 @@ html[data-theme=light] .welcome h2 span,html[data-theme=light] .text-btn{color:#
 @media(max-width:1180px){.event-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}.event-toolbar .event-search{grid-column:span 2}.event-toolbar .event-autoscroll{grid-column:auto}.event-export{grid-column:auto}}
 @media(max-width:900px){.event-toolbar{grid-template-columns:1fr 1fr}.event-toolbar .event-search{grid-column:1/-1}.event-toolbar .event-autoscroll{grid-column:auto}.event-export{grid-column:auto}}
 @media(max-width:520px){.event-toolbar{grid-template-columns:1fr}.event-toolbar .event-search,.event-toolbar .event-autoscroll,.event-export{grid-column:auto}.event-export{width:100%}}
+
+/* v1.24.0 — расширенный мультичат */
+.multichat-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.multichat-stat{display:grid;gap:6px;min-width:0;padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+.multichat-stat small{color:var(--muted);font-size:10px}
+.multichat-stat strong{font-size:19px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.multichat-toolbar{display:grid;grid-template-columns:minmax(130px,1fr) minmax(130px,1fr) minmax(180px,2fr) minmax(130px,1fr) auto;align-items:end;gap:10px;margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.multichat-toolbar label{display:grid;gap:6px;min-width:0;color:var(--muted);font-size:10px}
+.multichat-toolbar input,.multichat-toolbar select{width:100%;min-width:0;min-height:38px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:inherit}
+.multichat-actions{display:flex;gap:7px;flex-wrap:wrap}
+.multichat-actions .btn{min-height:38px;white-space:nowrap}
+.multi-chat-feed{height:min(58vh,620px);min-height:260px;display:flex;flex-direction:column;gap:0;padding:8px 12px}
+.multi-chat-row{padding:11px 5px;border-bottom:1px solid var(--line)}
+.multi-chat-row:last-child{border-bottom:0}
+.multi-chat-head{gap:9px;min-width:0;flex-wrap:wrap}
+.multi-chat-author-name{font-size:12px;overflow-wrap:anywhere}
+.multi-chat-head time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.multi-chat-message{font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.multi-chat-copy{margin-left:5px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--muted);font-size:9px;cursor:pointer;opacity:.8}
+.multi-chat-copy:hover{border-color:var(--purple);color:var(--text)}
+@media(max-width:1100px){.multichat-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}.multichat-search{grid-column:span 2}.multichat-actions{grid-column:1/-1}}
+@media(max-width:700px){.multichat-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.multichat-toolbar{grid-template-columns:1fr 1fr}.multichat-search{grid-column:1/-1}.multichat-actions{grid-column:1/-1}.multichat-actions .btn{flex:1}.multi-chat-head{align-items:center}}
+@media(max-width:420px){.multichat-toolbar{grid-template-columns:1fr}.multichat-search,.multichat-actions{grid-column:auto}.multichat-actions{display:grid;grid-template-columns:1fr 1fr}.multi-chat-feed{padding:6px 9px}}
+html[data-theme=light] .multichat-toolbar,html[data-theme=light] .multichat-stat{background:var(--panel)}
