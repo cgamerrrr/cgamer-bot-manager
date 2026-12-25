@@ -83,19 +83,38 @@ function managerEventSummary(event){
  }
 }
 function managerEventRow(event){
- const row=document.createElement('div');row.className='log-entry';
- const time=document.createElement('span');time.className='log-time';const parsed=Date.parse(event.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleTimeString('ru-RU'):'—';
- const type=document.createElement('span');type.className='log-level info';type.textContent=event.type;
- const message=document.createElement('span');message.className='log-message';message.textContent=managerEventSummary(event);
- row.append(time,type,message);return row;
+ const row=document.createElement('article');row.className='manager-event-card category-'+managerEventCategory(event);
+ const time=document.createElement('time');time.className='manager-event-time';const parsed=Date.parse(event.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Время неизвестно';
+ const type=document.createElement('span');type.className='manager-event-type';type.textContent=event.type;
+ const message=document.createElement('p');message.className='manager-event-message';message.textContent=managerEventSummary(event);
+ const header=document.createElement('div');header.className='manager-event-header';header.append(type,time);row.append(header,message);return row;
+}
+function managerEventCategory(event){
+ const type=String(event?.type||'');
+ if(type.startsWith('twitch.'))return 'twitch';
+ if(type.startsWith('chat.'))return 'chat';
+ if(type.includes('connection')||type.includes('platform'))return 'connections';
+ if(type.includes('analytics')||type==='metrics.updated')return 'analytics';
+ if(type==='log.created')return 'logs';
+ return 'system';
 }
 function renderManagerEvents(){
  const target=$('managerEventFeed');if(!target)return;
  const filter=$('managerEventFilter')?.value||'all';
- const rows=managerEventEntries.filter(event=>event.id>clearedManagerEventId&&(filter==='all'||event.type===filter));
- target.replaceChildren(...rows.slice(-500).map(managerEventRow));
- if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранному фильтру.'}));
- target.scrollTop=target.scrollHeight;
+ const category=$('managerEventCategory')?.value||'all';
+ const query=($('managerEventQuery')?.value||'').trim().toLocaleLowerCase('ru-RU');
+ const rows=managerEventEntries.filter(event=>{
+  if(event.id<=clearedManagerEventId)return false;
+  if(filter!=='all'&&event.type!==filter)return false;
+  if(category!=='all'&&managerEventCategory(event)!==category)return false;
+  if(query){const haystack=[event.type,managerEventSummary(event),JSON.stringify(event.payload||{})].join(' ').toLocaleLowerCase('ru-RU');if(!haystack.includes(query))return false;}
+  return true;
+ });
+ const total=managerEventEntries.filter(event=>event.id>clearedManagerEventId).length;
+ const count=$('managerEventCount');if(count)count.textContent=rows.length+' из '+total+' событий';
+ target.replaceChildren(...rows.slice().reverse().slice(0,500).map(managerEventRow));
+ if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранным фильтрам. Измени поиск или категорию.'}));
+ if($('managerEventAutoScroll')?.checked)target.scrollTop=0;
 }
 function renderViewerAnalytics(data){
  const target=$('viewerAnalytics');if(!target)return;
@@ -118,6 +137,8 @@ function addManagerEvent(event){
  renderManagerEvents();
 }
 $('managerEventFilter').onchange=renderManagerEvents;
+$('managerEventCategory').onchange=renderManagerEvents;
+$('managerEventQuery').oninput=renderManagerEvents;
 $('clearManagerEvents').onclick=()=>{clearedManagerEventId=Math.max(clearedManagerEventId,...managerEventEntries.map(event=>event.id));managerEventEntries=[];managerEventIds.clear();renderManagerEvents();};
 
 $('logLevel').onchange=renderLogs;$('logQuery').oninput=renderLogs;
