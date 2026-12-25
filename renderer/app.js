@@ -119,16 +119,21 @@ function renderManagerEvents(){
  const target=$('managerEventFeed');if(!target)return;
  const filter=$('managerEventFilter')?.value||'all';
  const category=$('managerEventCategory')?.value||'all';
+ const severityFilter=$('managerEventSeverityFilter')?.value||'all';
  const query=($('managerEventQuery')?.value||'').trim().toLocaleLowerCase('ru-RU');
  const rows=managerEventEntries.filter(event=>{
   if(event.id<=clearedManagerEventId)return false;
   if(filter!=='all'&&event.type!==filter)return false;
   if(category!=='all'&&managerEventCategory(event)!==category)return false;
+  if(severityFilter!=='all'&&managerEventSeverity(event)!==severityFilter)return false;
   if(query){const haystack=[event.type,managerEventSummary(event),JSON.stringify(event.payload||{})].join(' ').toLocaleLowerCase('ru-RU');if(!haystack.includes(query))return false;}
   return true;
  });
- const total=managerEventEntries.filter(event=>event.id>clearedManagerEventId).length;
- const count=$('managerEventCount');if(count)count.textContent=rows.length+' из '+total+' событий';
+ const visibleEvents=managerEventEntries.filter(event=>event.id>clearedManagerEventId);
+ const total=visibleEvents.length;
+ const errors=visibleEvents.filter(event=>managerEventSeverity(event)==='error').length;
+ const warnings=visibleEvents.filter(event=>managerEventSeverity(event)==='warning').length;
+ const count=$('managerEventCount');if(count)count.textContent=rows.length+' из '+total+' · ошибок: '+errors+' · предупреждений: '+warnings;
  target.replaceChildren(...rows.slice().reverse().slice(0,500).map(managerEventRow));
  if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранным фильтрам. Измени поиск или категорию.'}));
  if($('managerEventAutoScroll')?.checked)target.scrollTop=0;
@@ -155,7 +160,16 @@ function addManagerEvent(event){
 }
 $('managerEventFilter').onchange=renderManagerEvents;
 $('managerEventCategory').onchange=renderManagerEvents;
+$('managerEventSeverityFilter').onchange=renderManagerEvents;
 $('managerEventQuery').oninput=renderManagerEvents;
+$('exportManagerEvents').onclick=()=>{
+ const events=managerEventEntries.filter(event=>event.id>clearedManagerEventId);
+ const blob=new Blob([JSON.stringify(events,null,2)],{type:'application/json;charset=utf-8'});
+ const url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download='cgamer-events-'+new Date().toISOString().slice(0,10)+'.json';
+ document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+ toast('Экспортировано событий: '+events.length);
+};
 $('managerEventFeed').addEventListener('click',event=>{const card=event.target.closest('[data-event-id]');if(card)showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));});
 $('managerEventFeed').addEventListener('keydown',event=>{if(event.key!=='Enter'&&event.key!==' ')return;const card=event.target.closest('[data-event-id]');if(card){event.preventDefault();showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));}});
 $('managerEventDetailsClose').onclick=()=>{$('managerEventDetails').hidden=true;};
