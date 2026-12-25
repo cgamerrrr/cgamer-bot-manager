@@ -1,6 +1,9 @@
 name: Build and publish Windows installer
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     tags:
       - "v*"
@@ -42,7 +45,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          prerelease: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/CGamer-Bot-Manager-Setup-*.exe
             dist/CGamer-Bot-Manager-Setup-*.exe.blockmap
