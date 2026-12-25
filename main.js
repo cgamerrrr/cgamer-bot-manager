@@ -387,7 +387,7 @@ safeHandle('stats-export',async()=>{const stats=readDailyStats(path.join(dataDir
 safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAccounts.connect(input.platform,input);if(result.ok)clearPlatformChat(input.platform);return result;});
 safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input);if(result.ok)publishPlatforms();return result;});
 safeHandle('channel-remove',(_e,id)=>{const result=channelRegistry.remove(id);if(result.ok)publishPlatforms();return result;});
-safeHandle('youtube-connect',async(_e,input={})=>{const result=await youtubeAccounts.beginAuth(input);if(result.ok){try{await shell.openExternal(result.authUrl);return {ok:true,message:'Браузер Google открыт. Заверши вход и вернись в приложение.'};}catch{return {ok:false,message:'Не удалось открыть браузер Google.'};}}return result;});
+safeHandle('youtube-connect',(_e,input={})=>youtubeAccounts.beginAuth(input));
 safeHandle('youtube-chat-start',()=>youtubeAccounts.startChat());
 safeHandle('youtube-chat-stop',()=>youtubeAccounts.stopChat());
 safeHandle('youtube-chat-send',(_e,text)=>youtubeAccounts.send(text));
@@ -396,7 +396,7 @@ safeHandle('kick-stop',()=>platformAccounts.stop());
 safeHandle('kick-subscribe',()=>platformAccounts.subscribe());
 safeHandle('kick-send',(_e,text)=>platformAccounts.send(text));
 safeHandle('platform-open',(_e,platform)=>{
- const urls={kick:'https://kick.com/',vk:'https://live.vkvideo.ru/',kickDocs:'https://docs.kick.com/',vkDocs:'https://dev.live.vkvideo.ru/docs/'};
+ const urls={kick:'https://kick.com/',vk:'https://live.vkvideo.ru/',kickDocs:'https://docs.kick.com/',vkDocs:'https://dev.live.vkvideo.ru/docs/',youtubeDocs:'https://developers.google.com/youtube/v3/live/getting-started'};
  if(!Object.hasOwn(urls,platform))return {ok:false,message:'Неизвестная платформа.'};
  const channel=platform==='vk'?channelName(platformAccounts.snapshot().vk.channel):'';
  return shell.openExternal(urls[platform]+(channel?encodeURIComponent(channel):''));
