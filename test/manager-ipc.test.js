@@ -48,9 +48,16 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal((await call('bot-start')).ok,false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).providerKeys.deepl,Buffer.from('provider-secret').toString('base64'));
  }finally{
-  app.emit('before-quit',{preventDefault(){}});
+  // Invoke the exact main-process handler: other mocked Electron listeners must not
+  // intercept the lifecycle event and make this test depend on listener ordering.
+  const mainShutdownHandler=app.listeners('before-quit').find(listener=>{
+   const source=Function.prototype.toString.call(listener);
+   return source.includes('quitReady')&&source.includes('stopAndWait');
+  });
+  assert.ok(mainShutdownHandler,'main shutdown handler should remain registered');
+  mainShutdownHandler.call(app,{preventDefault(){}});
   // A second quit request must complete shutdown even if an earlier async stop is still pending.
-  if(!quitCalled)app.emit('before-quit',{preventDefault(){}});
+  if(!quitCalled)mainShutdownHandler.call(app,{preventDefault(){}});
   const shutdownDeadline=Date.now()+10000;
   while(!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
   try{
