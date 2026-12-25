@@ -1163,10 +1163,11 @@ client.on('message', async (channel, tags, message, self) => {
     return;
   }
 
+  // Apply local moderation before metrics, chat forwarding, XP and translation.
+  if(!automation.chat(username,text,tags))return;
   metric('messages');
   if(!participantNames.has(username)){participantNames.add(username);if(participantNames.size>50000)participantNames.delete(participantNames.values().next().value);stats.participants=participantNames.size;}
   if(process.connected)process.send({type:'chat',entry:{username,text,channel:String(channel).replace(/^#/,'')}},()=>{});
-  if(!automation.chat(username,text,tags))return;
   // Опыт начисляется только за обычные сообщения, не чаще одного раза в минуту.
   if (!text.startsWith('!')) {
     awardChatXP(username);
