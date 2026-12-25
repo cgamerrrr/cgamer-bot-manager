@@ -23,7 +23,12 @@ Microsoft Store принимает AppX и MSIX-пакеты, автоматич
 
 В Partner Center откройте идентификаторы приложения (App identity) и найдите **Package/Identity Name** и **Publisher**. Сверьте их с `build.appx.identityName` и `build.appx.publisher` в `package.json`.
 
-Сейчас в репозитории стоит предварительное значение `cgamer-bot-manager`. Оно не считается подтверждённым идентификатором Store. Перед отправкой пакета задайте точные значения **Package/Identity Name** и **Publisher**, выданные Partner Center. `publisherDisplayName` — отображаемое имя автора и не заменяет поле `publisher`.
+Для CGamer Bot Manager значения из Partner Center уже внесены в `package.json`:
+- `identityName`: `cgamer.CGamerBotManager`
+- `publisher`: `CN=805049DB-0D8E-40C7-B180-96EB9E01A0DB`
+- `publisherDisplayName`: `cgamer__`
+
+Не изменяйте эти поля на произвольные значения: они должны точно совпадать с идентификационными данными приложения в Partner Center.
 
 ## Сборка AppX через GitHub Actions
 
