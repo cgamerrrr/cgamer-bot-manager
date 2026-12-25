@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const METRICS=['messages','participants','commands','translations','subscriptions','resubscriptions','giftedSubscriptions','giftBombs','cheers','bits','raids','raidViewers'];
+const METRICS=['messages','participants','commands','translations','follows','subscriptions','resubscriptions','giftedSubscriptions','giftBombs','cheers','bits','raids','raidViewers'];
 const ADDITIVE_METRICS=['messages','commands','translations'];
 const EVENT_DELTAS={
  'twitch.subscription':event=>({subscriptions:1}),
@@ -9,7 +9,8 @@ const EVENT_DELTAS={
  'twitch.subscription.gift':event=>({giftedSubscriptions:1}),
  'twitch.subscription.gift-bomb':event=>({giftBombs:1}),
  'twitch.cheer':event=>({cheers:1,bits:safeCount(event.payload?.bits,100000000)}),
- 'twitch.raid':event=>({raids:1,raidViewers:safeCount(event.payload?.viewers,1000000)})
+ 'twitch.raid':event=>({raids:1,raidViewers:safeCount(event.payload?.viewers,1000000)}),
+ 'twitch.follow':event=>({follows:1})
 };
 function safeCount(value,max=100000000){const n=Number(value);return Number.isSafeInteger(n)&&n>=0&&n<=max?n:0;}
 function readDailyStats(file){try{const value=JSON.parse(fs.readFileSync(file,'utf8'));return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}
