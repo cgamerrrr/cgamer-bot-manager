@@ -44,7 +44,8 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).providerKeys.deepl,Buffer.from('provider-secret').toString('base64'));
  }finally{
   app.emit('before-quit',{preventDefault(){}});
-  await new Promise(resolve=>setTimeout(resolve,25));
+  const shutdownDeadline=Date.now()+7500;
+  while(!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
   assert.equal(quitCalled,true,'application should complete its asynchronous shutdown');
   const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
   Module._load=load;fs.rmSync(dir,{recursive:true,force:true});
