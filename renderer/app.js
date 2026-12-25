@@ -151,6 +151,14 @@ function renderMetrics(m){latestMetrics=m||{};
  $('statLatency').textContent=Number.isFinite(m?.latency)?m.latency+' мс':'—';renderUptime();}
 function renderUptime(){const n=latestMetrics.connectionSince?Math.floor(Math.max(0,Date.now()-latestMetrics.connectionSince)/1000):null;$('statUptime').textContent=n===null?'—':Math.floor(n/3600)+'ч '+Math.floor(n%3600/60)+'м';}
 setInterval(renderUptime,1000);window.cgamer.onMetrics(renderMetrics);
+function renderDailyStats(rows){
+ const target=$('dailyStats');if(!target)return;const entries=Object.entries(rows||{}).sort(([a],[b])=>b.localeCompare(a));
+ if(!entries.length){target.textContent='История появится после получения статистики от бота.';return;}
+ const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');
+ for(const label of ['Дата','Сообщения','Участники','Команды','Переводы']){const th=document.createElement('th');th.textContent=label;head.append(th);}table.append(head);
+ for(const [day,values] of entries){const row=document.createElement('tr');const date=document.createElement('td');date.textContent=day;row.append(date);for(const key of ['messages','participants','commands','translations']){const cell=document.createElement('td');cell.textContent=Number(values[key]||0).toLocaleString('ru-RU');row.append(cell);}table.append(row);}target.replaceChildren(table);
+}
+$('exportStats').onclick=async()=>{try{const r=await window.cgamer.exportStats();toast(r.message);}catch{toast('Не удалось экспортировать статистику.');}};
 function renderFaults(rows){const el=$('faultHistory');if(!rows?.length){el.textContent='Нет сохранённых сбоев.';return;}el.replaceChildren(...rows.slice().reverse().map(r=>{const row=document.createElement('div');row.className='fault-row';const time=document.createElement('span');time.textContent=new Date(r.time).toLocaleString('ru-RU');const name=document.createElement('b');name.textContent=({crash:'Аварийное завершение',disconnected:'Разрыв соединения','auth-error':'Ошибка авторизации'})[r.kind]||'Сбой';row.append(name,time);return row;}));}
 $('refreshFaults').onclick=async()=>{try{renderFaults(await window.cgamer.getFaults());}catch{toast('Не удалось прочитать историю.');}};
 $('findSetting').onclick=()=>{const q=$('settingsSearch').value.trim().toLowerCase();if(!q)return;for(const el of $('page-settings').querySelectorAll('label,.setting-title,.data-actions')){if(el.textContent.toLowerCase().includes(q)){el.scrollIntoView({behavior:'smooth',block:'center'});el.querySelector('input,select,button')?.focus({preventScroll:true});return;}}toast('Настройка не найдена.');};
@@ -227,7 +235,7 @@ window.cgamer.initial().then(data => {
   updateStatus(data.status); updateUpdateUI(data.update);
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
-  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
+  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderDailyStats(data.dailyStats||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
   $('appVersion').textContent = `Версия ${data.version}`;
   $('currentVersion').textContent = `Установленная версия: ${data.version}`;
   $('autoStartBot').checked = data.settings.autoStartBot;

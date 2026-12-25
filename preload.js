@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   twitchDiagnostic: ()=>ipcRenderer.invoke('twitch-diagnostic'),
   settingsBackup: ()=>ipcRenderer.invoke('settings-backup'),
   initial: () => ipcRenderer.invoke('get-initial'),
+  exportStats: () => ipcRenderer.invoke('stats-export'),
   start: () => ipcRenderer.invoke('bot-start'),
   stop: () => ipcRenderer.invoke('bot-stop'),
   saveSettings: value => ipcRenderer.invoke('settings-save', value),

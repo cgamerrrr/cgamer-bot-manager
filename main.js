@@ -17,6 +17,7 @@ const { normalizeRuntime, COMMAND_GROUPS }=require('./runtime-config');
 const { normalizeProvider, endpoint }=require('./translation-providers');
 const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
+const { recordDailySnapshot, readDailyStats, toCsv } = require('./stream-statistics');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -237,7 +238,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     child.on('message', message => {
       if(child!==bot)return;
       if(message?.type==='chat'){if(!stoppingByUser&&!twitchSigningOut)publishChat('twitch',message.entry);return;}
-      if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;sendMetrics();return;}
+      if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;try{recordDailySnapshot(path.join(dataDir,'stream-statistics.json'),metrics);}catch{log('warn','Не удалось сохранить дневную статистику.');}sendMetrics();return;}
       if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
       if(message?.type==='connection'){if(!stoppingByUser)handleConnection(message.state,message.detail);return;}
       if(message?.type !== 'translation' || !message.entry) return;
@@ -350,11 +351,12 @@ function safeHandle(channel,handler){
 safeHandle('get-initial', () => ({
   version: app.getVersion(), status: botStatus(), update: updates.getState(),
   logs: logBuffer, translations: translationBuffer, languages: LANGUAGES,metrics:{...metrics,connectionSince},faults,
-  managerEvents:managerEvents.getHistory(),
+  managerEvents:managerEvents.getHistory(), dailyStats:readDailyStats(path.join(dataDir,'stream-statistics.json')),
   settings: {...preferences(settings),hasToken:!!settings.oauthEncrypted,hasProviderKey:!!settings.providerKeys?.[settings.translationProvider]},
 
   profileFile: profilesPath, commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
 }));
+safeHandle('stats-export',async()=>{const stats=readDailyStats(path.join(dataDir,'stream-statistics.json'));const result=await dialog.showSaveDialog(win,{title:'Экспорт статистики',defaultPath:'cgamer-stream-statistics.csv',filters:[{name:'CSV',extensions:['csv']}]});if(result.canceled||!result.filePath)return {ok:false,message:'Экспорт отменён.'};fs.writeFileSync(result.filePath,toCsv(stats),'utf8');return {ok:true,message:'Статистика экспортирована в CSV.'};});
 safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAccounts.connect(input.platform,input);if(result.ok)clearPlatformChat(input.platform);return result;});
 safeHandle('kick-start',()=>platformAccounts.start());
 safeHandle('kick-stop',()=>platformAccounts.stop());
