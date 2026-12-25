@@ -26,6 +26,7 @@ test('history is bounded, cursor-safe, and supports an empty result',()=>{
   assert.equal(bus.size,2);
   assert.deepEqual(bus.getHistory().map(event=>event.id),[2,3]);
   assert.deepEqual(bus.getHistory({afterId:3}),[]);
+  assert.deepEqual(bus.getHistory({limit:0}),[]);
   assert.deepEqual(bus.getHistory({afterId:-10}).map(event=>event.id),[2,3]);
 });
 
@@ -37,6 +38,7 @@ test('payload is copied and validated; invalid event types are rejected',()=>{
   assert.equal(event.payload.nested.value,1);
   assert.equal(Object.isFrozen(event),true);
   assert.equal(Object.isFrozen(event.payload),true);
+  assert.equal(Object.isFrozen(event.payload.nested),true);
   assert.throws(()=>bus.publish('Invalid Type'),TypeError);
   assert.throws(()=>bus.publish('bad',[]),TypeError);
   assert.throws(()=>bus.subscribe('not a function'),TypeError);
