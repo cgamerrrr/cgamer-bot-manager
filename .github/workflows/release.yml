@@ -45,7 +45,7 @@ jobs:
         run: npx electron-builder --win nsis --x64 --publish never
 
       - name: Build Microsoft Store AppX package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_appx == true }}
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.build_appx == true) }}
         run: npm run build:store
 
       - name: Upload Microsoft Store package
