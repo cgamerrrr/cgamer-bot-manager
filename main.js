@@ -643,7 +643,13 @@ app.whenReady().then(() => {
 });
 app.on('before-quit', e => {
  if(quitReady)return;
- e.preventDefault();if(quitting)return;
+ e.preventDefault();
+ if(quitting){
+  flushJournal();
+  quitReady=true;
+  app.quit();
+  return;
+ }
  quitting=true;
  let shutdownFinished=false;
  const finishShutdown=()=>{
