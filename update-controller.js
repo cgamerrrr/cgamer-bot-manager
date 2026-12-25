@@ -68,7 +68,9 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
     if (!app.isPackaged) { update('dev', 'Проверка обновлений доступна только в установленной версии.'); return; }
     updater.autoDownload = true;
     updater.autoInstallOnAppQuit = false;
-    updater.allowPrerelease = true;
+    // Keep stable installs on GitHub's /releases/latest endpoint.
+    // Enabling prereleases switches electron-updater to the Releases Atom feed,
+    // which can resolve an unsuitable release and produce broken asset URLs.
     updater.allowDowngrade = false;
     updater.disableWebInstaller = true;
     const baseSupports = updater.isUpdateSupported;

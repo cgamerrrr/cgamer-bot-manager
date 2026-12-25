@@ -33,7 +33,7 @@ test('auto at start+6h, duplicate check blocked, download progress then install'
   assert.equal(updater.autoDownload,true);
   assert.equal(updater.autoInstallOnAppQuit,false);
   assert.equal(updater.allowDowngrade,false);
-  assert.equal(updater.allowPrerelease,true);
+  assert.notEqual(updater.allowPrerelease,true);
   assert.equal(updater.isUpdateSupported({version:'1.2.2-beta.0'}),true);
   assert.equal(f.stats().scheduled.ms,CHECK_INTERVAL_MS);
   controller.check();
