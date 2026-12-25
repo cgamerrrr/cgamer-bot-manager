@@ -134,6 +134,7 @@ let eventSubClient = null;
 let eventSubActive = false;
 const publishTwitchEvent = event => {
   if (process.connected && !isShuttingDown) process.send({ type: 'twitch-event', event }, () => {});
+  automation.event(event);
 };
 attachTwitchEvents(client, event => {
   if (!eventSubActive) publishTwitchEvent(event);
