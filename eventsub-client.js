@@ -17,7 +17,10 @@ function count(value, max = 1000000) {
   return Number.isSafeInteger(n) && n >= 0 && n <= max ? n : 0;
 }
 function mapNotification(type, data = {}) {
-  const base = { channel: clean(data.broadcaster_user_login, 25).toLowerCase() };
+  const channelLogin = type === 'channel.raid'
+    ? (data.to_broadcaster_user_login || data.broadcaster_user_login)
+    : data.broadcaster_user_login;
+  const base = { channel: clean(channelLogin, 25).toLowerCase() };
   if (!base.channel) return null;
   switch (type) {
     case 'channel.subscribe':
