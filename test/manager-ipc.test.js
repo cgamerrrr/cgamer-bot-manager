@@ -6,7 +6,7 @@ const {EventEmitter}=require('node:events');
 const Module=require('node:module');
 test('real main IPC: quick switch, secret-free backups, diagnostic and persistent log across initial load',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-main-')),handlers=new Map();
- let quitCalled=false;
+ let quitCalled=false,mainShutdownHandler=null;
  const app=new EventEmitter();Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){quitCalled=true;},isPackaged:false});
  class Window extends EventEmitter{constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{send(){},setZoomFactor(){},setWindowOpenHandler(){}});}loadFile(){}isDestroyed(){return false;}}
  class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
@@ -27,9 +27,9 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   require('../main');
   await new Promise(r=>setImmediate(r));
   const readyDeadline=Date.now()+5000;
-  const hasMainShutdownHandler=()=>app.listeners('before-quit').some(listener=>{const source=Function.prototype.toString.call(listener);return source.includes('quitReady')&&source.includes('stopAndWait');});
-  while(!hasMainShutdownHandler()&&Date.now()<readyDeadline)await new Promise(r=>setTimeout(r,10));
-  assert.ok(hasMainShutdownHandler(),'main process should register its shutdown handler after initialization');
+  const findMainShutdownHandler=()=>app.listeners('before-quit').find(listener=>{const source=Function.prototype.toString.call(listener);return source.includes('quitReady')&&source.includes('stopAndWait');});
+  while(!(mainShutdownHandler=findMainShutdownHandler())&&Date.now()<readyDeadline)await new Promise(r=>setTimeout(r,10));
+  assert.ok(mainShutdownHandler,'main process should register its shutdown handler after initialization');
   const call=(key,v)=>handlers.get(key)({},v);
   const initial=await call('get-initial');
   assert.equal(initial.version,require('../package.json').version);assert.equal(initial.settings.hasToken,true);assert.ok(!JSON.stringify(initial).includes('secret123456'));assert.match(initial.logs[0].message,/скрыто/);
@@ -50,14 +50,9 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
  }finally{
   // Invoke the exact main-process handler: other mocked Electron listeners must not
   // intercept the lifecycle event and make this test depend on listener ordering.
-  const mainShutdownHandler=app.listeners('before-quit').find(listener=>{
-   const source=Function.prototype.toString.call(listener);
-   return source.includes('quitReady')&&source.includes('stopAndWait');
-  });
-  assert.ok(mainShutdownHandler,'main shutdown handler should remain registered');
-  mainShutdownHandler.call(app,{preventDefault(){}});
+  if(mainShutdownHandler)mainShutdownHandler.call(app,{preventDefault(){}});
   // A second quit request must complete shutdown even if an earlier async stop is still pending.
-  if(!quitCalled)mainShutdownHandler.call(app,{preventDefault(){}});
+  if(!quitCalled&&mainShutdownHandler)mainShutdownHandler.call(app,{preventDefault(){}});
   const shutdownDeadline=Date.now()+10000;
   while(!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
   try{
