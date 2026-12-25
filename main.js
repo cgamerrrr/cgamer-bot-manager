@@ -42,8 +42,21 @@ let connectionDetail={};
 let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
 let metrics={}, lastMetricSample=null, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
 const managerEvents=createEventBus({maxHistory:500});
+function safeManagerEvent(event){
+ try{const safe=JSON.parse(redact(JSON.stringify(event),secretValues));return JSON.stringify(safe).length<=24000?safe:null;}catch{return null;}
+}
+function flushManagerEvents(){
+ clearTimeout(managerEventTimer);managerEventTimer=null;
+ try{const history=managerEvents.getHistory().map(safeManagerEvent).filter(Boolean);atomicJson(managerEventPath,{format:'cgamer-manager-events',schema:1,events:history});managerEventWriteWarned=false;}
+ catch{if(!managerEventWriteWarned){managerEventWriteWarned=true;log('warn','Не удалось сохранить историю центра событий. Проверь доступное место и права записи.');}}
+}
+function queueManagerEvents(){if(managerEventTimer===null)managerEventTimer=setTimeout(flushManagerEvents,1200);}
+function restoreManagerEvents(){
+ try{if(!fs.existsSync(managerEventPath))return;const saved=readJson(managerEventPath,12*1024*1024);if(saved?.format!=='cgamer-manager-events'||saved.schema!==1||!Array.isArray(saved.events))return;managerEvents.restore(saved.events.map(item=>safeManagerEvent(item)).filter(Boolean));}
+ catch{log('warn','Не удалось восстановить историю центра событий; будет создана новая история.');}
+}
 function emitManagerEvent(type,payload={}){
- const event=managerEvents.publish(type,payload);
+ const event=managerEvents.publish(type,payload);queueManagerEvents();
  if(win&&!win.isDestroyed())win.webContents.send('manager-event',event);
  return event;
 }
@@ -64,6 +77,8 @@ const MAX_AUTO_BACKUPS = 7;
 const dataDir = app.getPath('userData');
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
+const managerEventPath=path.join(dataDir,'manager-events.json');
+let managerEventTimer=null,managerEventWriteWarned=false;
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
@@ -161,6 +176,7 @@ function loadSettings() {
   settings.activeEventSubUsername=String(settings.activeEventSubUsername||settings.eventsubAccounts[0]?.username||'').toLowerCase();
   try{faults=readJson(faultPath()).filter(x=>['auth-error','disconnected','crash'].includes(x.kind)).slice(-100);}catch{faults=[];}
   refreshSecrets();
+  restoreManagerEvents();
   for(const name of ['settings-previous.json','settings-before-update.json','settings-before-import.json']){
    const file=path.join(dataDir,name);
    try{if(fs.existsSync(file)){const old=readJson(file);if(old?.format!=='cgamer-preferences')atomicJson(file,safePreferences(old,secretValues));}}catch{log('warn','Не удалось обновить формат старой копии настроек.');}
@@ -370,7 +386,7 @@ const updates = createUpdateController({
     if(fs.existsSync(profilesPath)&&!createAutomaticBackup())throw Error('Не удалось создать проверенную копию профилей; установка отменена.');
     atomicJson(path.join(dataDir,'settings-before-update.json'),safePreferences(settings,secretValues));
     if(!automaticSettingsBackup())throw Error('Не удалось создать копию настроек; установка отменена.');
-    flushJournal();
+    flushJournal();flushManagerEvents();
     platformAccounts?.shutdown();quitting=true;quitReady=true;
   }
 });
@@ -646,7 +662,7 @@ app.on('before-quit', e => {
  if(quitReady){app.quit();return;}
  e.preventDefault();
  if(quitting){
-  try{flushJournal();}finally{quitReady=true;app.quit();}
+  try{flushJournal();flushManagerEvents();}finally{quitReady=true;app.quit();}
   return;
  }
  quitting=true;
@@ -654,7 +670,7 @@ app.on('before-quit', e => {
  const finishShutdown=()=>{
   if(shutdownFinished)return;
   shutdownFinished=true;clearTimeout(shutdownFallback);
-  flushJournal();
+  flushJournal();flushManagerEvents();
   try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}
   quitReady=true;app.quit();
  };
