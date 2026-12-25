@@ -76,3 +76,29 @@ test('real bot message handler and child IPC: settings live, chat and manager ou
 
 
 });
+
+test('accepted ordinary chat earns XP once per minute while repeated messages are throttled', {timeout:15000}, async(t)=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-xp-'));
+ const child=fork(path.resolve(__dirname,'../bot.js'),[],{
+  execArgv:['-r',path.resolve(__dirname,'fixtures/mock-bot-deps.cjs')],
+  env:{...process.env,TWITCH_OAUTH:'oauth:test',DATA_FILE:path.join(dir,'fish_data.json'),PORT:'0',HOST:'127.0.0.1',CGAMER_AUTO_TRANSLATE:'false',CGAMER_TRANSLATION_TARGET:'ru'},
+  stdio:['ignore','pipe','pipe','ipc']
+ });
+ const messages=[];let logs='';
+ child.on('message',msg=>messages.push(msg));
+ child.stdout.on('data',d=>{logs+=d;});child.stderr.on('data',d=>{logs+=d;});
+ const until=async predicate=>{for(let i=0;i<300;i++){const result=predicate();if(result)return result;await new Promise(r=>setTimeout(r,40));}throw Error('Timed out. Child output: '+logs);};
+ const send=msg=>new Promise((resolve,reject)=>child.send(msg,err=>err?reject(err):resolve()));
+ t.after(async()=>{
+  if(child.exitCode===null&&child.signalCode===null){const exiting=once(child,'exit');child.kill('SIGTERM');await exiting;}
+  fs.rmSync(dir,{recursive:true,force:true});
+ });
+ await until(()=>logs.includes('Подключено к Twitch'));
+ await until(()=>messages.some(x=>x.type==='room-status'&&x.joined===true));
+ await send({type:'test-chat',username:'xpviewer',text:'Первое обычное сообщение'});
+ await send({type:'test-chat',username:'xpviewer',text:'Второе сообщение в течение минуты'});
+ await send({type:'test-chat',username:'xpviewer',text:'!profile'});
+ const output=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('@xpviewer:')));
+ assert.match(output.text,/XP 5\/100/);
+ assert.match(output.text,/уровень 1/);
+});
