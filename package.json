@@ -11,7 +11,7 @@
     "build": "npm test && npm run build:bot && electron-builder --win nsis --x64 --publish never",
     "test": "node --test test/*.test.js",
     "verify:release": "node scripts/verify-release.js",
-    "build:store": "npm run build:bot && electron-builder --win msix --x64 --publish never"
+    "build:store": "npm run build:bot && electron-builder --win appx --x64 --publish never"
   },
   "dependencies": {
     "axios": "^1.7.9",
@@ -95,11 +95,10 @@
     "toolsets": {
       "winCodeSign": "1.1.0"
     },
-    "msix": {
+    "appx": {
       "identityName": "cgamer-bot-manager",
       "publisherDisplayName": "CGamer",
       "displayName": "CGamer Bot Manager",
-      "createMsixupload": true,
       "languages": [
         "en-US",
         "ru-RU"
