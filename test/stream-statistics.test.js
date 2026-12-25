@@ -52,10 +52,13 @@ test('Twitch event analytics persist subscriptions, gifts, Bits and raids by day
    raids:totals.raids,
    raidViewers:totals.raidViewers
   },{subscriptions:1,resubscriptions:1,giftedSubscriptions:1,giftBombs:1,cheers:1,bits:250,raids:1,raidViewers:42});
-  assert.equal(recordTwitchEvent(file,{type:'twitch.follow',payload:{}},day),null);
+  const followTotals=recordTwitchEvent(file,{type:'twitch.follow',payload:{username:'newviewer'}},day);
+  assert.equal(followTotals.follows,1);
+  assert.equal(recordTwitchEvent(file,{type:'twitch.follow',payload:{}},day).follows,2);
   assert.equal(readDailyStats(file)['2026-12-25'].bits,250);
+  assert.equal(readDailyStats(file)['2026-12-25'].follows,2);
   const csv=toCsv(readDailyStats(file));
-  assert.match(csv,/subscriptions;resubscriptions;giftedSubscriptions;giftBombs;cheers;bits;raids;raidViewers/);
+  assert.match(csv,/follows;subscriptions;resubscriptions;giftedSubscriptions;giftBombs;cheers;bits;raids;raidViewers/);
   assert.match(csv,/2026-12-25;0;0;0;0;1;1;1;1;1;250;1;42/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
