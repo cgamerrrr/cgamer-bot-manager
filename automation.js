@@ -13,7 +13,7 @@ function normalizeAutomation(input={}){
  }
  const timers=(Array.isArray(input.timers)?input.timers.slice(0,10):[]).map(row=>({text:safeMessage(row?.text),minutes:clamp(row?.minutes,2,1440,10),minMessages:clamp(row?.minMessages,0,1000,5),activityWindow:clamp(row?.activityWindow,1,60,5),enabled:row?.enabled===true})).filter(row=>row.text&&!/^[!/]/.test(row.text));
  const commandRoles={};for(const [k,v] of Object.entries(input.commandRoles||{}))if(reserved.has(k)&&roles.includes(v))commandRoles[k]=v;
- const blockedWords=[...new Set((Array.isArray(input.blockedWords)?input.blockedWords:[]).map(x=>String(x||'').trim().toLocaleLowerCase('ru-RU').slice(0,60)).filter(x=>x&&!/[\\x00-\\x1f\\x7f]/.test(x)))].slice(0,50);
+ const blockedWords=[...new Set((Array.isArray(input.blockedWords)?input.blockedWords:[]).map(x=>String(x||'').trim().toLocaleLowerCase('ru-RU').slice(0,60)).filter(x=>x&&!/[\x00-\x1f\x7f]/.test(x)))].slice(0,50);
  return {customCommands,timers,commandRoles,blockedWords,wordFilterEnabled:input.wordFilterEnabled===true,commandsEnabled:input.commandsEnabled!==false,timersEnabled:input.timersEnabled!==false,antiSpam:input.antiSpam===true,ignoreLinks:input.ignoreLinks===true,greetEnabled:input.greetEnabled===true,greetText:safeMessage(input.greetText)||'Привет, @{user}! Добро пожаловать!'};
 }
 function allowedRole(role,tags={},user='',channel=''){
