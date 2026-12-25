@@ -2,7 +2,6 @@
 
 **CGamer Bot Manager** — Windows-приложение для управления Twitch-ботом и инструментами стрима: чатом, командами, экономикой зрителей, наградами, переводами, статистикой, событиями и автоматизацией.
 
-<text></text>
 **Актуальная версия: 1.13.0 (Beta).** Релиз опубликован; установщик и метаданные автообновления доступны в GitHub Releases.
 
 [📦 Скачать последнюю версию](https://github.com/cgamerrrr/cgamer-bot-manager/releases/latest) · [⚙️ Настройка Twitch](TWITCH_SETUP.md) · [❓ FAQ](FAQ.md) · [🌐 Настройка платформ](PLATFORMS_SETUP.md) · [📝 История изменений](CHANGELOG.md) · [📄 MIT License](LICENSE)
