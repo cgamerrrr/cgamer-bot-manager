@@ -13,7 +13,8 @@ function normalizeAutomation(input={}){
  }
  const timers=(Array.isArray(input.timers)?input.timers.slice(0,10):[]).map(row=>({text:safeMessage(row?.text),minutes:clamp(row?.minutes,2,1440,10),minMessages:clamp(row?.minMessages,0,1000,5),activityWindow:clamp(row?.activityWindow,1,60,5),enabled:row?.enabled===true})).filter(row=>row.text&&!/^[!/]/.test(row.text));
  const commandRoles={};for(const [k,v] of Object.entries(input.commandRoles||{}))if(reserved.has(k)&&roles.includes(v))commandRoles[k]=v;
- return {customCommands,timers,commandRoles,commandsEnabled:input.commandsEnabled!==false,timersEnabled:input.timersEnabled!==false,antiSpam:input.antiSpam===true,ignoreLinks:input.ignoreLinks===true,greetEnabled:input.greetEnabled===true,greetText:safeMessage(input.greetText)||'Привет, @{user}! Добро пожаловать!'};
+ const blockedWords=[...new Set((Array.isArray(input.blockedWords)?input.blockedWords:[]).map(x=>String(x||'').trim().toLocaleLowerCase('ru-RU').slice(0,60)).filter(x=>x&&!/[\\x00-\\x1f\\x7f]/.test(x)))].slice(0,50);
+ return {customCommands,timers,commandRoles,blockedWords,wordFilterEnabled:input.wordFilterEnabled===true,commandsEnabled:input.commandsEnabled!==false,timersEnabled:input.timersEnabled!==false,antiSpam:input.antiSpam===true,ignoreLinks:input.ignoreLinks===true,greetEnabled:input.greetEnabled===true,greetText:safeMessage(input.greetText)||'Привет, @{user}! Добро пожаловать!'};
 }
 function allowedRole(role,tags={},user='',channel=''){
  const owner=user===channel||tags.badges?.broadcaster==='1';
@@ -27,6 +28,13 @@ function renderTemplate(template,{user='',channel='',args=[],uptime=0}={}){
  for(let i=1;i<=9;i++)values['arg'+i]=args[i-1]||'';
  const result=safeMessage(String(template).replace(/\{(user|channel|args|arg[1-9]|uptime)\}/g,(_,key)=>values[key]));
  return !result||/^[!/.]/.test(result)?'':result;
+}
+function containsBlockedWord(text,words=[]){
+ const value=String(text||'');
+ return words.some(word=>{
+  const escaped=String(word).replace(/[.*+?^${}()|[\\]\\\\]/g,'\\function createAutomation({now=Date.now,initial={},send=()=>{},channel='',record=()=>{},onError=()=>{}}={}){').replace(/\\s+/g,'\\s+');
+  return new RegExp('(^|[^\\p{L}\\p{N}_])'+escaped+'(?=$|[^\\p{L}\\p{N}_])','iu').test(value);
+ });
 }
 function createAutomation({now=Date.now,initial={},send=()=>{},channel='',record=()=>{},onError=()=>{}}={}){
  let config=normalizeAutomation(initial),online=false,connectedAt=0,lastGreeting=-Infinity,lastTimer=-Infinity;
@@ -43,6 +51,7 @@ function createAutomation({now=Date.now,initial={},send=()=>{},channel='',record
   recent.delete(user);recent.set(user,{text:text.toLowerCase(),time:stamp});
   while(recent.size>5000)recent.delete(recent.keys().next().value);
   if(config.antiSpam&&((prev&&prev.text===text.toLowerCase()&&stamp-prev.time<15000)||/(.)\1{6,}/u.test(text)||(config.ignoreLinks&&/(https?:\/\/|www\.|discord\.gg\/)/i.test(text)))){record('ignored');return false;}
+  if(config.wordFilterEnabled&&containsBlockedWord(text,config.blockedWords)){record('ignored');return false;}
   if(online&&!/^[!/]/.test(text)){activity.push({at:stamp,sequence:++sequence});if(activity.length>1000)activity.shift();}
   if(online&&first&&users.has(user)&&config.greetEnabled&&stamp-lastGreeting>=30000&&!text.startsWith('!')){
    const reply=renderTemplate(config.greetText,{user,channel,uptime:stamp-connectedAt});if(reply){output(reply);lastGreeting=stamp;}
@@ -74,4 +83,4 @@ function createAutomation({now=Date.now,initial={},send=()=>{},channel='',record
  }
  return {configure,setOnline,chat,command,permits,tick};
 }
-module.exports={normalizeAutomation,allowedRole,createAutomation,renderTemplate,clamp};
+module.exports={normalizeAutomation,allowedRole,createAutomation,renderTemplate,containsBlockedWord,clamp};
