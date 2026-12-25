@@ -1,10 +1,12 @@
 # Подготовка CGamer Bot Manager к Microsoft Store
 
-## Зачем нужен отдельный Store-пакет
+## Почему AppX, а не MSIX
 
-Текущая версия распространяется через NSIS EXE и обновляется через GitHub Releases с помощью electron-updater. Этот канал остаётся без изменений.
+В проекте используется electron-builder 26.0.12. В этой стабильной версии поддерживается цель `appx`, которая создаёт пакет `.appx` для Microsoft Store. Отдельная цель `msix` появилась в electron-builder 27, который на момент подготовки этой ветки ещё не является стабильной версией. Поэтому проект не переводится на неподтверждённый beta-инструментарий.
 
-Для Microsoft Store нужен отдельный пакет MSIX. Microsoft Store проверяет и переподписывает принятый MSIX-пакет своим сертификатом; покупать сертификат подписи кода для Store-публикации не требуется. После публикации обновления Store доставляет сам Microsoft Store, а не electron-updater.
+Microsoft Store принимает AppX и MSIX-пакеты, автоматически переподписывает пакет сертификатом Microsoft после сертификации. Покупать сертификат подписи кода для публикации AppX через Store не нужно.
+
+Текущий NSIS EXE-канал не меняется: он продолжает обновляться через GitHub Releases и electron-updater. Store-установка будет получать обновления через Microsoft Store.
 
 ## Бесплатная регистрация индивидуального разработчика
 
@@ -19,33 +21,33 @@
 
 ## Идентификатор приложения
 
-В Partner Center откройте идентификаторы приложения (App identity) и найдите **Package/Identity Name**. Сверьте его с `build.msix.identityName` в `package.json`.
+В Partner Center откройте идентификаторы приложения (App identity) и найдите **Package/Identity Name**. Сверьте его с `build.appx.identityName` в `package.json`.
 
 Сейчас в репозитории стоит предварительное значение `cgamer-bot-manager`. Оно не считается подтверждённым идентификатором Store. Перед отправкой пакета замените его на точное значение, выданное Partner Center. Не меняйте `publisherDisplayName` без необходимости.
 
-## Сборка MSIX через GitHub Actions
+## Сборка AppX через GitHub Actions
 
 1. Откройте репозиторий https://github.com/cgamerrrr/cgamer-bot-manager/actions.
 2. Выберите workflow **Build and publish Windows installer**.
 3. Нажмите **Run workflow** на ветке `main`.
-4. Включите параметр **Build a Microsoft Store MSIX upload package**.
+4. Включите параметр **Build a Microsoft Store AppX package**.
 5. Запустите workflow и дождитесь успешной сборки.
-6. Скачайте artifact с именем `cgamer-bot-manager-msix-...`. Внутри будет файл `.msixupload`.
-7. Загрузите `.msixupload` в созданную заявку приложения в Partner Center и заполните описание, возрастной рейтинг и изображения.
+6. Скачайте artifact с именем `cgamer-bot-manager-store-...`. Внутри будет файл `.appx`.
+7. Загрузите `.appx` в созданную заявку приложения в Partner Center и заполните описание, возрастной рейтинг и изображения.
 
-Обычные сборки и релизы NSIS не запускают MSIX-сборку и продолжают публиковать прежние EXE, `.blockmap` и `latest.yml`.
+Обычные сборки и релизы NSIS не запускают AppX-сборку и продолжают публиковать прежние EXE, `.blockmap` и `latest.yml`.
 
 ## Важные ограничения перед первой публикацией
 
-- MSIX target electron-builder сейчас помечен как beta; каждую сборку необходимо проверять.
+- AppX-сборка electron-builder 26 подходит для Microsoft Store, но локальная установка неподписанного пакета требует режима разработчика или доверенного сертификата. Для обычных пользователей пакет должен устанавливаться из Store после его переподписи Microsoft.
 - Microsoft Store управляет обновлениями Store-установки. GitHub auto-update остаётся для NSIS-установки.
-- MSIX и NSIS могут использовать разные контексты хранения пользовательских данных Windows. До публичного выпуска нужно отдельно проверить миграцию настроек, профилей, журнала и защищённых OAuth-данных. Не удаляйте старую установку и не очищайте AppData в процессе проверки.
-- Не устанавливайте тестовый Store-пакет поверх рабочей установки, пока миграция данных не проверена на резервной копии.
-- Успешная сборка `.msixupload` не означает, что приложение уже опубликовано: Microsoft должна проверить заявку и сертифицировать приложение.
+- AppX и NSIS могут использовать разные контексты хранения пользовательских данных Windows. До публичного выпуска нужно отдельно проверить миграцию настроек, профилей, журнала и защищённых OAuth-данных. Не удаляйте старую установку и не очищайте AppData в процессе проверки.
+- Не устанавливайте тестовый Store-пакет на основной системе, пока миграция данных не проверена на резервной копии.
+- Успешная сборка `.appx` не означает, что приложение уже опубликовано: Microsoft должна проверить заявку и сертифицировать приложение.
 
 ## Полезные официальные страницы
 
 - Регистрация разработчика: https://storedeveloper.microsoft.com/
 - Публикация первого приложения: https://learn.microsoft.com/windows/apps/package-and-deploy/publish-first-app
-- MSIX target electron-builder: https://www.electron.build/docs/msix/
+- AppX target electron-builder 26: https://www.electron.build/v26/docs/appx/
 - Подпись пакетов Microsoft Store: https://learn.microsoft.com/en-us/windows/apps/publish/faq/get-started-with-the-microsoft-store
