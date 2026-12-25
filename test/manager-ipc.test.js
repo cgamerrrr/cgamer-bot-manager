@@ -11,6 +11,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
  class Window extends EventEmitter{constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{send(){},setZoomFactor(){},setWindowOpenHandler(){}});}loadFile(){}isDestroyed(){return false;}}
  class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
  const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(k,v)=>handlers.set(k,v)},nativeImage:{createFromDataURL:()=>({})},safeStorage:{isEncryptionAvailable:()=>true,decryptString:x=>x.toString(),encryptString:x=>Buffer.from(x)},Notification:{isSupported:()=>false},dialog:{showMessageBox:async()=>({response:1})},shell:{},clipboard:{}};
+ const initialBeforeQuitListeners=app.listenerCount('before-quit');
  const load=Module._load;
  const token='oauth:secret123456';
  fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({autoStartBot:false,oauthEncrypted:Buffer.from(token).toString('base64'),botUsername:'demo_bot',providerKeys:{deepl:Buffer.from('provider-secret').toString('base64')}}));
@@ -26,8 +27,8 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   require('../main');
   await new Promise(r=>setImmediate(r));
   const readyDeadline=Date.now()+5000;
-  while(app.listenerCount('before-quit')===0&&Date.now()<readyDeadline)await new Promise(r=>setTimeout(r,10));
-  assert.ok(app.listenerCount('before-quit')>0,'main process should register its shutdown handler after initialization');
+  while(app.listenerCount('before-quit')<=initialBeforeQuitListeners&&Date.now()<readyDeadline)await new Promise(r=>setTimeout(r,10));
+  assert.ok(app.listenerCount('before-quit')>initialBeforeQuitListeners,'main process should register its shutdown handler after initialization');
   const call=(key,v)=>handlers.get(key)({},v);
   const initial=await call('get-initial');
   assert.equal(initial.version,require('../package.json').version);assert.equal(initial.settings.hasToken,true);assert.ok(!JSON.stringify(initial).includes('secret123456'));assert.match(initial.logs[0].message,/скрыто/);
