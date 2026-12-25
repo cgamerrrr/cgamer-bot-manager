@@ -27,8 +27,9 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   require('../main');
   await new Promise(r=>setImmediate(r));
   const readyDeadline=Date.now()+5000;
-  while(app.listenerCount('before-quit')<=initialBeforeQuitListeners&&Date.now()<readyDeadline)await new Promise(r=>setTimeout(r,10));
-  assert.ok(app.listenerCount('before-quit')>initialBeforeQuitListeners,'main process should register its shutdown handler after initialization');
+  const hasMainShutdownHandler=()=>app.listeners('before-quit').some(listener=>{const source=Function.prototype.toString.call(listener);return source.includes('quitReady')&&source.includes('stopAndWait');});
+  while(!hasMainShutdownHandler()&&Date.now()<readyDeadline)await new Promise(r=>setTimeout(r,10));
+  assert.ok(hasMainShutdownHandler(),'main process should register its shutdown handler after initialization');
   const call=(key,v)=>handlers.get(key)({},v);
   const initial=await call('get-initial');
   assert.equal(initial.version,require('../package.json').version);assert.equal(initial.settings.hasToken,true);assert.ok(!JSON.stringify(initial).includes('secret123456'));assert.match(initial.logs[0].message,/скрыто/);
