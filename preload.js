@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('cgamer', {
   youtubeChatStart: ()=>ipcRenderer.invoke('youtube-chat-start'),
   youtubeChatStop: ()=>ipcRenderer.invoke('youtube-chat-stop'),
   youtubeChatSend: text=>ipcRenderer.invoke('youtube-chat-send',text),
+  goodgameChatStart: input=>ipcRenderer.invoke('goodgame-chat-start',input),
+  goodgameChatStop: ()=>ipcRenderer.invoke('goodgame-chat-stop'),
   platformLogout: platform=>ipcRenderer.invoke('platform-logout',platform),
   platformOpen: platform=>ipcRenderer.invoke('platform-open',platform),
   kickStart: ()=>ipcRenderer.invoke('kick-start'),
