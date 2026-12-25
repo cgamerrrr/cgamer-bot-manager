@@ -4,7 +4,7 @@ const ENDPOINT='wss://chat-1.goodgame.ru/chat2/';
 const MAX_TEXT=500;
 function normalizeGoodGameMessage(data,channelId){
  if(!data||String(data.channel_id)!==String(channelId))return null;
- const username=typeof data.user_name==='string'?data.user_name.replace(/[\\x00-\\x1f\\x7f]/g,' ').trim().slice(0,70):'';
+ const username=typeof data.user_name==='string'?data.user_name.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,70):'';
  const text=typeof data.text==='string'?data.text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,' ').trim().slice(0,MAX_TEXT):'';
  if(!username||!text)return null;
  const stamp=Number(data.timestamp);
@@ -12,7 +12,7 @@ function normalizeGoodGameMessage(data,channelId){
 }
 function normalizeChannelId(value){
  const raw=String(value??'').trim();
- return /^[1-9]\\d{0,11}$/.test(raw)?raw:'';
+ return /^[1-9]\d{0,11}$/.test(raw)?raw:'';
 }
 function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,onChat=()=>{},onChange=()=>{},now=Date.now,setIntervalFn=setInterval,clearIntervalFn=clearInterval,setTimeoutFn=setTimeout,clearTimeoutFn=clearTimeout}={}){
  let socket=null,channelId='',status='stopped',heartbeat=null,reconnect=null,attempt=0,closed=false,manualStop=true,lastError='';
