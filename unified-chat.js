@@ -4,7 +4,7 @@ const PLATFORMS=Object.freeze(['twitch','youtube','goodgame','kick']);
 const MAX_USERNAME=70,MAX_TEXT=500,MAX_CHANNEL=100;
 
 function clean(value,max){
- return typeof value==='string'?value.replace(/[\\x00-\\x1f\\x7f]/g,' ').trim().slice(0,max):'';
+ return typeof value==='string'?value.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,max):'';
 }
 function normalizeUnifiedMessage(input){
  if(!input||!PLATFORMS.includes(input.platform))return null;
