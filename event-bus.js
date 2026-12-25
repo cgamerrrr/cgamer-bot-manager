@@ -56,6 +56,27 @@ function createEventBus({ maxHistory = DEFAULT_LIMIT, now = () => new Date() } =
     return history.filter(event => event.id > cursor).slice(-count);
   }
 
+  function restore(events) {
+    if (!Array.isArray(events)) throw new TypeError('Event history must be an array.');
+    const restored = [];
+    for (const item of events) {
+      if (!item || !Number.isSafeInteger(item.id) || item.id < 1 ||
+          typeof item.type !== 'string' || !EVENT_TYPE.test(item.type) ||
+          typeof item.time !== 'string' || !Number.isFinite(Date.parse(item.time))) continue;
+      try {
+        restored.push(Object.freeze({
+          id: item.id, type: item.type, time: new Date(item.time).toISOString(),
+          payload: freezeDeep(clonePayload(item.payload || {}))
+        }));
+      } catch { /* Ignore malformed or unsafe historical records. */ }
+    }
+    restored.sort((a, b) => a.id - b.id);
+    const unique = restored.filter((event, index) => index === 0 || event.id !== restored[index - 1].id);
+    history.splice(0, history.length, ...unique.slice(-limit));
+    nextId = history.reduce((max, event) => Math.max(max, event.id), 0);
+    return history.length;
+  }
+
   function subscribe(listener, { replayAfter = null } = {}) {
     if (typeof listener !== 'function') throw new TypeError('Listener must be a function.');
     listeners.add(listener);
@@ -70,6 +91,7 @@ function createEventBus({ maxHistory = DEFAULT_LIMIT, now = () => new Date() } =
   return Object.freeze({
     publish,
     getHistory,
+    restore,
     subscribe,
     get size() { return history.length; }
   });
