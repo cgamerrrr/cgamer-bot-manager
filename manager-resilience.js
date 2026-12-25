@@ -32,7 +32,7 @@ function loadLogs(file,secrets=[]){
  return cleaned;
 }
 function sanitizeLogMessage(message,secrets=[]){
- return redact(message,secrets).replace(/oauth:[^\\s\\\"'&,}]+/gi,'[скрыто]').slice(0,2000);
+ return redact(message,secrets).replace(/oauth:[^\s"'&,}]+/gi,'[скрыто]').slice(0,2000);
 }
 function saveLogs(file,entries,secrets=[]){
  atomicJson(file,entries.slice(-2000).map(e=>({time:e.time,level:e.level,message:sanitizeLogMessage(e.message,secrets)})));
