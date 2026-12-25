@@ -97,7 +97,19 @@ function renderManagerEvents(){
  if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранному фильтру.'}));
  target.scrollTop=target.scrollHeight;
 }
+function renderViewerAnalytics(data){
+ const target=$('viewerAnalytics');if(!target)return;
+ const summary=data&&typeof data==='object'?data:{};
+ const overview=document.createElement('p');overview.className='analytics-summary';overview.textContent='Участников в истории: '+Number(summary.trackedViewers||0).toLocaleString('ru-RU')+' · активны за 7 дней: '+Number(summary.activeLast7Days||0).toLocaleString('ru-RU')+' · сообщений всего: '+Number(summary.totalMessages||0).toLocaleString('ru-RU');
+ const rows=Array.isArray(summary.topViewers)?summary.topViewers:[];
+ if(!rows.length){target.replaceChildren(overview,Object.assign(document.createElement('div'),{className:'empty',textContent:'Рейтинг появится после сообщений зрителей.'}));return;}
+ const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');
+ for(const label of ['Зритель','Сообщения за 7 дней','Всего сообщений','Последняя активность']){const th=document.createElement('th');th.textContent=label;head.append(th);}table.append(head);
+ for(const viewer of rows){const row=document.createElement('tr');for(const value of [viewer.username,Number(viewer.last7Days||0).toLocaleString('ru-RU'),Number(viewer.totalMessages||0).toLocaleString('ru-RU'),viewer.lastSeen?new Date(viewer.lastSeen).toLocaleString('ru-RU'):'—']){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}table.append(row);}
+ const wrapper=document.createElement('div');wrapper.style.overflowX='auto';wrapper.append(table);target.replaceChildren(overview,wrapper);
+}
 function addManagerEvent(event){
+ if(event?.type==='viewer.analytics.updated'&&event.payload)renderViewerAnalytics(event.payload);
  if(event?.type==='twitch.analytics.updated'&&event.payload&&typeof event.payload==='object'){dailyStatsData[new Date().toISOString().slice(0,10)]={...(dailyStatsData[new Date().toISOString().slice(0,10)]||{}),...event.payload};renderDailyStats(dailyStatsData);}
  if(!event||!Number.isSafeInteger(event.id)||managerEventIds.has(event.id)||event.id<=clearedManagerEventId)return;
  managerEventIds.add(event.id);managerEventEntries.push(event);
@@ -263,7 +275,7 @@ window.cgamer.initial().then(data => {
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
   renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
-  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderDailyStats(data.dailyStats||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
+  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderDailyStats(data.dailyStats||{});renderViewerAnalytics(data.viewerAnalytics||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
   $('appVersion').textContent = `Версия ${data.version}`;
   $('currentVersion').textContent = `Установленная версия: ${data.version}`;
   $('autoStartBot').checked = data.settings.autoStartBot;
