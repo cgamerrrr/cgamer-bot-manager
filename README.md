@@ -8,7 +8,7 @@ CGamer Bot Manager объединяет пользовательские ком�
 [![Лицензия MIT](https://img.shields.io/github/license/cgamerrrr/cgamer-bot-manager)](LICENSE)
 [![Платформа Windows](https://img.shields.io/badge/platform-Windows-0078D4)](https://github.com/cgamerrrr/cgamer-bot-manager/releases)
 
-> **Текущий статус:** проект находится в стадии Beta. В разработке **v1.17.0**: расширенная аналитика Twitch EventSub с ежедневным учётом новых Follows. Авторизация чат-бота `cgamer_bot` остаётся отдельной.
+> **Текущий статус:** проект находится в стадии Beta. В разработке **v1.18.0**: автоматические ответы на события Twitch и расширение аналитики. Авторизация чат-бота `cgamer_bot` остаётся отдельной.
 
 <div align="center">
 
