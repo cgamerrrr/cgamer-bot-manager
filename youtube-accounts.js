@@ -77,7 +77,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
     if (closed || busy) return { ok: false, message: 'Дождитесь завершения операции.' };
     if (!safeStorage.isEncryptionAvailable()) return { ok: false, message: 'Защищённое хранилище Windows недоступно.' };
     const clientId = clean(input.clientId, 300);
-    if (!/^[^\s]+\.apps\.googleusercontent\.com$/.test(clientId)) return { ok: false, message: 'Укажи Client ID типа Desktop app из Google Cloud Console.' };
+    if (!clientId.endsWith('.apps.googleusercontent.com') || clientId.length < 30 || /\s/.test(clientId)) return { ok: false, message: 'Укажи Client ID типа Desktop app из Google Cloud Console.' };
     busy = true; authStatus = 'pending'; authMessage = 'Ожидаем подтверждения в браузере Google.'; changed();
     const pair = pkcePair(), state = crypto.randomBytes(32).toString('base64url');
     const listener = http.createServer(async (req, res) => {
