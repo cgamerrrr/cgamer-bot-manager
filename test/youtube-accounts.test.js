@@ -59,8 +59,8 @@ test('completes Google desktop OAuth using state, PKCE and encrypted token stora
     onChange: state => { latest = state; }
   });
   t.after(() => accounts.shutdown());
-  const result = await accounts.beginAuth({ clientId: 'desktop-client.apps.googleusercontent.com' });
-  assert.equal(result.ok, true);
+  const result = await accounts.beginAuth({ clientId: '123456789012-abcdefghijklmnopqrstuvwxyz.apps.googleusercontent.com' });
+  assert.equal(result.ok, true, result.message);
   for (let i = 0; i < 50 && !authorizationUrl; i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.ok(authorizationUrl);
   const auth = new URL(authorizationUrl);
