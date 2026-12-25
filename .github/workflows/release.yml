@@ -45,11 +45,11 @@ jobs:
         run: npx electron-builder --win nsis --x64 --publish never
 
       - name: Build Microsoft Store MSIX submission package
-        if: ${{ inputs.build_msix == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_msix == true }}
         run: npm run build:store
 
       - name: Upload Microsoft Store package
-        if: ${{ inputs.build_msix == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_msix == true }}
         uses: actions/upload-artifact@v4
         with:
           name: cgamer-bot-manager-msix-${{ github.run_number }}
