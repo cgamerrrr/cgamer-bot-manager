@@ -1,0 +1,79 @@
+'use strict';
+
+const ENDPOINT='wss://chat-1.goodgame.ru/chat2/';
+const MAX_TEXT=500;
+function normalizeGoodGameMessage(data,channelId){
+ if(!data||String(data.channel_id)!==String(channelId))return null;
+ const username=typeof data.user_name==='string'?data.user_name.replace(/[\\x00-\\x1f\\x7f]/g,' ').trim().slice(0,70):'';
+ const text=typeof data.text==='string'?data.text.replace(/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]/g,' ').trim().slice(0,MAX_TEXT):'';
+ if(!username||!text)return null;
+ const stamp=Number(data.timestamp);
+ return {platform:'goodgame',username,text,channel:String(channelId),time:Number.isFinite(stamp)&&stamp>0?new Date(stamp*1000).toISOString():new Date().toISOString()};
+}
+function normalizeChannelId(value){
+ const raw=String(value??'').trim();
+ return /^[1-9]\\d{0,11}$/.test(raw)?raw:'';
+}
+function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,onChat=()=>{},onChange=()=>{},now=Date.now,setIntervalFn=setInterval,clearIntervalFn=clearInterval,setTimeoutFn=setTimeout,clearTimeoutFn=clearTimeout}={}){
+ let socket=null,channelId='',status='stopped',heartbeat=null,reconnect=null,attempt=0,closed=false,manualStop=true,lastError='';
+ function snapshot(){return {status,channelId,lastError};}
+ function changed(){onChange(snapshot());}
+ function send(type,data={}){if(socket?.readyState===1)socket.send(JSON.stringify({type,data}));}
+ function cleanupTimers(){if(heartbeat)clearIntervalFn(heartbeat);if(reconnect)clearTimeoutFn(reconnect);heartbeat=null;reconnect=null;}
+ function stop(){
+  manualStop=true;cleanupTimers();const current=socket;socket=null;status='stopped';lastError='';
+  if(current){try{current.close(1000,'client stop');}catch{}}
+  changed();return {ok:true,message:'Чат GoodGame остановлен.'};
+ }
+ function scheduleReconnect(){
+  if(manualStop||closed||reconnect)return;
+  status='reconnecting';changed();
+  const delay=Math.min(30000,1000*2**Math.min(attempt++,5));
+  reconnect=setTimeoutFn(()=>{reconnect=null;connectSocket();},delay);
+ }
+ function connectSocket(){
+  if(manualStop||closed)return;
+  if(typeof WebSocketImpl!=='function'){status='error';lastError='В этой версии Electron недоступен WebSocket.';changed();return;}
+  status='connecting';changed();
+  let ws;
+  try{ws=new WebSocketImpl(ENDPOINT);socket=ws;}catch{status='error';lastError='Не удалось создать WebSocket-соединение GoodGame.';changed();scheduleReconnect();return;}
+  ws.addEventListener('open',()=>{
+   if(socket!==ws||manualStop)return;
+   attempt=0;status='joining';lastError='';
+   send('auth',{user_id:0});
+   send('join',{channel_id:channelId,hidden:0,mobile:false,reload:false});
+   heartbeat=setIntervalFn(()=>{send('ping',{});},25000);
+   changed();
+  });
+  ws.addEventListener('message',event=>{
+   if(socket!==ws||manualStop)return;
+   let frame;try{frame=JSON.parse(String(event.data));}catch{return;}
+   if(!frame||typeof frame.type!=='string'||!frame.data||typeof frame.data!=='object')return;
+   if(frame.type==='ping'){send('pong',{});return;}
+   if(frame.type==='success_join'&&String(frame.data.channel_id)===channelId){status='receiving';lastError='';changed();return;}
+   if(frame.type==='error'){lastError='Сервер GoodGame сообщил об ошибке подключения.';status='error';changed();return;}
+   if(frame.type==='message'){
+    const entry=normalizeGoodGameMessage(frame.data,channelId);
+    if(entry)onChat(entry);
+   }
+  });
+  ws.addEventListener('error',()=>{if(socket===ws){lastError='Ошибка соединения с сервером GoodGame.';status='error';changed();}});
+  ws.addEventListener('close',()=>{
+   if(socket!==ws)return;
+   socket=null;if(heartbeat)clearIntervalFn(heartbeat);heartbeat=null;
+   if(!manualStop){scheduleReconnect();}else{status='stopped';changed();}
+  });
+ }
+ function start(input){
+  const next=normalizeChannelId(input?.channelId);
+  if(closed)return {ok:false,message:'Менеджер завершает работу.'};
+  if(!next)return {ok:false,message:'Укажи числовой ID чата GoodGame (из ссылки /chat/ID).'};
+  if(!WebSocketImpl)return {ok:false,message:'Текущая версия Electron не поддерживает WebSocket.'};
+  if(channelId===next&&!manualStop&&['connecting','joining','receiving','reconnecting'].includes(status))return {ok:true,message:'Подключение GoodGame уже выполняется.'};
+  stop();channelId=next;manualStop=false;attempt=0;connectSocket();
+  return {ok:true,message:'Подключение к публичному чату GoodGame запущено. Гостевой режим доступен только для чтения.'};
+ }
+ function shutdown(){closed=true;stop();}
+ return {start,stop,shutdown,snapshot};
+}
+module.exports={createGoodGameChat,normalizeGoodGameMessage,normalizeChannelId,ENDPOINT};
