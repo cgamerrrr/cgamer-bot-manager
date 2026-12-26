@@ -32,7 +32,7 @@ function normalizeMessage(platform, connectionId, input) {
       moderator: input.roles?.moderator === true,
       broadcaster: input.roles?.broadcaster === true,
       owner: input.roles?.owner === true
-    }
+    },
   };
 }
 
@@ -128,6 +128,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     if (!record || record.status !== 'connected' || !record.capabilities.chatRead) return null;
     const message = normalizeMessage(record.platform, record.id, input);
     if (!message) return null;
+    message.canReply = record.capabilities.chatWrite;
     try { onMessage(message); } catch {}
     return message;
   }
