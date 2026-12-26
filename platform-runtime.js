@@ -86,7 +86,12 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     record.status = 'connecting'; changed(record);
     try {
       const result = await record.adapter.connect(config);
-      if (closed || record.generation !== generation) return { ok: false, message: 'Подключение отменено.' };
+      if (closed || record.generation !== generation) {
+        // A late connect may finish after disconnect/shutdown. Tear down the
+        // adapter again so it cannot remain physically connected off-runtime.
+        try { await record.adapter.disconnect(); } catch {}
+        return { ok: false, message: 'Подключение отменено.' };
+      }
       if (result?.ok === false) {
         record.status = 'disconnected'; changed(record);
         return result;
