@@ -7,6 +7,46 @@ const fs=require('node:fs');
 const os=require('node:os');
 const {once}=require('node:events');
 
+
+test('Twitch messages and replies traverse the shared platform runtime IPC bridge', {timeout:15000}, async(t)=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-twitch-bridge-'));
+ const child=fork(path.resolve(__dirname,'../bot.js'),[],{
+  execArgv:['-r',path.resolve(__dirname,'fixtures/mock-bot-deps.cjs')],
+  env:{...process.env,TWITCH_OAUTH:'oauth:test',TWITCH_CHANNEL:'cgamer__',DATA_FILE:path.join(dir,'fish_data.json'),PORT:'0',HOST:'127.0.0.1',CGAMER_AUTO_TRANSLATE:'false',CGAMER_TRANSLATION_TARGET:'ru',CGAMER_PLATFORM_RUNTIME_BRIDGE:'true'},
+  stdio:['ignore','pipe','pipe','ipc']
+ });
+ const messages=[];let logs='',relaySequence=0;const pendingRelay=new Map();
+ child.on('message',msg=>{
+  messages.push(msg);
+  if(msg?.type==='twitch-chat-incoming'&&msg.entry){
+   child.send({type:'platform-chat-message',entry:{...msg.entry,connectionId:'twitch:primary',canReply:true}},()=>{});
+  }
+  if(msg?.type==='platform-chat-send'){
+   const relayId=String(++relaySequence);pendingRelay.set(relayId,String(msg.requestId));
+   child.send({type:'twitch-platform-send',requestId:relayId,text:msg.text},()=>{});
+  }
+  if(msg?.type==='twitch-platform-send-result'){
+   const requestId=pendingRelay.get(String(msg.requestId));pendingRelay.delete(String(msg.requestId));
+   if(requestId)child.send({type:'platform-chat-send-result',requestId,ok:msg.ok===true},()=>{});
+  }
+ });
+ child.stdout.on('data',d=>{logs+=d;});child.stderr.on('data',d=>{logs+=d;});
+ const until=async predicate=>{for(let i=0;i<300;i++){const value=predicate();if(value)return value;await new Promise(r=>setTimeout(r,40));}throw Error('Timed out. Child output: '+logs);};
+ const send=msg=>new Promise((resolve,reject)=>child.send(msg,err=>err?reject(err):resolve()));
+ t.after(async()=>{
+  if(child.exitCode===null&&child.signalCode===null){const exiting=once(child,'exit');child.kill('SIGTERM');await exiting;}
+  fs.rmSync(dir,{recursive:true,force:true});
+ });
+ await until(()=>logs.includes('Подключено к Twitch'));
+ await until(()=>messages.some(x=>x.type==='room-status'&&x.joined===true));
+ await send({type:'test-chat',username:'bridgeviewer',text:'!help'});
+ await until(()=>messages.some(x=>x.type==='twitch-chat-incoming'&&x.entry?.text==='!help'));
+ await until(()=>messages.some(x=>x.type==='platform-chat-send'));
+ const output=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('Команды')));
+ assert.ok(output.text.length>0);
+ assert.ok(messages.some(x=>x.type==='twitch-platform-send-result'&&x.ok===true));
+});
+
 test('real bot message handler and child IPC: settings live, chat and manager output, self/commands ignored', {timeout:15000}, async(t)=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-test-'));
   const child=fork(path.resolve(__dirname,'../bot.js'),[],{
