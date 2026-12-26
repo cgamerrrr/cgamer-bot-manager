@@ -71,7 +71,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
         chatWrite: capabilities.chatWrite === true,
         events: capabilities.events === true
       },
-      channel: clean(channel, 100)
+      channel: clean(channel, 100), pendingConnect: null
     };
     connections.set(key, record);
     changed(record);
@@ -108,9 +108,22 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
   }
 
   function connect(id, config = {}) {
-    const operation = performConnect(id, config);
+    const key = normalizeConnectionId(id), record = connections.get(key);
+    if (!record) return performConnect(id, config);
+    // Do not overlap adapter.connect() calls on the same adapter. A previous
+    // attempt may still be unwinding after disconnect; starting another one
+    // could let its late cleanup tear down the newer connection.
+    if (record.pendingConnect) return Promise.resolve({ ok: false, message: 'Предыдущее подключение ещё завершается.' });
+    const operation = performConnect(key, config);
+    record.pendingConnect = operation;
     pendingConnects.add(operation);
-    operation.then(() => pendingConnects.delete(operation), () => pendingConnects.delete(operation));
+    operation.then(() => {
+      if (record.pendingConnect === operation) record.pendingConnect = null;
+      pendingConnects.delete(operation);
+    }, () => {
+      if (record.pendingConnect === operation) record.pendingConnect = null;
+      pendingConnects.delete(operation);
+    });
     return operation;
   }
 
