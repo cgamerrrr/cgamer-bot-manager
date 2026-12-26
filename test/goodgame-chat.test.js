@@ -88,27 +88,30 @@ test('GoodGame backs off across repeated room join timeouts',()=>{
  const manager=createGoodGameChat({
   WebSocketImpl:MockSocket,
   setTimeoutFn:(fn,delay)=>{timers.push({fn,delay});return timers.length;},
-  clearTimeoutFn:()=>{}
+  clearTimeoutFn:()=>{},
+  setIntervalFn:()=>1,
+  clearIntervalFn:()=>{}
  });
  assert.equal(manager.start({channelId:'42'}).ok,true);
  let socket=handlers.socket;
  socket.readyState=1;socket.emit('open');
  assert.equal(manager.snapshot().status,'joining');
- assert.equal(timers[0].delay,15000);
- timers[0].fn();
+ // Timer 0 is the connection timeout (cleared by open); timer 1 is the room-join timeout.
+ assert.equal(timers[1].delay,15000);
+ timers[1].fn();
  assert.equal(socket.closed,true);
  assert.equal(manager.snapshot().status,'reconnecting');
  assert.equal(manager.snapshot().lastError,'Сервер GoodGame не подтвердил вход в чат.');
- assert.equal(timers[1].delay,1000);
- timers[1].fn();
+ assert.equal(timers[2].delay,1000);
+ timers[2].fn();
  assert.equal(created,2);
  socket=handlers.socket;
  socket.readyState=1;socket.emit('open');
- assert.equal(timers[2].delay,15000);
- timers[2].fn();
+ assert.equal(timers[4].delay,15000);
+ timers[4].fn();
  assert.equal(socket.closed,true);
  assert.equal(manager.snapshot().status,'reconnecting');
- assert.equal(timers[3].delay,2000);
+ assert.equal(timers[5].delay,2000);
  manager.stop();
 });
 
