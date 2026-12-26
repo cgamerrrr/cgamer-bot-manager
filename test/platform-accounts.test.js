@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
-const {createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromOnlineChannels}=require('../platform-accounts');
+const {createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromOnlineChannels,findVideoIdInOnlineChannels}=require('../platform-accounts');
 const {safePreferences}=require('../manager-resilience');
 function fixture(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-platform-'));
@@ -106,4 +106,19 @@ test('VK online channel catalog resolves video_id only for the matching channel'
  assert.equal(videoIdFromOnlineChannels(response,'MY-CHANNEL'),'222');
  assert.equal(videoIdFromOnlineChannels(response,'missing'),'');
  assert.equal(videoIdFromOnlineChannels({data:{channels:[{channel:{nick:'my-channel'},stream:{video_id:'not-an-id'}}]}},'my-channel'),'');
+});
+
+test('VK online channel lookup paginates the official catalog with a bounded scan',async()=>{
+ const offsets=[];
+ const first=Array.from({length:200},(_,i)=>({channel:{nick:'channel-'+i},stream:{video_id:String(i+1)}}));
+ const second=[{channel:{nick:'target-channel'},stream:{video_id:'987654321'}}];
+ const axios={get:async url=>{const offset=Number(new URL(url).searchParams.get('offset'));offsets.push(offset);return {data:{data:{channels:offset===0?first:second}}};}};
+ assert.equal(await findVideoIdInOnlineChannels(axios,'test-token','TARGET-CHANNEL'),'987654321');
+ assert.deepEqual(offsets,[0,200]);
+});
+test('VK online channel lookup stops on a short page when no channel matches',async()=>{
+ const offsets=[];
+ const axios={get:async url=>{offsets.push(Number(new URL(url).searchParams.get('offset')));return {data:{data:{channels:[{channel:{nick:'other'},stream:{video_id:'123'}}]}}};}};
+ assert.equal(await findVideoIdInOnlineChannels(axios,'test-token','missing'),'');
+ assert.deepEqual(offsets,[0]);
 });
