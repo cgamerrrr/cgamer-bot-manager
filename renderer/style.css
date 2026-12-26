@@ -471,3 +471,7 @@ html[data-theme=light] .welcome-mark{color:#554c9b0d}
 html[data-theme=light] .welcome h2{color:#1a2744}
 html[data-theme=light] .welcome p{color:#52617b}
 html[data-theme=light] .channel{background:#e9f8f2;border-color:#c7eadc;color:#24664e}
+
+/* In-app updater channel selector */
+.update-channel-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:16px 0 6px;font-size:12px;font-weight:650}.update-channel-row select{max-width:360px;min-width:220px}
+@media(max-width:600px){.update-channel-row{align-items:stretch;flex-direction:column}.update-channel-row select{max-width:none;width:100%}}
