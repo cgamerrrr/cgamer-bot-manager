@@ -32,7 +32,8 @@ function normalizeChatMessage(input) {
       moderator: roles.moderator === true,
       broadcaster: roles.broadcaster === true,
       owner: roles.owner === true
-    })
+    }),
+    canReply: input.canReply !== false
   });
 }
 
@@ -66,6 +67,7 @@ function createChatCommandEngine(options = {}) {
 
     const [rawCommand, ...args] = message.text.split(/\s+/);
     const command = rawCommand.toLowerCase();
+    if (!message.canReply) return { status: 'read-only', message, command };
     if (await callbacks.beforeCommand(message, command, args)) return { status: 'handled', message, command };
 
     const policy = callbacks.policyFor(command, message);
