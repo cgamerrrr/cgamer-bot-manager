@@ -167,7 +167,7 @@ test('decodes Blob EventSub frames and refreshes keepalive deadline', async () =
     metadata: { message_type: 'session_keepalive' }, payload: {}
   })]) });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(timers.filter(timer => timer.delay === 30000 && !timer.cleared).length, 1);
+  assert.equal(timers.filter(timer => timer.delay === 35000 && !timer.cleared).length, 1);
   assert.deepEqual(errors, []);
   client.stop();
 });
