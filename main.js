@@ -441,8 +441,14 @@ const updates = createUpdateController({
 function safeHandle(channel,handler){
  ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
 }
+function readBuildInfo(){
+ try{
+  const info=JSON.parse(fs.readFileSync(path.join(__dirname,'build-info.json'),'utf8'));
+  return {buildNumber:Number.isInteger(info.buildNumber)?info.buildNumber:null,runAttempt:Number.isInteger(info.runAttempt)?info.runAttempt:null,commit:typeof info.commit==='string'?info.commit.slice(0,12):'',branch:typeof info.branch==='string'?info.branch:'',event:typeof info.event==='string'?info.event:'',builtAt:typeof info.builtAt==='string'?info.builtAt:''};
+ }catch{return {buildNumber:null,runAttempt:null,commit:'',branch:'',event:'',builtAt:''};}
+}
 safeHandle('get-initial', () => ({
-  version: app.getVersion(), status: botStatus(), update: updates.getState(),
+  version: app.getVersion(), buildInfo:readBuildInfo(), status: botStatus(), update: updates.getState(),
   logs: logBuffer, translations: translationBuffer, languages: LANGUAGES,metrics:{...metrics,connectionSince},faults,
   managerEvents:managerEvents.getHistory(), dailyStats:readDailyStats(path.join(dataDir,'stream-statistics.json')),
   viewerAnalytics:readViewerActivity(path.join(dataDir,'viewer-analytics.json')),
