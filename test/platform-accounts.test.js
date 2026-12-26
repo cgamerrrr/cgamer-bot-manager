@@ -89,6 +89,22 @@ test('Kick local HTTP listener delivers authenticated own-channel chat once, sen
  assert.equal(manager.snapshot().kick.listenerStatus,'stopped');
  assert.equal((await manager.send('after logout')).ok,false);
 });
+test('Kick listener start cancelled by stop does not leave a live server',async t=>{
+ const {manager}=fixture(t);
+ await manager.connect('kick',{token:'kick-secret-test'});
+ const starting=manager.start();
+ const stopped=manager.stop();
+ assert.equal(stopped.ok,true);
+ const result=await starting;
+ assert.equal(result.ok,false);
+ assert.equal(manager.snapshot().kick.listenerStatus,'stopped');
+ assert.equal(manager.snapshot().kick.listenerPort,null);
+ const restarted=await manager.start();
+ assert.equal(restarted.ok,true);
+ assert.equal(manager.snapshot().kick.listenerStatus,'waiting');
+ manager.stop();
+});
+
 test('invalid token is not stored and network errors do not reveal credentials',async t=>{
  const {options,file}=fixture(t);
  const manager=createPlatformAccounts({...options,axios:{get:async()=>{throw Error('secret token in network error')}}});
