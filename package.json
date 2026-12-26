@@ -70,7 +70,8 @@
       "youtube-accounts.js",
       "goodgame-chat.js",
       "unified-chat.js",
-      "platform-runtime.js"
+      "platform-runtime.js",
+      "chat-command-engine.js"
     ],
     "win": {
       "target": [
