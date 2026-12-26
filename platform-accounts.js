@@ -17,10 +17,11 @@ function verifyKick(headers,body,key,now=Date.now()){
  try{return crypto.verify('RSA-SHA256',Buffer.concat([Buffer.from(eventId+'.'+timestamp+'.'),body]),key,Buffer.from(sig,'base64'));}catch{return false;}
 }
 function parseKick(body,target){if(!target||id(body?.broadcaster?.user_id)!==target)return null;return normalChat('kick',{username:body.sender?.username,text:body.content,channel:body.broadcaster?.channel_slug||String(target),roles:{moderator:body.sender?.is_moderator===true,broadcaster:body.sender?.is_broadcaster===true,owner:body.sender?.is_broadcaster===true,subscriber:body.sender?.is_subscriber===true}});}
-function publicAccount(account){return {hasToken:!!account?.encrypted,username:clean(account?.username,70),channel:clean(account?.channel,80),targetId:id(account?.targetId)};}
+function videoIdFromCurrentUser(response,channel){const wanted=channelName(channel).toLowerCase();if(!wanted)return '';for(const item of Array.isArray(response?.data?.channels)?response.data.channels:[]){const owner=item?.channel||item;if(channelName(owner?.nick).toLowerCase()!==wanted)continue;const streams=[item?.stream,...(Array.isArray(item?.streams)?item.streams:[]),owner?.stream].filter(Boolean);for(const stream of streams){const value=String(stream?.video_id||'');if(/^\\d{1,30}$/.test(value))return value;}}return '';}
+function publicAccount(account){return {hasToken:!!account?.encrypted,username:clean(account?.username,70),channel:clean(account?.channel,80),targetId:id(account?.targetId),videoId:clean(account?.videoId,30)};}
 function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=()=>{},onSecret=()=>{},port=WEBHOOK_PORT,now=Date.now}){
  let records={};let server=null,active=false,busy=false,closed=false,lastSend=-Infinity,listenerStatus='stopped';const seen=new Map();
- function load(){try{const raw=readJson(file,65536);for(const [stored,key] of [['kick','kick'],['vk','vk'],['vkBot','vkBot']]){const a=raw?.[stored];if(typeof a?.encrypted==='string'&&a.encrypted.length<25000){records[key]={encrypted:a.encrypted,username:clean(a.username,70),channel:channelName(a.channel),targetId:id(a.targetId)};const token=getToken(key);if(token)onSecret(token);}}}catch{}}
+ function load(){try{const raw=readJson(file,65536);for(const [stored,key] of [['kick','kick'],['vk','vk'],['vkBot','vkBot']]){const a=raw?.[stored];if(typeof a?.encrypted==='string'&&a.encrypted.length<25000){records[key]={encrypted:a.encrypted,username:clean(a.username,70),channel:channelName(a.channel),targetId:id(a.targetId),videoId:/^\\d{1,30}$/.test(String(a.videoId||''))?String(a.videoId):''};const token=getToken(key);if(token)onSecret(token);}}}catch{}}
  function getToken(platform){const key=platform==='vk-bot'?'vkBot':platform;try{return safeStorage.isEncryptionAvailable()&&records[key]?.encrypted?safeStorage.decryptString(Buffer.from(records[key].encrypted,'base64')):'';}catch{return '';}}
  function snapshot(){return {kick:{...publicAccount(records.kick),listenerStatus,listenerPort:server?.address()?.port||null},vk:{...publicAccount(records.vk),botAccount:publicAccount(records.vkBot)}};}
  function changed(){onChange(snapshot());}
@@ -33,7 +34,7 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
   if(platform==='kick'&&server)return {ok:false,message:'Сначала остановите приём сообщений Kick.'};
   busy=true;const token=input.token;onSecret(token);
   try{
-   let username='',channel=channelName(input.channel),targetId=null;
+   let username='',channel=channelName(input.channel),targetId=null,videoId='';
    if(platform==='kick'){
     const response=await axios.get(KICK+'/users',requestOptions(token));
     const user=response.data?.data?.[0];targetId=id(user?.user_id);username=clean(user?.name||user?.username,70);
@@ -43,11 +44,11 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
     const response=await axios.get(VK+'/token',requestOptions(token));
     const info=response.data?.data;
     if(!info||typeof info.type!=='string'||!Number.isFinite(Number(info.expired_at))||Number(info.expired_at)<=now()/1000)return {ok:false,message:'VK не подтвердил действующий API-токен.'};
-    username='API: '+clean(info.type,30);
+    username='API: '+clean(info.type,30);\n    try{const current=await axios.get(VK+'/current_user',requestOptions(token));videoId=videoIdFromCurrentUser(current.data,channel);}catch{/* Current-user metadata is optional; token validation remains authoritative. */}
    }
    if(closed)return {ok:false,message:'Менеджер завершает работу.'};
    const encrypted=safeStorage.encryptString(token).toString('base64');
-   commit({...records,[recordKey]:{encrypted,username,channel,targetId}});return {ok:true,message:platform==='kick'?'Аккаунт Kick проверен и сохранён.':platform==='vk-bot'?'Токен аккаунта-бота VK Play Live проверен и сохранён отдельно.':'Токен владельца канала VK Play Live проверен и сохранён.'};
+   commit({...records,[recordKey]:{encrypted,username,channel,targetId,videoId}});return {ok:true,message:platform==='kick'?'Аккаунт Kick проверен и сохранён.':platform==='vk-bot'?'Токен аккаунта-бота VK Play Live проверен и сохранён отдельно.':'Токен владельца канала VK Play Live проверен и сохранён.'};
   }catch(e){return {ok:false,message:[401,403].includes(e.response?.status)?'Сервис отклонил токен или разрешения.':'Не удалось проверить API: сеть или сервис недоступны.'};}
   finally{busy=false;}
  }
@@ -121,4 +122,4 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
  function shutdown(){closed=true;stop();}
  load();return {snapshot,connect,logout,start,stop,send,subscribe,shutdown};
 }
-module.exports={createPlatformAccounts,verifyKick,parseKick,normalChat,WEBHOOK_PORT,WEBHOOK_PATH,channelName};
+module.exports={createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromCurrentUser,WEBHOOK_PORT,WEBHOOK_PATH,channelName};
