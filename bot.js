@@ -512,7 +512,7 @@ function rewardListCommand(username) {
 }
 
 function isRewardManager(username, tags) {
-  return username === CHANNEL || tags?.mod === true || tags?.badges?.broadcaster === '1' || tags?.badges?.moderator === '1';
+  return username === CHANNEL || tags?.owner === true || tags?.mod === true || tags?.badges?.broadcaster === '1' || tags?.badges?.moderator === '1';
 }
 
 function addRewardCommand(username, tags, args) {
@@ -1207,9 +1207,10 @@ function isOnCooldown(username, command, cooldown = COMMAND_COOLDOWN) {
 // Командный движок принимает нормализованные сообщения; Twitch остаётся транспортным адаптером.
 const { createChatCommandEngine } = require('./chat-command-engine');
 
-function twitchTags(message) {
+function chatTags(message) {
   return {
     username: message.username,
+    owner: message.roles.owner === true || message.roles.broadcaster === true,
     mod: message.roles.moderator,
     badges: {
       moderator: message.roles.moderator ? '1' : undefined,
@@ -1219,8 +1220,8 @@ function twitchTags(message) {
   };
 }
 
-async function dispatchTwitchCommand({ username, command, args, roles }) {
-  const tags = twitchTags({ username, roles });
+async function dispatchChatCommand({ username, command, args, roles }) {
+  const tags = chatTags({ username, roles });
   try {
   switch (command) {
     case '!помощь':
@@ -1383,7 +1384,7 @@ async function dispatchTwitchCommand({ username, command, args, roles }) {
 
 const chatCommandEngine = createChatCommandEngine({
   ignoredUsers: [...IGNORED_USERS, BOT_USERNAME],
-  moderate: message => automation.chat(message.username, message.text, twitchTags(message)),
+  moderate: message => automation.chat(message.username, message.text, chatTags(message)),
   onChat: message => {
     metric('messages');
     if (!participantNames.has(message.username)) {
@@ -1401,17 +1402,17 @@ const chatCommandEngine = createChatCommandEngine({
     translator.auto({
       username: message.username,
       text: message.text,
-      tags: twitchTags(message),
+      tags: chatTags(message),
       self: false
     }).catch(() => console.error('Ошибка автоперевода.'));
   },
   beforeCommand: (message, command, args) =>
-    automation.command(command, message.username, twitchTags(message), args),
+    automation.command(command, message.username, chatTags(message), args),
   policyFor: command => commandPolicy(command, runtime),
-  permits: (key, message) => automation.permits(key, twitchTags(message), message.username),
+  permits: (key, message) => automation.permits(key, chatTags(message), message.username),
   isOnCooldown,
   onMetric: metric,
-  onCommand: dispatchTwitchCommand
+  onCommand: dispatchChatCommand
 });
 
 client.on('message', (channel, tags, message, self) => {
