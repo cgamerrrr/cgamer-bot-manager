@@ -71,7 +71,8 @@
       "goodgame-chat.js",
       "unified-chat.js",
       "platform-runtime.js",
-      "chat-command-engine.js"
+      "chat-command-engine.js",
+      "chat-command-cooldowns.js"
     ],
     "win": {
       "target": [
