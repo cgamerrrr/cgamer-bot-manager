@@ -22,7 +22,7 @@ function normalizeState(value, maxEntries) {
     typeof entry.to === 'string' && USERNAME.test(entry.to) &&
     Number.isSafeInteger(entry.amount) && entry.amount > 0 &&
     typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
-  ).slice(-maxEntries);
+  ).map(entry => ({ ...entry, scope: typeof entry.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(entry.scope) ? entry.scope : 'legacy' })).slice(-maxEntries);
   return { version: 1, nextId: Math.max(value.nextId, ...entries.map(entry => entry.id + 1), 1), entries };
 }
 
@@ -48,14 +48,16 @@ function createEconomyLedger(file, { maxEntries = DEFAULT_MAX_ENTRIES, now = () 
     }
   }
 
-  function recordTransfer(from, to, amount) {
+  function recordTransfer(from, to, amount, scope = 'legacy') {
     const sender = String(from || '').trim().toLowerCase();
     const recipient = String(to || '').replace(/^@/, '').trim().toLowerCase();
     if (!USERNAME.test(sender) || !USERNAME.test(recipient)) throw new TypeError('Некорректный логин.');
     if (sender === recipient) throw new Error('Нельзя переводить монеты самому себе.');
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new TypeError('Сумма должна быть положительным целым числом.');
+    const normalizedScope = String(scope || 'legacy');
+    if (!/^[a-z0-9:._-]{1,160}$/i.test(normalizedScope)) throw new TypeError('Некорректная область экономики.');
     const state = read();
-    const entry = { id: state.nextId, type: 'transfer', from: sender, to: recipient, amount, createdAt: now().toISOString() };
+    const entry = { id: state.nextId, type: 'transfer', from: sender, to: recipient, amount, scope: normalizedScope, createdAt: now().toISOString() };
     state.nextId += 1;
     state.entries.push(entry);
     if (state.entries.length > limit) state.entries.splice(0, state.entries.length - limit);
@@ -63,11 +65,12 @@ function createEconomyLedger(file, { maxEntries = DEFAULT_MAX_ENTRIES, now = () 
     return { ...entry };
   }
 
-  function getHistory(username, requestedLimit = 5) {
+  function getHistory(username, requestedLimit = 5, scope = 'legacy') {
     const user = String(username || '').trim().toLowerCase();
     if (!USERNAME.test(user)) return [];
     const count = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(10, requestedLimit)) : 5;
-    return read().entries.filter(entry => entry.from === user || entry.to === user)
+    const normalizedScope = String(scope || 'legacy');
+    return read().entries.filter(entry => entry.scope === normalizedScope && (entry.from === user || entry.to === user))
       .slice(-count).reverse().map(entry => ({ ...entry }));
   }
 
