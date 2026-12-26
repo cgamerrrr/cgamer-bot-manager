@@ -76,7 +76,8 @@
       "chat-command-registry.js",
       "chat-command-dispatcher.js",
       "chat-economy-commands.js",
-      "chat-game-reward-commands.js"
+      "chat-game-reward-commands.js",
+      "chat-ranking-commands.js"
     ],
     "win": {
       "target": [
