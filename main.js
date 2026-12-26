@@ -95,6 +95,9 @@ function publishChat(platform,row){
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
  emitManagerEvent('chat.message',safe);
 }
+function failPendingTwitchPlatformSends(){
+ for(const [requestId,finish] of pendingTwitchPlatformSends){pendingTwitchPlatformSends.delete(requestId);finish(false);}
+}
 function requestTwitchPlatformSend(text){
  const child=bot,message=String(text||'').slice(0,500);
  if(!child?.connected||!message)return Promise.resolve({ok:false,message:'Чат Twitch недоступен.'});
@@ -342,13 +345,14 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
       if (translationBuffer.length > MAX_TRANSLATION_LINES) translationBuffer.shift();
       if (win && !win.isDestroyed()) win.webContents.send('translation-entry', entry);
     });
-    child.on('error', e => { log('error', `Ошибка запуска процесса: ${e.message}`); if(child===bot&&!child.pid){bot=null;connectionState='stopped';void platformRuntime?.disconnect('twitch:primary');sendStatus();} });
+    child.on('error', e => { log('error', `Ошибка запуска процесса: ${e.message}`); if(child===bot&&!child.pid){bot=null;connectionState='stopped';failPendingTwitchPlatformSends();void platformRuntime?.disconnect('twitch:primary');sendStatus();} });
     child.on('exit', (code, signal) => {
       log(code === 0 ? 'info' : 'error', `Процесс бота завершился (код ${code}, сигнал ${signal || 'нет'}).`);
       const wasExpected = stoppingByUser || quitting;
       const crashed = !wasExpected;
       if (bot !== child) return;
       bot = null; activeConnectionSettings=null;clearTimeout(stoppingTimer);
+      failPendingTwitchPlatformSends();
       void platformRuntime?.disconnect('twitch:primary');
       twitchConnected = false; roomJoined=false; connectionState='stopped';connectionSince=null;sendMetrics();
       if (Date.now() - startedAt > 5 * 60 * 1000) restartAttempt = 0;
