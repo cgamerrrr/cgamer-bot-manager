@@ -361,3 +361,36 @@ test('recovers a connection after adapter connect throws', async () => {
   assert.equal(disconnectAttempts, 1);
   assert.equal(runtime.snapshot()[0].status, 'disconnected');
 });
+
+
+test('shutdown waits for an in-flight disconnect without duplicating adapter teardown', async () => {
+  const runtime = createPlatformRuntime();
+  let finishDisconnect;
+  let disconnectAttempts = 0;
+  const slow = {
+    connect: async () => ({ ok: true }),
+    disconnect: () => {
+      disconnectAttempts += 1;
+      return new Promise(resolve => { finishDisconnect = resolve; });
+    },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'kick:shutdown-disconnect', platform: 'kick', adapter: slow });
+  assert.equal((await runtime.connect('kick:shutdown-disconnect')).ok, true);
+
+  const disconnecting = runtime.disconnect('kick:shutdown-disconnect');
+  await Promise.resolve();
+  let shutdownFinished = false;
+  const shuttingDown = runtime.shutdown().then(() => { shutdownFinished = true; });
+  await Promise.resolve();
+
+  assert.equal(shutdownFinished, false);
+  assert.equal(disconnectAttempts, 1);
+  finishDisconnect();
+
+  assert.equal((await disconnecting).ok, true);
+  await shuttingDown;
+  assert.equal(shutdownFinished, true);
+  assert.equal(disconnectAttempts, 1);
+  assert.equal(runtime.snapshot()[0].status, 'disconnected');
+});
