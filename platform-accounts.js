@@ -135,4 +135,4 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
  function shutdown(){closed=true;stop();}
  load();return {snapshot,connect,logout,start,stop,send,subscribe,shutdown};
 }
-module.exports={createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromOnlineChannels,WEBHOOK_PORT,WEBHOOK_PATH,channelName};
+module.exports={createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromOnlineChannels,findVideoIdInOnlineChannels,WEBHOOK_PORT,WEBHOOK_PATH,channelName};
