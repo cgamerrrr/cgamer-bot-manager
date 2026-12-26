@@ -68,3 +68,34 @@ test('GoodGame reconnects after socket error without waiting for a close event',
  assert.equal(manager.snapshot().status,'connecting');
  manager.stop();
 });
+
+
+test('GoodGame reconnects when the server never confirms joining the room',()=>{
+ const handlers={};const timers=[];let created=0;
+ class MockSocket{
+  constructor(){this.readyState=0;this.listeners={};created++;handlers.socket=this;}
+  addEventListener(name,fn){this.listeners[name]=fn;}
+  send(){}
+  close(){this.closed=true;}
+  emit(name,data){this.listeners[name]?.(data);}
+ }
+ const manager=createGoodGameChat({
+  WebSocketImpl:MockSocket,
+  setTimeoutFn:fn=>{timers.push(fn);return timers.length;},
+  clearTimeoutFn:()=>{}
+ });
+ assert.equal(manager.start({channelId:'42'}).ok,true);
+ const first=handlers.socket;
+ first.readyState=1;first.emit('open');
+ assert.equal(manager.snapshot().status,'joining');
+ assert.equal(timers.length,1);
+ timers[0]();
+ assert.equal(first.closed,true);
+ assert.equal(manager.snapshot().status,'reconnecting');
+ assert.equal(manager.snapshot().lastError,'Сервер GoodGame не подтвердил вход в чат.');
+ assert.equal(timers.length,2);
+ timers[1]();
+ assert.equal(created,2);
+ assert.equal(manager.snapshot().status,'connecting');
+ manager.stop();
+});
