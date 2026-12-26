@@ -35,7 +35,7 @@ function normalizeYouTubeMessage(item) {
 
 function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, onChange = () => {}, openExternal = () => Promise.resolve(), now = Date.now }) {
   let record = null, server = null, pending = null, pollTimer = null, chatId = '', chatStatus = 'stopped', authStatus = 'idle', authMessage = '';
-  let busy = false, closed = false, lastSend = 0, pageToken = '', pollingInterval = 3000;
+  let busy = false, closed = false, lastSend = 0, pageToken = '', pollingInterval = 3000, chatGeneration = 0, chatStarting = false;
   const seen = new Map();
 
   function token(encrypted) {
@@ -165,42 +165,56 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
     return axios(config);
   }
   function stopChat() {
+    ++chatGeneration;
     clearTimeout(pollTimer); pollTimer = null; chatId = ''; pageToken = ''; seen.clear(); chatStatus = 'stopped'; changed();
     return { ok: true, message: 'Чат YouTube остановлен.' };
   }
-  async function poll() {
-    if (closed || !chatId) return;
+  async function poll(generation) {
+    if (closed || generation !== chatGeneration || !chatId) return;
+    const currentChatId = chatId;
     try {
-      const params = { liveChatId: chatId, part: 'snippet,authorDetails', maxResults: 200 };
+      const params = { liveChatId: currentChatId, part: 'snippet,authorDetails', maxResults: 200 };
       if (pageToken) params.pageToken = pageToken;
       const response = await api('GET', '/liveChat/messages', params);
+      // A request can finish after stop/reconnect. Never let an old poll mutate
+      // the new chat's cursor, messages, status, or timer.
+      if (closed || generation !== chatGeneration || currentChatId !== chatId) return;
       const data = response.data || {};
       pageToken = typeof data.nextPageToken === 'string' ? data.nextPageToken : pageToken;
       pollingInterval = Math.max(1000, Math.min(60000, Number(data.pollingIntervalMillis) || pollingInterval));
       for (const item of Array.isArray(data.items) ? data.items : []) {
+        if (generation !== chatGeneration || currentChatId !== chatId) return;
         if (typeof item.id !== 'string' || seen.has(item.id)) continue;
         seen.set(item.id, now()); while (seen.size > 3000) seen.delete(seen.keys().next().value);
         const message = normalizeYouTubeMessage(item); if (message) onChat({ platform: 'youtube', ...message });
       }
       chatStatus = 'receiving'; changed();
-      pollTimer = setTimeout(poll, pollingInterval); pollTimer.unref?.();
+      pollTimer = setTimeout(() => poll(generation), pollingInterval); pollTimer.unref?.();
     } catch (error) {
+      if (closed || generation !== chatGeneration || currentChatId !== chatId) return;
       chatStatus = 'error'; changed();
-      pollTimer = setTimeout(poll, 10000); pollTimer.unref?.();
+      pollTimer = setTimeout(() => poll(generation), 10000); pollTimer.unref?.();
     }
   }
   async function startChat() {
     if (closed || busy || !record) return { ok: false, message: 'Сначала подключи аккаунт YouTube.' };
     if (chatId) return { ok: true, message: 'Приём чата YouTube уже запущен.' };
+    if (chatStarting) return { ok: false, message: 'Подключение Live Chat уже выполняется.' };
+    chatStarting = true;
+    const generation = chatGeneration;
     try {
       const response = await api('GET', '/liveBroadcasts', { part: 'id,snippet,contentDetails', broadcastStatus: 'active', mine: true });
+      if (closed || generation !== chatGeneration) return { ok: false, message: 'Подключение чата отменено.' };
       const broadcast = response.data?.items?.[0];
       const liveChatId = clean(broadcast?.snippet?.liveChatId, 200);
       if (!liveChatId) return { ok: false, message: 'У аккаунта нет активной трансляции с доступным live chat.' };
-      chatId = liveChatId; pageToken = ''; chatStatus = 'waiting'; changed(); void poll();
+      chatId = liveChatId; pageToken = ''; chatStatus = 'waiting'; changed(); void poll(generation);
       return { ok: true, message: 'Подключён активный YouTube Live Chat.' };
     } catch (error) {
+      if (generation !== chatGeneration || closed) return { ok: false, message: 'Подключение чата отменено.' };
       return { ok: false, message: error.response?.status === 403 ? 'Google отклонил доступ. Проверь YouTube Data API и OAuth-разрешения.' : 'Не удалось найти активную трансляцию YouTube.' };
+    } finally {
+      chatStarting = false;
     }
   }
   async function send(text) {
