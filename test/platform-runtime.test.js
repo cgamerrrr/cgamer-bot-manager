@@ -176,3 +176,31 @@ test('blocks sends and reconnects while disconnect is still in progress', async 
   assert.equal((await runtime.connect('kick:disconnecting')).ok, true);
   assert.equal(connects, 2);
 });
+
+
+test('waits for accepted sends to finish before disconnecting the adapter', async () => {
+  const runtime = createPlatformRuntime();
+  let finishSend;
+  let disconnectFinished = false;
+  const calls = [];
+  const slow = {
+    connect: async () => ({ ok: true }),
+    disconnect: async () => { calls.push('disconnect'); disconnectFinished = true; },
+    send: () => {
+      calls.push('send');
+      return new Promise(resolve => { finishSend = resolve; });
+    }
+  };
+  runtime.register({ id: 'kick:send-drain', platform: 'kick', adapter: slow, capabilities: { chatRead: true, chatWrite: true } });
+  await runtime.connect('kick:send-drain');
+  const sending = runtime.send('kick:send-drain', 'hello');
+  await Promise.resolve();
+  const disconnecting = runtime.disconnect('kick:send-drain');
+  await Promise.resolve();
+  assert.equal(disconnectFinished, false);
+  assert.equal((await runtime.send('kick:send-drain', 'late')).ok, false);
+  finishSend({ ok: true });
+  assert.equal((await sending).ok, true);
+  assert.equal((await disconnecting).ok, true);
+  assert.deepEqual(calls, ['send', 'disconnect']);
+});
