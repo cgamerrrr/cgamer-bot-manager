@@ -8,7 +8,7 @@ function fixture({ valid = true, result = true } = {}) {
   let time = 10000;
   const calls = [];
   const replies = [];
-  let scope = 'legacy';
+  let scope = 'twitch:twitch:primary';
   const translator = {
     manual: async (...args) => {
       calls.push(args);
