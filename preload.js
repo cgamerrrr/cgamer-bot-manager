@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   onManagerEvent: callback=>ipcRenderer.on('manager-event',(_e,value)=>callback(value)),
   backup: () => ipcRenderer.invoke('backup-create'),
   checkUpdates: () => ipcRenderer.invoke('update-check'),
+  setUpdateChannel: channel => ipcRenderer.invoke('update-channel-set',channel),
   installUpdate: () => ipcRenderer.invoke('update-install'),
   openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
   onTranslation: callback => ipcRenderer.on('translation-entry', (_e, value) => callback(value)),
