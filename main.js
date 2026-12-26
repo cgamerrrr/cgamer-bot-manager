@@ -416,7 +416,7 @@ safeHandle('youtube-connect',(_e,input={})=>youtubeAccounts.beginAuth(input));
 safeHandle('youtube-chat-start',()=>platformRuntime.connect('youtube:primary'));
 safeHandle('youtube-chat-stop',()=>platformRuntime.disconnect('youtube:primary'));
 safeHandle('youtube-chat-send',(_e,text)=>platformRuntime.send('youtube:primary',text));
-safeHandle('goodgame-chat-start',(_e,input)=>{const result=platformRuntime.connect('goodgame:primary',input);if(result.ok)clearPlatformChat('goodgame');return result;});
+safeHandle('goodgame-chat-start',async(_e,input)=>{const result=await platformRuntime.connect('goodgame:primary',input);if(result.ok)clearPlatformChat('goodgame');return result;});
 safeHandle('goodgame-chat-stop',()=>platformRuntime.disconnect('goodgame:primary'));
 safeHandle('kick-start',()=>platformRuntime.connect('kick:primary'));
 safeHandle('kick-stop',()=>platformRuntime.disconnect('kick:primary'));
