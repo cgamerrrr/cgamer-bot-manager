@@ -15,9 +15,6 @@
 - Separated Twitch bot chat authorization from channel-owner EventSub authorization and added independent platform account connections.
 - Added unified chat, event history, and expanded stream analytics. Experimental platform limitations are documented in the setup guide.
 
-- Добавлен общий runtime подключений Twitch, Kick, YouTube Live и GoodGame с маршрутизацией сообщений и ответов по исходному каналу.
-- Разделены авторизации чат-бота и владельца канала Twitch EventSub; добавлены независимые подключения аккаунтов платформ.
-- Добавлены общий мультичат, центр событий и расширенная аналитика; ограничения экспериментальных интеграций описаны в документации.
 
 ## [1.18.0] - в разработке
 
