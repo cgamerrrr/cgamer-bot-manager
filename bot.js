@@ -676,7 +676,7 @@ async function connectTwitch(){
       else if(status==='server-reconnect')console.log('Twitch EventSub: сервер запросил перенос WebSocket-сессии.');
       else if(status.startsWith('socket-closed:'))console.error('Twitch EventSub: WebSocket закрыт ('+status.slice(13)+').');
      },
-     onError:error=>console.error('Twitch EventSub:',error.message)});
+     onError:error=>{if(process.connected&&!isShuttingDown)process.send({type:'eventsub-status',status:'error'},()=>{});console.error('Twitch EventSub:',error.message)}});
     eventSubClient.start();
    }else console.log('EventSub не запущен: у аккаунта владельца канала отсутствуют разрешения '+missing.join(', ')+'.');
   }else console.log('EventSub не запущен: отдельно подключи аккаунт владельца канала '+EVENTSUB_USERNAME+'. IRC чат-бот продолжит работать.');
