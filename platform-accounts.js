@@ -18,6 +18,18 @@ function verifyKick(headers,body,key,now=Date.now()){
 }
 function parseKick(body,target){if(!target||id(body?.broadcaster?.user_id)!==target)return null;return normalChat('kick',{username:body.sender?.username,text:body.content,channel:body.broadcaster?.channel_slug||String(target),roles:{moderator:body.sender?.is_moderator===true,broadcaster:body.sender?.is_broadcaster===true,owner:body.sender?.is_broadcaster===true,subscriber:body.sender?.is_subscriber===true}});}
 function videoIdFromOnlineChannels(response,channel){const wanted=channelName(channel).toLowerCase();if(!wanted)return '';for(const item of Array.isArray(response?.data?.channels)?response.data.channels:[]){const owner=item?.channel||item;if(channelName(owner?.nick).toLowerCase()!==wanted)continue;const streams=[item?.stream,...(Array.isArray(item?.streams)?item.streams:[]),owner?.stream].filter(Boolean);for(const stream of streams){const value=String(stream?.video_id||'');if(/^\d{1,30}$/.test(value))return value;}}return '';}
+async function findVideoIdInOnlineChannels(axios,token,channel){
+ const wanted=channelName(channel).toLowerCase();if(!wanted)return '';
+ // The official catalog caps each page at 200. Walk a bounded number of pages
+ // so channels outside the first page can still be resolved without an unbounded scan.
+ for(let offset=0;offset<2000;offset+=200){
+  const response=await axios.get(VK+'/catalog/online_channels?limit=200&offset='+offset,{headers:{Authorization:'Bearer '+token},timeout:10000,maxRedirects:0,maxContentLength:512*1024});
+  const page=response?.data?.data?.channels;
+  const videoId=videoIdFromOnlineChannels(response?.data,channel);if(videoId)return videoId;
+  if(!Array.isArray(page)||page.length<200)break;
+ }
+ return '';
+}
 function publicAccount(account){return {hasToken:!!account?.encrypted,username:clean(account?.username,70),channel:clean(account?.channel,80),targetId:id(account?.targetId),videoId:clean(account?.videoId,30)};}
 function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=()=>{},onSecret=()=>{},port=WEBHOOK_PORT,now=Date.now}){
  let records={};let server=null,active=false,busy=false,closed=false,lastSend=-Infinity,listenerStatus='stopped';const seen=new Map();
@@ -45,7 +57,7 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
     const info=response.data?.data;
     if(!info||typeof info.type!=='string'||!Number.isFinite(Number(info.expired_at))||Number(info.expired_at)<=now()/1000)return {ok:false,message:'VK не подтвердил действующий API-токен.'};
     username='API: '+clean(info.type,30);
-    try{const current=await axios.get(VK+'/catalog/online_channels?limit=200&offset=0',requestOptions(token));videoId=videoIdFromOnlineChannels(current.data,channel);}catch{/* Current-user metadata is optional; token validation remains authoritative. */}
+    try{videoId=await findVideoIdInOnlineChannels(axios,token,channel);}catch{/* Current-user metadata is optional; token validation remains authoritative. */}
    }
    if(closed)return {ok:false,message:'Менеджер завершает работу.'};
    const encrypted=safeStorage.encryptString(token).toString('base64');
