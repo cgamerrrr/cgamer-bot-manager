@@ -38,7 +38,8 @@ function addTranslation(entry) {
   translated.textContent = entry.translated;
   const delivery = document.createElement('small');
   delivery.className = 'translation-delivery ' + (entry.sentToChat ? 'sent' : 'failed');
-  delivery.textContent = (entry.mode === 'manual' ? 'Ручной перевод' : 'Автоперевод') + ' · ' + (entry.managerOnly ? 'Только в менеджере' : entry.sentToChat ? 'Отправлен в Twitch' : 'Не удалось отправить в Twitch');
+  const platformName = ({twitch:'Twitch',kick:'Kick',vk:'VK Видео Live',youtube:'YouTube Live',goodgame:'GoodGame'})[entry.platform] || 'Twitch';
+  delivery.textContent = (entry.mode === 'manual' ? 'Ручной перевод' : 'Автоперевод') + ' · ' + (entry.managerOnly ? 'Только в менеджере' : entry.sentToChat ? 'Отправлен в ' + platformName : 'Не удалось отправить в ' + platformName);
   card.append(meta, original, translated, delivery);
   // История и живые события могут прийти в разном порядке при запуске.
   const before = Array.from(target.children).find(el => Number(el.dataset.id) < entry.id);
