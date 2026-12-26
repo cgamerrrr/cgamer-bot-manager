@@ -305,3 +305,28 @@ test('disconnect still tears down the adapter when an accepted send fails', asyn
   assert.deepEqual(calls, ['send', 'disconnect']);
   assert.equal(runtime.snapshot()[0].status, 'disconnected');
 });
+
+
+test('recovers a connection after adapter disconnect fails', async () => {
+  const runtime = createPlatformRuntime();
+  let disconnectAttempts = 0;
+  let connectAttempts = 0;
+  const flaky = {
+    connect: async () => { connectAttempts += 1; return { ok: true }; },
+    disconnect: async () => {
+      disconnectAttempts += 1;
+      if (disconnectAttempts === 1) throw new Error('temporary teardown failure');
+    },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'twitch:recover', platform: 'twitch', adapter: flaky, capabilities: { chatRead: true, chatWrite: true } });
+  assert.equal((await runtime.connect('twitch:recover')).ok, true);
+  assert.equal((await runtime.disconnect('twitch:recover')).ok, false);
+  assert.equal(runtime.snapshot()[0].status, 'error');
+  assert.equal((await runtime.connect('twitch:recover')).ok, true);
+  assert.equal(connectAttempts, 2);
+  assert.equal((await runtime.send('twitch:recover', 'back online')).ok, true);
+  assert.equal((await runtime.disconnect('twitch:recover')).ok, true);
+  assert.equal(disconnectAttempts, 2);
+  assert.equal(runtime.snapshot()[0].status, 'disconnected');
+});
