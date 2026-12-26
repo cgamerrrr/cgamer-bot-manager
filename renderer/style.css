@@ -169,3 +169,71 @@ html[data-theme=light] .multichat-toolbar,html[data-theme=light] .multichat-stat
 /* Подразделы навигации CGamer Bot */
 .sidebar .nav.nav-sub{margin-left:14px;width:calc(100% - 14px);padding-left:16px;border-left:2px solid var(--line);font-size:11px;opacity:.9}
 .sidebar .nav.nav-sub.active{border-left-color:var(--purple);opacity:1}
+
+
+/* v1.26.1 — layout hardening and visual polish */
+html,body{min-height:100%;width:100%;overflow-x:hidden}
+body{line-height:1.45}
+.app-shell{width:100%;min-width:0;min-height:100vh;align-items:stretch}
+.sidebar{position:sticky;top:0;align-self:flex-start;height:100vh;min-height:560px;overflow-y:auto;overscroll-behavior:contain}
+.sidebar nav{min-width:0}
+.nav{display:flex;align-items:center;gap:3px;min-width:0;line-height:1.25;white-space:normal}
+.nav span{min-width:0;overflow-wrap:anywhere}
+.main{flex:1 1 0;min-width:0;width:calc(100% - 235px);max-width:1600px;padding:0 clamp(18px,3vw,42px) 28px}
+.topbar{min-width:0;gap:18px}
+.topbar>div:first-child{min-width:0}
+.topbar h1{overflow-wrap:anywhere}
+.top-right{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.page{min-width:0;animation:page-enter .18s ease-out}
+main.main>.page:not(.active){display:none!important}
+main.main>.page.active{display:block!important}
+.page-intro,.section-row,.setting-title{min-width:0;gap:14px}
+.page-intro>* , .section-row>* , .setting-title>*{min-width:0}
+.cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+.command-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.command-item{min-width:0;flex-wrap:wrap}
+.command-item>div,.command-item>span{min-width:0;overflow-wrap:anywhere}
+.settings-card,.card,.control-panel{min-width:0}
+.settings-card{padding:clamp(15px,2vw,23px)}
+input,select,textarea,button{max-width:100%}
+input:not([type=checkbox]):not([type=radio]),select,textarea{min-width:0}
+.actions,.form-actions,.wrap-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.log-entry{min-width:0}
+.log-message{min-width:0}
+.platform-overview-grid{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+@keyframes page-enter{from{opacity:.72;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+:where(button,input,select,textarea):focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+@media(max-width:1100px){
+ .main{padding-inline:22px}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .topbar{height:auto;min-height:82px;padding:15px 0}
+}
+@media(max-width:760px){
+ .app-shell{display:flex;flex-direction:column}
+ .sidebar{position:relative;top:auto;width:100%;height:auto;min-height:0;padding:13px 14px 10px;border-right:0;border-bottom:1px solid var(--line)}
+ .brand{padding:0 5px 12px}
+ .brand-icon{width:34px;height:34px}
+ .sidebar nav{display:flex;gap:6px;overflow-x:auto;padding:2px 1px 8px;scrollbar-width:thin}
+ .nav{flex:0 0 auto;width:auto;padding:9px 11px;white-space:nowrap;font-size:14px}
+ .nav span{font-size:12px;margin-left:4px}
+ .sidebar .nav.nav-sub{width:auto;margin-left:0;padding:9px 11px;border-left:0;border-bottom:2px solid var(--line)}
+ .sidebar .nav.nav-sub.active{border-bottom-color:var(--purple)}
+ .sidebar-bottom{display:none}
+ .main{width:100%;max-width:none;padding:0 18px 24px}
+ .topbar{margin-bottom:20px}
+}
+@media(max-width:560px){
+ .main{padding-inline:12px}
+ .topbar{align-items:flex-start;flex-direction:column;gap:12px;padding:15px 0}
+ .top-right{width:100%;justify-content:space-between}
+ .cards,.command-grid{grid-template-columns:1fr}
+ .card{min-height:0}
+ .welcome{padding:22px 19px;min-height:130px}
+ .welcome-mark{right:18px;font-size:82px}
+ .page-intro.row-between,.section-row.row-between{align-items:flex-start;flex-direction:column}
+ .control-panel{align-items:stretch;flex-direction:column}
+ .actions .btn,.form-actions .btn{flex:1 1 auto}
+ .setting-title{align-items:flex-start;flex-wrap:wrap}
+ .platform-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.page{animation:none}*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
