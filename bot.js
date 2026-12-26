@@ -414,7 +414,7 @@ const {
 // Команды рейтингов вынесены в отдельный модуль.
 const { createChatRankingCommands } = require('./chat-ranking-commands');
 const { topCommand, levelTopCommand, fishTopCommand } = createChatRankingCommands({
-  profiles, normalizeProfile, say
+  getProfiles: () => profiles, normalizeProfile, say
 });
 
 // ==================================================
