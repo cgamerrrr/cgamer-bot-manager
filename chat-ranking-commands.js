@@ -1,12 +1,13 @@
 'use strict';
 
-function createChatRankingCommands({ profiles, normalizeProfile, say } = {}) {
-  if (!profiles || typeof normalizeProfile !== 'function' || typeof say !== 'function') {
-    throw new TypeError('Ranking commands require profiles, normalizeProfile and say.');
+function createChatRankingCommands({ profiles, getProfiles, normalizeProfile, say } = {}) {
+  const readProfiles = typeof getProfiles === 'function' ? getProfiles : () => profiles;
+  if ((!profiles && typeof getProfiles !== 'function') || typeof normalizeProfile !== 'function' || typeof say !== 'function') {
+    throw new TypeError('Ranking commands require profiles (or getProfiles), normalizeProfile and say.');
   }
 
   function topCommand() {
-    const top = Object.entries(profiles)
+    const top = Object.entries(readProfiles() || {})
       .map(([name, p]) => [name, normalizeProfile(p)])
       .sort((a, b) => b[1].coins - a[1].coins)
       .slice(0, 5);
@@ -19,7 +20,7 @@ function createChatRankingCommands({ profiles, normalizeProfile, say } = {}) {
   }
 
   function levelTopCommand() {
-    const top = Object.entries(profiles)
+    const top = Object.entries(readProfiles() || {})
       .map(([name, p]) => [name, normalizeProfile(p)])
       .sort((a, b) => b[1].level - a[1].level || b[1].xp - a[1].xp || b[1].coins - a[1].coins)
       .slice(0, 5);
@@ -32,7 +33,7 @@ function createChatRankingCommands({ profiles, normalizeProfile, say } = {}) {
   }
 
   function fishTopCommand() {
-    const top = Object.entries(profiles)
+    const top = Object.entries(readProfiles() || {})
       .map(([name, p]) => [name, normalizeProfile(p)])
       .sort((a, b) => b[1].totalCatches - a[1].totalCatches)
       .slice(0, 5);
