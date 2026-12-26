@@ -278,3 +278,30 @@ test('runs four platform connections independently through messages, replies, di
   await runtime.shutdown();
   assert.equal(runtime.snapshot().every(state => !state.connected), true);
 });
+
+
+test('disconnect still tears down the adapter when an accepted send fails', async () => {
+  const runtime = createPlatformRuntime();
+  let rejectSend;
+  const calls = [];
+  const slow = {
+    connect: async () => ({ ok: true }),
+    disconnect: async () => { calls.push('disconnect'); },
+    send: () => {
+      calls.push('send');
+      return new Promise((resolve, reject) => { rejectSend = reject; });
+    }
+  };
+  runtime.register({ id: 'kick:send-failure', platform: 'kick', adapter: slow, capabilities: { chatRead: true, chatWrite: true } });
+  await runtime.connect('kick:send-failure');
+  const sending = runtime.send('kick:send-failure', 'hello');
+  await Promise.resolve();
+  const disconnecting = runtime.disconnect('kick:send-failure');
+  await Promise.resolve();
+  assert.deepEqual(calls, ['send']);
+  rejectSend(new Error('network failure'));
+  assert.equal((await sending).ok, false);
+  assert.equal((await disconnecting).ok, true);
+  assert.deepEqual(calls, ['send', 'disconnect']);
+  assert.equal(runtime.snapshot()[0].status, 'disconnected');
+});
