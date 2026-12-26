@@ -57,6 +57,8 @@ test('opens EventSub websocket, subscribes required event types and deduplicates
   const notification = { metadata: { message_type: 'notification', message_id: 'event-1', subscription_type: 'channel.cheer' }, payload: { event: { broadcaster_user_login: 'room', user_login: 'viewer', bits: 100 } } };
   socket.emit('message', { data: JSON.stringify(notification) });
   socket.emit('message', { data: JSON.stringify(notification) });
+  // WebSocket frame decoding is asynchronous (Blob/Buffer-compatible).
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(received.length, 1);
   assert.equal(received[0].payload.bits, 100);
   client.stop();
