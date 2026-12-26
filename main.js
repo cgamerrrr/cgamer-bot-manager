@@ -417,7 +417,7 @@ function createTray() {
 
 
 const updates = createUpdateController({
-  app, updater: autoUpdater, sanitizeError:e=>redact(e?.message||String(e),secretValues),
+  app, updater: autoUpdater, getChannel:()=>settings.updateChannel||'latest', sanitizeError:e=>redact(e?.message||String(e),secretValues),
   onState(state) {
     if (state.status !== 'downloading') log(state.status === 'error' ? 'error' : 'info', `[Обновление] ${state.message}`);
     if (win && !win.isDestroyed()) win.webContents.send('update-status', state);
@@ -502,6 +502,13 @@ safeHandle('platform-logout',async(_e,platform)=>{
 });
 safeHandle('update-check', () => updates.check());
 safeHandle('update-install', () => updates.install());
+safeHandle('update-channel-set', (_e, channel) => {
+  const result=updates.setChannel(channel);
+  if(!result.ok)return result;
+  settings.updateChannel=result.channel;
+  saveSettings();
+  return result;
+});
 safeHandle('bot-start', () => startBot());
 safeHandle('bot-stop', () => stopBot());
 safeHandle('settings-save', (_e, input) => {
