@@ -105,3 +105,28 @@ test('GoodGame backs off across repeated room join timeouts',()=>{
  assert.equal(timers[3].delay,2000);
  manager.stop();
 });
+
+
+test('GoodGame reconnects when sending the initial auth frame throws',()=>{
+ const handlers={};let retry=null;
+ class MockSocket{
+  constructor(){this.readyState=1;this.listeners={};handlers.socket=this;}
+  addEventListener(name,fn){this.listeners[name]=fn;}
+  send(){throw new Error('socket send failed');}
+  close(){this.closed=true;}
+  emit(name,data){this.listeners[name]?.(data);}
+ }
+ const manager=createGoodGameChat({
+  WebSocketImpl:MockSocket,
+  setTimeoutFn:fn=>{retry=fn;return 1;},
+  clearTimeoutFn:()=>{}
+ });
+ assert.equal(manager.start({channelId:'42'}).ok,true);
+ const ws=handlers.socket;
+ ws.emit('open');
+ assert.equal(ws.closed,true);
+ assert.equal(manager.snapshot().status,'reconnecting');
+ assert.equal(manager.snapshot().lastError,'Не удалось отправить данные в чат GoodGame.');
+ assert.equal(retry instanceof Function,true);
+ manager.stop();
+});
