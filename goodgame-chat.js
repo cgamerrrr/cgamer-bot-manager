@@ -48,7 +48,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,onChat=()=>{},on
   try{ws=new WebSocketImpl(ENDPOINT);socket=ws;}catch{status='error';lastError='Не удалось создать WebSocket-соединение GoodGame.';changed();scheduleReconnect();return;}
   ws.addEventListener('open',()=>{
    if(socket!==ws||manualStop)return;
-   attempt=0;status='joining';lastError='';
+   status='joining';lastError='';
    send('auth',{user_id:0});
    send('join',{channel_id:channelId,hidden:0,mobile:false,reload:false});
    heartbeat=setIntervalFn(()=>{send('ping',{});},25000);
@@ -61,7 +61,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,onChat=()=>{},on
    let frame;try{frame=JSON.parse(String(event.data));}catch{return;}
    if(!frame||typeof frame.type!=='string'||!frame.data||typeof frame.data!=='object')return;
    if(frame.type==='ping'){send('pong',{});return;}
-   if(frame.type==='success_join'&&String(frame.data.channel_id)===channelId){clearJoinTimeout();status='receiving';lastError='';changed();return;}
+   if(frame.type==='success_join'&&String(frame.data.channel_id)===channelId){clearJoinTimeout();attempt=0;status='receiving';lastError='';changed();return;}
    if(frame.type==='error'){failSocket(ws,'Сервер GoodGame сообщил об ошибке подключения.');return;}
    if(frame.type==='message'){
     const entry=normalizeGoodGameMessage(frame.data,channelId);
