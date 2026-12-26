@@ -148,6 +148,29 @@ attachTwitchEvents(client, event => {
 // Общая очередь вывода: команды, переводы и таймеры делят лимит.
 const outQueue=[];let lastSend=0, sending=false;
 const replyContext = new AsyncLocalStorage();
+const pendingPlatformSends = new Map();
+let platformSendSequence = 0;
+function requestPlatformSend(connectionId, text) {
+ if (!process.connected || isShuttingDown) return Promise.resolve(false);
+ const requestId = String(++platformSendSequence);
+ return new Promise(resolve => {
+  const timer = setTimeout(() => {
+   pendingPlatformSends.delete(requestId);
+   resolve(false);
+  }, 15000);
+  timer.unref?.();
+  pendingPlatformSends.set(requestId, ok => {
+   clearTimeout(timer);
+   resolve(ok === true);
+  });
+  process.send({type:'platform-chat-send',requestId,connectionId,text}, error => {
+   if (error) {
+    const finish = pendingPlatformSends.get(requestId);
+    if (finish) { pendingPlatformSends.delete(requestId); finish(false); }
+   }
+  });
+ });
+}
 async function drainOutput(){
  if(sending)return;sending=true;
  try{while(outQueue.length&&!isShuttingDown){
@@ -163,7 +186,7 @@ function sendChat(message){
  if(target?.connectionId&&target.platform!=='twitch'){
   if(!text||/^[!/]/.test(text)||isShuttingDown||!process.connected)return Promise.resolve(false);
   let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
-  return new Promise(resolve=>process.send({type:'platform-chat-send',connectionId:target.connectionId,text:bounded},error=>resolve(!error)));
+  return requestPlatformSend(target.connectionId,bounded);
  }
  if(!text||/^[!/]/.test(text)||isShuttingDown||outQueue.length>=12)return Promise.resolve(false);
  let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
@@ -771,6 +794,11 @@ if (process.connected) {
       void replyContext.run({platform:entry.platform,connectionId:entry.connectionId},()=>chatCommandEngine.handle(entry))
         .catch(()=>console.error('Ошибка обработки сообщения общего чата.'));
     }
+    if (message?.type === 'platform-chat-send-result') {
+      const requestId = String(message.requestId || '');
+      const finish = pendingPlatformSends.get(requestId);
+      if (finish) { pendingPlatformSends.delete(requestId); finish(message.ok === true); }
+    }
     if (message?.type === 'runtime-settings') runtime=normalizeRuntime(message.settings);
     if (message?.type === 'automation-settings') automation.configure(message.settings||{});
     if (message?.type === 'shutdown') shutdown('manager stop');
@@ -779,7 +807,13 @@ if (process.connected) {
       console.log('Автоперевод: ' + (config.translationEnabled ? 'включён (' + config.translationTarget + ')' : 'выключен'));
     }
   });
-  process.on('disconnect', () => shutdown('manager disconnected'));
+  process.on('disconnect', () => {
+    for (const [requestId, finish] of pendingPlatformSends) {
+      pendingPlatformSends.delete(requestId);
+      finish(false);
+    }
+    shutdown('manager disconnected');
+  });
 }
 
 const manualTranslateUsers = new Map();
