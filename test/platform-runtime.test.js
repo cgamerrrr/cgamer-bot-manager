@@ -58,6 +58,7 @@ test('publishes normalized messages with source connection identity', async () =
   const message = runtime.publish('youtube:creator', { username: 'viewer', text: 'hello', channel: 'creator', roles: { moderator: true } });
   assert.equal(message.connectionId, 'youtube:creator');
   assert.deepEqual(message.roles, { moderator: true, broadcaster: false, owner: false });
+  assert.equal(message.canReply, false);
   assert.equal(received.length, 1);
   assert.equal(runtime.publish('missing', { username: 'x', text: 'y' }), null);
 });
