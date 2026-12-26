@@ -70,6 +70,37 @@ test('shutdown waits for in-flight connects and tears down late adapters', async
   assert.equal((await runtime.connect('kick:shutdown')).ok, false);
 });
 
+test('does not start a new adapter connect while a cancelled connect is still unwinding', async () => {
+  const runtime = createPlatformRuntime();
+  let finishFirst;
+  let attempts = 0;
+  let disconnects = 0;
+  const slow = {
+    connect: async () => {
+      attempts += 1;
+      if (attempts === 1) return new Promise(resolve => { finishFirst = resolve; });
+      return { ok: true, channel: 'reconnected' };
+    },
+    disconnect: async () => { disconnects += 1; },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'kick:retry', platform: 'kick', adapter: slow });
+  const first = runtime.connect('kick:retry');
+  await Promise.resolve();
+  await runtime.disconnect('kick:retry');
+  const blocked = await runtime.connect('kick:retry');
+  assert.equal(blocked.ok, false);
+  assert.equal(attempts, 1);
+  finishFirst({ ok: true, channel: 'stale' });
+  assert.equal((await first).ok, false);
+  const second = await runtime.connect('kick:retry');
+  assert.equal(second.ok, true);
+  assert.equal(runtime.snapshot()[0].connected, true);
+  assert.equal(runtime.snapshot()[0].channel, 'reconnected');
+  assert.equal(attempts, 2);
+  assert.equal(disconnects, 2);
+});
+
 test('disconnecting one connection does not stop another', async () => {
   const runtime = createPlatformRuntime();
   const a = adapter(), b = adapter();
