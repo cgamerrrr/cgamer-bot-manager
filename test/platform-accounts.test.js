@@ -123,6 +123,19 @@ test('VK online channel lookup respects the official is_last pagination marker',
  assert.equal(await findVideoIdInOnlineChannels(axios,'test-token','missing'),'');
  assert.deepEqual(offsets,[0]);
 });
+test('VK online channel lookup never scans beyond ten full catalog pages',async()=>{
+ const offsets=[];
+ const fullPage=Array.from({length:200},(_,i)=>({channel:{nick:'channel-'+i},stream:{video_id:String(i+1)}}));
+ const axios={get:async url=>{offsets.push(Number(new URL(url).searchParams.get('offset')));return {data:{data:{channels:fullPage,extra:{is_last:false}}}};}};
+ assert.equal(await findVideoIdInOnlineChannels(axios,'test-token','missing'),'');
+ assert.deepEqual(offsets,[0,200,400,600,800,1000,1200,1400,1600,1800]);
+});
+test('VK online channel lookup propagates catalog request errors to its caller',async()=>{
+ const failure=new Error('catalog unavailable');
+ const axios={get:async()=>{throw failure;}};
+ await assert.rejects(findVideoIdInOnlineChannels(axios,'test-token','my-channel'),error=>error===failure);
+});
+
 test('VK online channel lookup stops on a short page when no channel matches',async()=>{
  const offsets=[];
  const axios={get:async url=>{offsets.push(Number(new URL(url).searchParams.get('offset')));return {data:{data:{channels:[{channel:{nick:'other'},stream:{video_id:'123'}}]}}};}};
