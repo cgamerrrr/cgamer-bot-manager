@@ -457,7 +457,8 @@ async function publishTranslation(entry) {
   if(!entry.managerOnly)sentToChat=await sendChat(output);
   metric('translations');sendStats();
   if (isShuttingDown) return;
-  const event = { ...entry, sentToChat, chatText: output };
+  const source = replyContext.getStore();
+  const event = { ...entry, platform: source?.platform || 'twitch', connectionId: source?.connectionId || 'twitch:primary', sentToChat, chatText: output };
   if (process.connected && typeof process.send === 'function') {
     process.send({ type: 'translation', entry: event }, error => {
       if (error && !isShuttingDown) console.error('Не удалось передать перевод менеджеру.');
