@@ -69,10 +69,13 @@ function createEventSubClient({
   function armKeepalive(seconds, owner) {
     clearTimeoutFn(keepaliveTimer);
     keepaliveTimer = setTimeoutFn(() => {
+      // A reconnect URL creates the replacement socket before Twitch sends
+      // its session_welcome. The previous session's timer may expire during
+      // that handshake; it must not report a failure or interfere with the
+      // replacement session.
+      if (!owner || socket !== owner || stopped) return;
       onError(new Error('EventSub keepalive timeout'));
-      // During session migration, the old socket may time out after the new
-      // socket has been created. Close only the socket whose keepalive expired.
-      try { owner?.close(); } catch {}
+      try { owner.close(); } catch {}
     }, Math.max(10, Number(seconds) || 10) * 1000);
     keepaliveTimer.unref?.();
   }
