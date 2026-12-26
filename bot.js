@@ -567,7 +567,10 @@ const chatCommandEngine = createChatCommandEngine({
       if (participantNames.size > 50000) participantNames.delete(participantNames.values().next().value);
       stats.participants = participantNames.size;
     }
-    if (message.platform === 'twitch' && process.connected) process.send({
+    // In runtime-bridge mode the manager already published this message
+    // before dispatching it here. Do not emit the legacy chat IPC as well,
+    // otherwise Twitch entries appear twice in the unified chat history.
+    if (message.platform === 'twitch' && process.connected && process.env.CGAMER_PLATFORM_RUNTIME_BRIDGE !== 'true') process.send({
       type: 'chat',
       entry: { username: message.username, text: message.text, channel: message.channel }
     }, () => {});
