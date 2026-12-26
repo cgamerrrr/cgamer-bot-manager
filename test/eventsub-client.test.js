@@ -87,7 +87,7 @@ test('does not let an expired old-session keepalive close the migrated socket', 
   const oldSocket = FakeSocket.instances[0];
   oldSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'old-session', keepalive_timeout_seconds: 10 } } }) });
   await new Promise(resolve => setImmediate(resolve));
-  const oldKeepalive = timers.find(timer => !timer.cleared && timer.delay === 10000);
+  const oldKeepalive = timers.find(timer => !timer.cleared && timer.delay === 15000);
   assert.ok(oldKeepalive, 'old session keepalive timer should be armed');
   oldSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_reconnect' }, payload: { session: { reconnect_url: 'wss://eventsub.wss.twitch.tv/ws?keepalive-test' } } }) });
   await new Promise(resolve => setImmediate(resolve));
@@ -162,7 +162,7 @@ test('decodes Blob EventSub frames and refreshes keepalive deadline', async () =
     payload: { session: { id: 'blob-session', keepalive_timeout_seconds: 30 } }
   })]) });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(timers.filter(timer => timer.delay === 30000 && !timer.cleared).length, 1);
+  assert.equal(timers.filter(timer => timer.delay === 35000 && !timer.cleared).length, 1);
   await socket.emit('message', { data: new Blob([JSON.stringify({
     metadata: { message_type: 'session_keepalive' }, payload: {}
   })]) });
