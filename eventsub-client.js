@@ -1,6 +1,8 @@
 'use strict';
 
 const ENDPOINT = 'wss://eventsub.wss.twitch.tv/ws?keepalive_timeout_seconds=30';
+// Leave room for network and event-loop scheduling jitter at the keepalive boundary.
+const KEEPALIVE_GRACE_MS = 5000;
 const SUBSCRIPTIONS = [
   { type: 'channel.subscribe', version: '1', scope: 'channel:read:subscriptions' },
   { type: 'channel.subscription.message', version: '1', scope: 'channel:read:subscriptions' },
@@ -85,7 +87,7 @@ function createEventSubClient({
       if (!owner || socket !== owner || stopped) return;
       onError(new Error('EventSub keepalive timeout'));
       try { owner.close(); } catch {}
-    }, Math.max(10, Number(seconds) || 10) * 1000);
+    }, Math.max(10, Number(seconds) || 10) * 1000 + KEEPALIVE_GRACE_MS);
     keepaliveTimer.unref?.();
   }
   async function subscribe(sessionId) {
