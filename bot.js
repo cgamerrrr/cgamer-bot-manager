@@ -585,11 +585,12 @@ const dispatchChatCommand = createChatCommandDispatcher({
 
 const chatCommandEngine = createChatCommandEngine({
   ignoredUsers: [...IGNORED_USERS, BOT_USERNAME],
-  moderate: message => automation.chat(message.username, message.text, chatTags(message)),
+  moderate: message => automation.chat(message.username, message.text, chatTags(message), currentProfileScope()),
   onChat: message => {
     metric('messages');
-    if (!participantNames.has(message.username)) {
-      participantNames.add(message.username);
+    const participantKey = `${currentProfileScope()}:${message.username}`;
+    if (!participantNames.has(participantKey)) {
+      participantNames.add(participantKey);
       if (participantNames.size > 50000) participantNames.delete(participantNames.values().next().value);
       stats.participants = participantNames.size;
     }
@@ -611,7 +612,7 @@ const chatCommandEngine = createChatCommandEngine({
     }).catch(() => console.error('Ошибка автоперевода.'));
   },
   beforeCommand: (message, command, args) =>
-    automation.command(command, message.username, chatTags(message), args),
+    automation.command(command, message.username, chatTags(message), args, currentProfileScope()),
   policyFor: command => commandPolicy(command, runtime),
   permits: (key, message) => automation.permits(key, chatTags(message), message.username),
   isOnCooldown,
