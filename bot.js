@@ -1201,168 +1201,21 @@ function chatTags(message) {
 
 const { resolveChatCommand } = require('./chat-command-registry');
 
-async function dispatchChatCommand({ username, command, args, roles }) {
-  const tags = chatTags({ username, roles });
-  const commandKey = resolveChatCommand(command);
-  try {
-  switch (commandKey) {
-    case 'help':
-    case 'help':
-      helpCommand();
-      break;
+const { resolveChatCommand } = require('./chat-command-registry');
+const { createChatCommandDispatcher } = require('./chat-command-dispatcher');
 
-    case 'profile':
-    case 'profile':
-      profileCommand(username);
-      break;
-
-    case 'balance':
-    case 'balance':
-      balanceCommand(username);
-      break;
-
-    case 'transfer':
-    case 'transfer':
-      if (args.length < 2) {
-        say(`@${username}, пример: !перевести viewer 100`);
-      } else {
-        transferCommand(username, args[0], args[1]);
-      }
-      break;
-
-    case 'history':
-    case 'history':
-      economyHistoryCommand(username);
-      break;
-
-    case 'fish':
-    case 'fish':
-    case 'fish':
-      fishCommand(username);
-      break;
-
-    case 'daily':
-    case 'daily':
-      dailyCommand(username);
-      break;
-
-    case 'shop':
-    case 'shop':
-      shopCommand();
-      break;
-
-    case 'rewards':
-    case 'rewards':
-      rewardListCommand(username);
-      break;
-
-    case 'addreward':
-    case 'addreward':
-      addRewardCommand(username, tags, args);
-      break;
-
-    case 'delreward':
-    case 'delreward':
-      removeRewardCommand(username, tags, args[0]);
-      break;
-
-    case 'redeem':
-    case 'redeem':
-      redeemRewardCommand(username, args[0]);
-      break;
-
-    case 'myrewards':
-    case 'myrewards':
-      myRewardsCommand(username);
-      break;
-
-    case 'buy':
-    case 'buy':
-      if (!args[0]) {
-        say(`@${username}, напиши !купить улучшенная или !купить золотая.`);
-      } else {
-        buyRodCommand(username, args.join(' '));
-      }
-      break;
-
-    case 'top':
-    case 'top':
-      topCommand();
-      break;
-
-    case 'leveltop':
-    case 'leveltop':
-      levelTopCommand();
-      break;
-
-    case 'fishtop':
-    case 'fishtop':
-      fishTopCommand();
-      break;
-
-    case 'weather':
-    case 'weather':
-      await weatherCommand(username, args.join(' '));
-      break;
-
-    case 'time':
-    case 'time':
-      timeCommand(username, args.join(' '));
-      break;
-
-    case 'rate':
-    case 'rate':
-      if (!args[0]) {
-        say(`@${username}, пример: !курс USD`);
-      } else {
-        await currencyCommand(username, args[0]);
-      }
-      break;
-
-    case 'convert':
-    case 'convert':
-      if (args.length < 2) {
-        say(`@${username}, пример: !конверт 100 USD`);
-      } else {
-        await convertCommand(username, args[0], args[1]);
-      }
-      break;
-
-    case 'translate':
-    case 'translate':
-      if (!args.length) {
-        say(`@${username}, пример: !перевод Hello, how are you?`);
-      } else {
-        await manualTranslateCommand(username, args.join(' '));
-      }
-      break;
-
-    case 'translate-to':
-      if (args.length < 2) {
-        say(`@${username}, пример: !на английский Привет, как дела?`);
-      } else {
-        const parsed = parseLanguageAndText(args);
-
-        if (!parsed || !parsed.message) {
-          say(`@${username}, пример: !на английский язык Привет, как дела?`);
-        } else {
-          await translateFromRussianCommand(
-            username,
-            parsed.language,
-            parsed.message
-          );
-        }
-      }
-      break;
-
-    default:
-      break;
-  }
-
-  } catch (error) {
-    console.error("Не удалось выполнить команду.");
-  }
-}
+const dispatchChatCommand = createChatCommandDispatcher({
+  handlers: {
+    helpCommand, profileCommand, balanceCommand, transferCommand, economyHistoryCommand,
+    fishCommand, dailyCommand, shopCommand, rewardListCommand, addRewardCommand,
+    removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand,
+    topCommand, levelTopCommand, fishTopCommand, weatherCommand, timeCommand,
+    currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand
+  },
+  say,
+  parseLanguageAndText,
+  onError: () => console.error("Не удалось выполнить команду.")
+});
 
 const chatCommandEngine = createChatCommandEngine({
   ignoredUsers: [...IGNORED_USERS, BOT_USERNAME],
