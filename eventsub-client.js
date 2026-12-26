@@ -46,7 +46,8 @@ function mapNotification(type, data = {}) {
 function createEventSubClient({
   axios, token, clientId, broadcasterId, WebSocketImpl = globalThis.WebSocket,
   onEvent = () => {}, onStatus = () => {}, onError = () => {},
-  reconnectDelay = 3000, maxReconnectDelay = 30000, now = Date.now
+  reconnectDelay = 3000, maxReconnectDelay = 30000, now = Date.now,
+  setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout
 } = {}) {
   if (!axios || typeof axios.post !== 'function') throw new TypeError('An axios-compatible client is required.');
   if (!token || !clientId || !broadcasterId) throw new TypeError('Token, Client ID and broadcaster ID are required.');
@@ -55,21 +56,23 @@ function createEventSubClient({
   const headers = { 'Client-Id': clientId, Authorization: 'Bearer ' + String(token).replace(/^oauth:/i, ''), 'Content-Type': 'application/json' };
 
   function clearTimers() {
-    clearTimeout(retryTimer); retryTimer = null;
-    clearTimeout(keepaliveTimer); keepaliveTimer = null;
+    clearTimeoutFn(retryTimer); retryTimer = null;
+    clearTimeoutFn(keepaliveTimer); keepaliveTimer = null;
   }
   function scheduleReconnect() {
     if (stopped || retryTimer) return;
     const delay = Math.min(maxReconnectDelay, reconnectDelay * (2 ** Math.min(retry++, 5)));
     onStatus('reconnecting');
-    retryTimer = setTimeout(() => { retryTimer = null; open(ENDPOINT, false); }, delay);
+    retryTimer = setTimeoutFn(() => { retryTimer = null; open(ENDPOINT, false); }, delay);
     retryTimer.unref?.();
   }
-  function armKeepalive(seconds) {
-    clearTimeout(keepaliveTimer);
-    keepaliveTimer = setTimeout(() => {
+  function armKeepalive(seconds, owner) {
+    clearTimeoutFn(keepaliveTimer);
+    keepaliveTimer = setTimeoutFn(() => {
       onError(new Error('EventSub keepalive timeout'));
-      try { socket?.close(); } catch {}
+      // During session migration, the old socket may time out after the new
+      // socket has been created. Close only the socket whose keepalive expired.
+      try { owner?.close(); } catch {}
     }, Math.max(10, Number(seconds) || 10) * 1000);
     keepaliveTimer.unref?.();
   }
@@ -108,10 +111,11 @@ function createEventSubClient({
       const metadata = message.metadata || {}, payload = message.payload || {};
       switch (metadata.message_type) {
         case 'session_welcome': {
-          clearTimeout(retryTimer); retryTimer = null; retry = 0;
+          if (socket !== current) break;
+          clearTimeoutFn(retryTimer); retryTimer = null; retry = 0;
           const sessionId = payload.session?.id;
           keepaliveSeconds = Math.max(10, Number(payload.session?.keepalive_timeout_seconds) || 10);
-          armKeepalive(keepaliveSeconds);
+          armKeepalive(keepaliveSeconds, current);
           onStatus('connected');
           if (previous && previous !== current) { try { previous.close(1000, 'Session migrated'); } catch {} }
           if (!reconnecting && sessionId) await subscribe(sessionId);
@@ -119,10 +123,10 @@ function createEventSubClient({
           break;
         }
         case 'session_keepalive':
-          armKeepalive(keepaliveSeconds);
+          if (socket === current) armKeepalive(keepaliveSeconds, current);
           break;
         case 'session_reconnect':
-          if (payload.session?.reconnect_url) open(payload.session.reconnect_url, true, current);
+          if (socket === current && payload.session?.reconnect_url) open(payload.session.reconnect_url, true, current);
           break;
         case 'notification': {
           const id = clean(metadata.message_id, 128);
@@ -145,7 +149,7 @@ function createEventSubClient({
     });
     current.addEventListener('error', () => onError(new Error('EventSub WebSocket connection error.')));
     current.addEventListener('close', () => {
-      if (socket === current) { socket = null; clearTimeout(keepaliveTimer); keepaliveTimer = null; }
+      if (socket === current) { socket = null; clearTimeoutFn(keepaliveTimer); keepaliveTimer = null; }
       if (!stopped && socket === null) scheduleReconnect();
     });
   }
