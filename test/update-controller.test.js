@@ -64,12 +64,14 @@ test('switches between stable and beta channels without allowing downgrade',asyn
   assert.equal(beta.ok,true);
   assert.equal(f.updater.channel,'beta');
   assert.equal(f.updater.allowPrerelease,true);
+  assert.equal(f.updater.allowDowngrade,false);
   assert.equal(f.controller.getState().channel,'beta');
   f.updater.emit('update-not-available',{version:'1.2.1'});
   const stable=f.controller.setChannel('latest');
   assert.equal(stable.ok,true);
   assert.equal(f.updater.channel,'latest');
   assert.equal(f.updater.allowPrerelease,false);
+  assert.equal(f.updater.allowDowngrade,false);
   f.updater.emit('update-available',{version:'1.2.2'});
   assert.equal(f.controller.setChannel('beta').ok,false);
   f.controller.stop();
