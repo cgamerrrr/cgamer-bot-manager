@@ -43,7 +43,7 @@ test('transfer validates amount and records a successful transfer', () => {
   f.commands.transferCommand('alice', 'bob', '100');
   assert.equal(f.profiles.alice.coins, 400);
   assert.equal(f.profiles.bob.coins, 120);
-  assert.deepEqual(f.transfers, [['alice', 'bob', 100]]);
+  assert.deepEqual(f.transfers, [['alice', 'bob', 100, 'legacy']]);
   assert.match(f.replies[0], /Перевод №1/);
   f.commands.transferCommand('alice', 'bob', '1x');
   assert.match(f.replies[1], /пример: !перевести/);
