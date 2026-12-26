@@ -131,7 +131,7 @@ test('includes Twitch API validation details in subscription errors', async () =
   }) });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(errors.length, SUBSCRIPTIONS.length);
-  assert.ok(errors.every(message => /\\(400, \\d+ms\\): The user does not have the required scope/.test(message)));
+  assert.ok(errors.every(message => /\(400, \d+ms\): The user does not have the required scope/.test(message)));
   client.stop();
 });
 
