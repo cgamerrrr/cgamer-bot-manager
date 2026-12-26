@@ -48,6 +48,14 @@ test('runs one shared moderation and command pipeline with source identity intac
   ]);
 });
 
+test('does not execute commands in read-only platform chats', async () => {
+  let executed = false;
+  const engine = createChatCommandEngine({ onCommand: () => { executed = true; } });
+  const result = await engine.handle(incoming({ canReply: false }));
+  assert.equal(result.status, 'read-only');
+  assert.equal(executed, false);
+});
+
 test('ordinary messages do not enter command dispatch', async () => {
   const calls = [];
   const engine = createChatCommandEngine({
