@@ -18,7 +18,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,onChat=()=>{},on
  let socket=null,channelId='',status='stopped',heartbeat=null,reconnect=null,joinTimeout=null,attempt=0,closed=false,manualStop=true,lastError='';
  function snapshot(){return {status,channelId,lastError};}
  function changed(){onChange(snapshot());}
- function send(type,data={}){if(socket?.readyState===1)socket.send(JSON.stringify({type,data}));}
+ function send(type,data={}){const current=socket;if(current?.readyState!==1)return false;try{current.send(JSON.stringify({type,data}));return true;}catch{failSocket(current,'Не удалось отправить данные в чат GoodGame.');return false;}}
  function clearJoinTimeout(){if(joinTimeout!==null)clearTimeoutFn(joinTimeout);joinTimeout=null;}
  function cleanupTimers(){if(heartbeat)clearIntervalFn(heartbeat);if(reconnect)clearTimeoutFn(reconnect);clearJoinTimeout();heartbeat=null;reconnect=null;}
  function stop(){
@@ -50,7 +50,9 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,onChat=()=>{},on
    if(socket!==ws||manualStop)return;
    status='joining';lastError='';
    send('auth',{user_id:0});
+   if(socket!==ws)return;
    send('join',{channel_id:channelId,hidden:0,mobile:false,reload:false});
+   if(socket!==ws)return;
    heartbeat=setIntervalFn(()=>{send('ping',{});},25000);
    clearJoinTimeout();
    joinTimeout=setTimeoutFn(()=>{joinTimeout=null;if(socket===ws&&status==='joining')failSocket(ws,'Сервер GoodGame не подтвердил вход в чат.');},15000);
