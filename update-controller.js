@@ -66,6 +66,8 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
     const channel = value === 'beta' ? 'beta' : 'latest';
     updater.channel = channel;
     updater.allowPrerelease = channel === 'beta';
+    // Setting updater.channel enables downgrade behavior in electron-updater; keep it disabled.
+    updater.allowDowngrade = false;
     return channel;
   }
   function setChannel(value) {
