@@ -394,3 +394,22 @@ test('shutdown waits for an in-flight disconnect without duplicating adapter tea
   assert.equal(disconnectAttempts, 1);
   assert.equal(runtime.snapshot()[0].status, 'disconnected');
 });
+
+
+test('shutdown is idempotent across repeated calls', async () => {
+  const runtime = createPlatformRuntime();
+  let disconnectAttempts = 0;
+  const instance = {
+    connect: async () => ({ ok: true }),
+    disconnect: async () => { disconnectAttempts += 1; },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'twitch:shutdown-twice', platform: 'twitch', adapter: instance });
+  assert.equal((await runtime.connect('twitch:shutdown-twice')).ok, true);
+
+  await runtime.shutdown();
+  await runtime.shutdown();
+
+  assert.equal(disconnectAttempts, 1);
+  assert.equal(runtime.snapshot()[0].status, 'disconnected');
+});
