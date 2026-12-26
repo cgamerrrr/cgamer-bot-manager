@@ -1,4 +1,4 @@
-# Платформы CGamer Bot Manager 1.6.0 Beta
+# Платформы CGamer Bot Manager 1.26.0 (кандидат на релиз)
 
 ## Twitch: вход и выход
 
