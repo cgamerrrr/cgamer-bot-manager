@@ -1,12 +1,15 @@
 'use strict';
 
+const { resolveChatCommand } = require('./chat-command-registry');
+
 function createChatCommandDispatcher({ handlers = {}, say = () => {}, parseLanguageAndText = () => null, onError = () => {} } = {}) {
   const call = (name, ...args) => {
     if (typeof handlers[name] === 'function') return handlers[name](...args);
     return undefined;
   };
 
-  return async function dispatchChatCommand({ username, commandKey, args = [], roles = {} }) {
+  return async function dispatchChatCommand({ username, command, commandKey, args = [], roles = {} }) {
+    commandKey = commandKey || resolveChatCommand(command);
     const tags = {
       username,
       owner: roles.owner === true || roles.broadcaster === true,
