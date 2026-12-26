@@ -27,7 +27,8 @@ function normalizeYouTubeMessage(item) {
     roles: {
       moderator: author.isChatModerator === true,
       broadcaster: author.isChatOwner === true,
-      owner: author.isChatOwner === true
+      owner: author.isChatOwner === true,
+      subscriber: author.isChatSponsor === true
     }
   };
 }
