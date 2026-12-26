@@ -338,7 +338,8 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
         username: String(item.username || '').slice(0, 50),
         text: String(item.text || '').slice(0, 500), translated: String(item.translated || '').slice(0, 4000),
         from: String(item.from || '').slice(0, 15), to: String(item.to || '').slice(0, 15),
-        mode: item.mode === 'manual' ? 'manual' : 'auto', managerOnly:item.managerOnly===true,sentToChat: item.sentToChat === true,
+        mode: item.mode === 'manual' ? 'manual' : 'auto', platform: ['twitch','kick','vk','youtube','goodgame'].includes(item.platform) ? item.platform : 'twitch',
+        connectionId: String(item.connectionId || '').slice(0, 120), managerOnly:item.managerOnly===true,sentToChat: item.sentToChat === true,
         chatText: String(item.chatText || '').slice(0, 500)
       };
       translationBuffer.push(entry);
