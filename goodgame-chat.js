@@ -8,7 +8,9 @@ function normalizeGoodGameMessage(data,channelId){
  const text=typeof data.text==='string'?data.text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,' ').trim().slice(0,MAX_TEXT):'';
  if(!username||!text)return null;
  const stamp=Number(data.timestamp);
- return {platform:'goodgame',username,text,channel:String(channelId),time:Number.isFinite(stamp)&&stamp>0?new Date(stamp*1000).toISOString():new Date().toISOString()};
+ const timestampDate=Number.isFinite(stamp)&&stamp>0?new Date(stamp*1000):null;
+ const time=timestampDate&&Number.isFinite(timestampDate.getTime())?timestampDate.toISOString():new Date().toISOString();
+ return {platform:'goodgame',username,text,channel:String(channelId),time};
 }
 function normalizeChannelId(value){
  const raw=String(value??'').trim();
