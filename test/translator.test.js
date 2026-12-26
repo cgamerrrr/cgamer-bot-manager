@@ -72,6 +72,19 @@ test('per-user, duplicate, and global chat cooldowns', async () => {
   assert.equal(await translator.auto({username:'a',text:samples.en}), true);
   assert.equal(calls.length, 2, 'repeat served from cache after cooldown');
 });
+test('automatic translation cooldowns are isolated by platform connection', async () => {
+  const {translator, sent, calls, advance} = fixture();
+  const text = samples.en;
+  assert.equal(await translator.auto({username:'same-viewer',text,scope:'twitch:twitch:primary'}), true);
+  advance(3100);
+  assert.equal(await translator.auto({username:'same-viewer',text,scope:'kick:kick:primary'}), true,
+    'the same viewer and text on another platform must not be suppressed');
+  assert.equal(await translator.auto({username:'same-viewer',text,scope:'kick:kick:primary'}), false,
+    'the cooldown still applies within the same connection');
+  assert.equal(calls.length, 1, 'the second platform can reuse the shared translation cache');
+  assert.equal(sent.length, 2);
+});
+
 test('auto toggle immediately suppresses late results while manual translations remain available', async () => {
   let complete;
   const {translator,sent} = fixture({request:()=>new Promise(r=>{complete=r;})});
