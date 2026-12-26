@@ -6,6 +6,7 @@ on:
       - main
       - codex/1.7.0-ci-quality-gate
       - feat/1.25.0-independent-platform-accounts
+      - feat/1.26.0-unified-platform-runtime
   push:
     tags:
       - "v*"
