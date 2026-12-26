@@ -579,25 +579,14 @@ const chatCommandEngine = createChatCommandEngine({
   onCommand: dispatchChatCommand
 });
 
-client.on('message', (channel, tags, message, self) => {
-  if (self || isShuttingDown) return;
-  const username = String(tags.username || '').toLowerCase();
-  const text = cleanText(message);
-  if (!username || !text || text.length > 500) return;
-  if (String(channel).toLowerCase() !== TWITCH_CHANNEL.toLowerCase()) return;
+const { normalizeTwitchChatMessage } = require('./twitch-chat-adapter');
 
-  void chatCommandEngine.handle({
-    platform: 'twitch',
-    connectionId: 'twitch:primary',
-    username,
-    text,
-    channel: String(channel).replace(/^#/, ''),
-    roles: {
-      moderator: tags.mod === true || tags.badges?.moderator === '1',
-      broadcaster: tags.badges?.broadcaster === '1',
-      subscriber: tags.subscriber === true || tags.badges?.subscriber === '1' || tags.badges?.founder === '1'
-    }
-  }).catch(() => console.error('Ошибка обработки сообщения Twitch.'));
+client.on('message', (channel, tags, message, self) => {
+  const entry = normalizeTwitchChatMessage({
+    channel, tags, message, self, shuttingDown: isShuttingDown, expectedChannel: TWITCH_CHANNEL
+  });
+  if (!entry) return;
+  void chatCommandEngine.handle(entry).catch(() => console.error('Ошибка обработки сообщения Twitch.'));
 });
 
 // ==================================================
