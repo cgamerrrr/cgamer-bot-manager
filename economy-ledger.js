@@ -70,7 +70,7 @@ function createEconomyLedger(file, { maxEntries = DEFAULT_MAX_ENTRIES, now = () 
     if (!USERNAME.test(user)) return [];
     const count = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(10, requestedLimit)) : 5;
     const normalizedScope = String(scope || 'legacy');
-    return read().entries.filter(entry => entry.scope === normalizedScope && (entry.from === user || entry.to === user))
+    return read().entries.filter(entry => (entry.scope === normalizedScope || (normalizedScope === 'twitch:twitch:primary' && entry.scope === 'legacy')) && (entry.from === user || entry.to === user))
       .slice(-count).reverse().map(entry => ({ ...entry }));
   }
 
