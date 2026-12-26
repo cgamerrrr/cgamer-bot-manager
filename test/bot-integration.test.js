@@ -45,6 +45,7 @@ test('Twitch messages and replies traverse the shared platform runtime IPC bridg
  const output=await until(()=>messages.find(x=>x.type==='test-chat-output'&&x.text.includes('Команды')));
  assert.ok(output.text.length>0);
  assert.ok(messages.some(x=>x.type==='twitch-platform-send-result'&&x.ok===true));
+ assert.equal(messages.filter(x=>x.type==='chat'&&x.entry?.text==='!help').length,0,'runtime bridge must not emit the legacy duplicate chat event');
 });
 
 test('real bot message handler and child IPC: settings live, chat and manager output, self/commands ignored', {timeout:15000}, async(t)=>{
