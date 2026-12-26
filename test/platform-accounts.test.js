@@ -60,7 +60,7 @@ test('Kick verifies real RSA signature, rejects modification and stale events',t
  assert.equal(verifyKick(headers,signedEvent.body,publicKey,Date.now()+360000),false);
  assert.equal(parseKick(payload,456),null);assert.equal(parseKick(payload,123).username,'viewer');
  const moderator=parseKick({...payload,sender:{...payload.sender,is_moderator:true}},123);
- assert.equal(moderator.roles.moderator,true);assert.equal(moderator.roles.broadcaster,false);
+ assert.equal(moderator.roles.moderator,true);assert.equal(moderator.roles.broadcaster,false);assert.equal(moderator.roles.subscriber,false);
  assert.equal(normalChat('unknown',payload),null);
 });
 test('Kick local HTTP listener delivers authenticated own-channel chat once, sends and subscribes',async t=>{
