@@ -146,3 +146,33 @@ test('rejects invalid messages and duplicate or unsafe connection ids', () => {
   runtime.register({ id: 'twitch:main', platform: 'twitch', adapter: adapter() });
   assert.equal(runtime.register({ id: 'twitch:main', platform: 'twitch', adapter: adapter() }).ok, false);
 });
+
+
+test('blocks sends and reconnects while disconnect is still in progress', async () => {
+  const runtime = createPlatformRuntime();
+  let finishDisconnect;
+  let connects = 0;
+  let disconnects = 0;
+  const slow = {
+    connect: async () => { connects += 1; return { ok: true }; },
+    disconnect: () => {
+      disconnects += 1;
+      return new Promise(resolve => { finishDisconnect = resolve; });
+    },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'kick:disconnecting', platform: 'kick', adapter: slow, capabilities: { chatRead: true, chatWrite: true } });
+  await runtime.connect('kick:disconnecting');
+  const disconnecting = runtime.disconnect('kick:disconnecting');
+  await Promise.resolve();
+  assert.equal(runtime.snapshot()[0].status, 'disconnecting');
+  assert.equal((await runtime.send('kick:disconnecting', 'too soon')).ok, false);
+  assert.equal((await runtime.connect('kick:disconnecting')).ok, false);
+  assert.equal(runtime.disconnect('kick:disconnecting'), disconnecting);
+  assert.equal(disconnects, 1);
+  finishDisconnect();
+  assert.equal((await disconnecting).ok, true);
+  assert.equal(runtime.snapshot()[0].status, 'disconnected');
+  assert.equal((await runtime.connect('kick:disconnecting')).ok, true);
+  assert.equal(connects, 2);
+});
