@@ -10,13 +10,13 @@ function clean(value,max=500){return typeof value==='string'?value.replace(/[\x0
 function bearer(token){return typeof token==='string'&&/^[\x21-\x7e]{8,4096}$/.test(token);}
 function channelName(value){const name=clean(value,80);return /^[a-z0-9_-]{1,80}$/i.test(name)?name:'';}
 function id(value){const n=Number(value);return Number.isSafeInteger(n)&&n>0?n:null;}
-function normalChat(platform,row){if(!Object.hasOwn(PLATFORM_NAMES,platform))return null;const username=clean(row?.username,70),text=clean(row?.text,500);if(!username||!text)return null;const parsed=Date.parse(row?.time);return {platform,username,text,channel:clean(row.channel,80),time:Number.isFinite(parsed)?new Date(parsed).toISOString():new Date().toISOString(),messageId:clean(row?.messageId,160),type:clean(row?.type,40)||'chat.message'};}
+function normalChat(platform,row){if(!Object.hasOwn(PLATFORM_NAMES,platform))return null;const username=clean(row?.username,70),text=clean(row?.text,500);if(!username||!text)return null;const parsed=Date.parse(row?.time);return {platform,username,text,channel:clean(row.channel,80),time:Number.isFinite(parsed)?new Date(parsed).toISOString():new Date().toISOString(),messageId:clean(row?.messageId,160),type:clean(row?.type,40)||'chat.message',roles:{moderator:row?.roles?.moderator===true,broadcaster:row?.roles?.broadcaster===true,owner:row?.roles?.owner===true}};}
 function verifyKick(headers,body,key,now=Date.now()){
  const eventId=headers['kick-event-message-id'],timestamp=headers['kick-event-message-timestamp'],sig=headers['kick-event-signature'];
  if(typeof eventId!=='string'||!eventId||eventId.length>100||typeof timestamp!=='string'||typeof sig!=='string'||sig.length>2048||!Number.isFinite(Date.parse(timestamp))||Math.abs(now-Date.parse(timestamp))>5*60*1000)return false;
  try{return crypto.verify('RSA-SHA256',Buffer.concat([Buffer.from(eventId+'.'+timestamp+'.'),body]),key,Buffer.from(sig,'base64'));}catch{return false;}
 }
-function parseKick(body,target){if(!target||id(body?.broadcaster?.user_id)!==target)return null;return normalChat('kick',{username:body.sender?.username,text:body.content,channel:body.broadcaster?.channel_slug||String(target)});}
+function parseKick(body,target){if(!target||id(body?.broadcaster?.user_id)!==target)return null;return normalChat('kick',{username:body.sender?.username,text:body.content,channel:body.broadcaster?.channel_slug||String(target),roles:{moderator:body.sender?.is_moderator===true,broadcaster:body.sender?.is_broadcaster===true,owner:body.sender?.is_broadcaster===true}});}
 function publicAccount(account){return {hasToken:!!account?.encrypted,username:clean(account?.username,70),channel:clean(account?.channel,80),targetId:id(account?.targetId)};}
 function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=()=>{},onSecret=()=>{},port=WEBHOOK_PORT,now=Date.now}){
  let records={};let server=null,active=false,busy=false,closed=false,lastSend=-Infinity,listenerStatus='stopped';const seen=new Map();
