@@ -78,7 +78,8 @@
       "chat-economy-commands.js",
       "chat-game-reward-commands.js",
       "chat-ranking-commands.js",
-      "chat-utility-commands.js"
+      "chat-utility-commands.js",
+      "chat-translation-commands.js"
     ],
     "win": {
       "target": [
