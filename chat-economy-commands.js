@@ -1,6 +1,6 @@
 'use strict';
 
-function createEconomyCommands({ getProfile, saveProfiles, economyLedger, say, logger = console } = {}) {
+function createEconomyCommands({ getProfile, saveProfiles, economyLedger, say, getScope = () => 'legacy', logger = console } = {}) {
   if (typeof getProfile !== 'function' || typeof saveProfiles !== 'function' ||
       !economyLedger || typeof say !== 'function') {
     throw new TypeError('Economy commands require getProfile, saveProfiles, economyLedger and say.');
@@ -50,7 +50,7 @@ function createEconomyCommands({ getProfile, saveProfiles, economyLedger, say, l
       return;
     }
     try {
-      const entry = economyLedger.recordTransfer(sender, recipient, amount);
+      const entry = economyLedger.recordTransfer(sender, recipient, amount, getScope());
       say(`💸 @${sender} перевёл @${recipient} ${amount} монет. Новый баланс: ${from.coins}. Перевод №${entry.id}.`);
     } catch (error) {
       from.coins = oldFrom;
@@ -62,7 +62,7 @@ function createEconomyCommands({ getProfile, saveProfiles, economyLedger, say, l
   }
 
   function economyHistoryCommand(username) {
-    const entries = economyLedger.getHistory(username, 5);
+    const entries = economyLedger.getHistory(username, 5, getScope());
     if (!entries.length) {
       say(`@${username}, история переводов пока пуста.`);
       return;
