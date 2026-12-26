@@ -445,3 +445,23 @@ test('retries connection after adapter returns a recoverable failure result', as
   assert.equal((await runtime.disconnect('youtube:recover-result')).ok, true);
   assert.equal(disconnectAttempts, 1);
 });
+
+
+test('disconnect after shutdown does not invoke adapter teardown again', async () => {
+  const runtime = createPlatformRuntime();
+  let disconnectAttempts = 0;
+  const instance = {
+    connect: async () => ({ ok: true }),
+    disconnect: async () => { disconnectAttempts += 1; },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'twitch:shutdown-disconnect-again', platform: 'twitch', adapter: instance });
+  assert.equal((await runtime.connect('twitch:shutdown-disconnect-again')).ok, true);
+
+  await runtime.shutdown();
+  const result = await runtime.disconnect('twitch:shutdown-disconnect-again');
+
+  assert.equal(result.ok, true);
+  assert.equal(disconnectAttempts, 1);
+  assert.equal(runtime.snapshot()[0].status, 'disconnected');
+});
