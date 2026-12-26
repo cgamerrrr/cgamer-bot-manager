@@ -415,7 +415,7 @@ body{background:radial-gradient(ellipse at 78% -18%,#26335b 0,transparent 38%),v
 .brand{padding:2px 9px 27px;gap:13px}
 .brand-icon{width:44px;height:44px;border-radius:15px;background:linear-gradient(145deg,#9b8cff,#5d78e8 62%,#43bfd0);box-shadow:0 8px 26px #7869f044;font-size:16px}
 .brand b{font-size:17px;letter-spacing:.2px}.brand small{font-size:9px;letter-spacing:2.4px;color:#8292b1}
-.sidebar nav{display:flex;flex-direction:column;gap:0}
+.sidebar nav{display:flex;flex:1;flex-direction:column;gap:0}
 .nav-group{display:grid;gap:4px;margin:0 0 18px}
 .nav-group-title{padding:0 12px 8px;color:#657694;font-size:9px;font-weight:800;letter-spacing:1.55px}
 .nav-group-bottom{margin-top:auto;padding-top:14px;border-top:1px solid rgba(130,151,190,.13)}
