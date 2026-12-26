@@ -180,17 +180,21 @@ async function drainOutput(){
   try{lastSend=Date.now();await client.say(TWITCH_CHANNEL,job.text);job.done(true);}catch{console.error('Ошибка отправки сообщения в Twitch.');job.done(false);}
  }}finally{sending=false;}
 }
+function sendTwitchChatDirect(message){
+ const text=cleanText(message).replace(/[\r\x00-\x1f]/g,' ');
+ if(!text||/^[!/]/.test(text)||isShuttingDown||outQueue.length>=12)return Promise.resolve(false);
+ let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
+ return new Promise(done=>{outQueue.push({text:bounded,done,at:Date.now()});void drainOutput();});
+}
 function sendChat(message){
  const text=cleanText(message).replace(/[\r\x00-\x1f]/g,' ');
  const target=replyContext.getStore();
- if(target?.connectionId&&target.platform!=='twitch'){
+ if(target?.connectionId){
   if(!text||/^[!/]/.test(text)||isShuttingDown||!process.connected)return Promise.resolve(false);
   let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
   return requestPlatformSend(target.connectionId,bounded);
  }
- if(!text||/^[!/]/.test(text)||isShuttingDown||outQueue.length>=12)return Promise.resolve(false);
- let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
- return new Promise(done=>{outQueue.push({text:bounded,done,at:Date.now()});void drainOutput();});
+ return sendTwitchChatDirect(text);
 }
 function say(message){void sendChat(message);}
 const automation=createAutomation({initial:automationConfig,send:sendChat,channel:CHANNEL,record:metric,onError:()=>console.error("Ошибка автоматизации.")});
@@ -459,7 +463,7 @@ if (process.connected) {
     if (message?.type === 'twitch-platform-send') {
       const requestId=String(message.requestId||'');
       if(!/^[0-9]{1,40}$/.test(requestId))return;
-      void replyContext.run({platform:'twitch',connectionId:'twitch:primary'},()=>sendChat(message.text))
+      void sendTwitchChatDirect(message.text)
         .then(ok=>{if(process.connected)process.send({type:'twitch-platform-send-result',requestId,ok:ok===true},()=>{});})
         .catch(()=>{if(process.connected)process.send({type:'twitch-platform-send-result',requestId,ok:false},()=>{});});
     }
