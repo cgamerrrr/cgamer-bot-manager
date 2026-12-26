@@ -20,9 +20,11 @@ test('normalizes YouTube live chat messages and ignores incomplete events', () =
     snippet: { displayMessage: 'Hello chat' },
     authorDetails: { displayName: 'Creator', channelId: 'UC123' }
   });
-  assert.deepEqual(entry, { username: 'Creator', text: 'Hello chat', channel: 'UC123', roles: { moderator: false, broadcaster: false, owner: false } });
+  assert.deepEqual(entry, { username: 'Creator', text: 'Hello chat', channel: 'UC123', roles: { moderator: false, broadcaster: false, owner: false, subscriber: false } });
   const owner = normalizeYouTubeMessage({ id: 'message-2', snippet: { displayMessage: 'Hi' }, authorDetails: { displayName: 'Creator', channelId: 'UC123', isChatOwner: true } });
   assert.equal(owner.roles.broadcaster, true);
+  const sponsor = normalizeYouTubeMessage({ id: 'message-3', snippet: { displayMessage: 'Thanks' }, authorDetails: { displayName: 'Fan', channelId: 'UC123', isChatSponsor: true } });
+  assert.equal(sponsor.roles.subscriber, true);
   assert.equal(normalizeYouTubeMessage({ id: 'x', snippet: {}, authorDetails: {} }), null);
 });
 
