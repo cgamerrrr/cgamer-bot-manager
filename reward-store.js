@@ -115,7 +115,7 @@ function createRewardStore(file, { now = () => new Date() } = {}) {
     if (!USERNAME.test(user)) return [];
     const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(10, requestedLimit)) : 5;
     const normalizedScope = String(scope || 'legacy');
-    return read().redemptions.filter(item => item.username === user && item.scope === normalizedScope).slice(-limit).reverse().map(item => ({ ...item }));
+    return read().redemptions.filter(item => item.username === user && (item.scope === normalizedScope || (normalizedScope === 'twitch:twitch:primary' && item.scope === 'legacy'))).slice(-limit).reverse().map(item => ({ ...item }));
   }
 
   return Object.freeze({ listRewards, addReward, removeReward, recordRedemption, getRedemptions });
