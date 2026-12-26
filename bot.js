@@ -284,10 +284,15 @@ function loadProfiles() {
 
     profiles = Object.assign(Object.create(null),parsed);
 
+    // Preserve legacy records while creating a namespaced Twitch copy once.
     for (const username of Object.keys(profiles)) {
       profiles[username] = normalizeProfile(profiles[username]);
+      if (!username.startsWith('@v1:') && /^[a-z0-9_]{1,70}$/i.test(username)) {
+        const twitchKey = profileStorageKey(username, 'twitch:twitch:primary');
+        if (!Object.prototype.hasOwnProperty.call(profiles, twitchKey)) profiles[twitchKey] = { ...profiles[username] };
+      }
     }
-
+    if (process.env.CGAMER_PLATFORM_RUNTIME_BRIDGE === 'true') saveProfiles();
     console.log(`Загружено профилей: ${Object.keys(profiles).length}`);
 
   } catch (error) {
@@ -333,21 +338,39 @@ function saveProfiles() {
   }
 }
 
+function currentProfileScope() {
+  const target = replyContext.getStore();
+  if (!target?.platform || !target?.connectionId) return 'legacy';
+  return `${String(target.platform).toLowerCase()}:${String(target.connectionId).toLowerCase()}`;
+}
+
+function profileStorageKey(username, scope = currentProfileScope()) {
+  const name = cleanText(username).toLowerCase();
+  return scope === 'legacy' ? name : `@v1:${scope}:${name}`;
+}
+
+function getProfilesForCurrentScope() {
+  const scope = currentProfileScope();
+  const prefix = scope === 'legacy' ? '' : `@v1:${scope}:`;
+  const result = Object.create(null);
+  for (const [key, profile] of Object.entries(profiles)) {
+    if (scope === 'legacy') {
+      if (!key.startsWith('@v1:')) result[key] = profile;
+    } else if (key.startsWith(prefix)) result[key.slice(prefix.length)] = profile;
+  }
+  return result;
+}
+
 function getProfile(username) {
   const name = cleanText(username).toLowerCase();
-
-  if (!name) {
-    throw new Error('Не удалось определить пользователя.');
-  }
-
-  if (!Object.prototype.hasOwnProperty.call(profiles, name)) {
-    profiles[name] = createProfile();
+  if (!name) throw new Error('Не удалось определить пользователя.');
+  const key = profileStorageKey(name);
+  if (!Object.prototype.hasOwnProperty.call(profiles, key)) {
+    profiles[key] = createProfile();
     saveProfiles();
   }
-
-  profiles[name] = normalizeProfile(profiles[name]);
-
-  return profiles[name];
+  profiles[key] = normalizeProfile(profiles[key]);
+  return profiles[key];
 }
 
 // ==================================================
@@ -359,11 +382,12 @@ const CHAT_XP_AMOUNT=5;
 const CHAT_XP_COOLDOWN=60*1000;
 const chatXpCooldowns=new Map();
 function awardChatXP(username,now=Date.now()){
- const last=chatXpCooldowns.get(username)||0;
+ const cooldownKey = `${currentProfileScope()}:${String(username).toLowerCase()}`;
+ const last=chatXpCooldowns.get(cooldownKey)||0;
  if(now-last<CHAT_XP_COOLDOWN)return false;
- chatXpCooldowns.set(username,now);
+ chatXpCooldowns.set(cooldownKey,now);
  if(chatXpCooldowns.size>10000){
-  for(const [name,time] of chatXpCooldowns)if(now-time>=CHAT_XP_COOLDOWN)chatXpCooldowns.delete(name);
+  for(const [key,time] of chatXpCooldowns)if(now-time>=CHAT_XP_COOLDOWN)chatXpCooldowns.delete(key);
   while(chatXpCooldowns.size>10000)chatXpCooldowns.delete(chatXpCooldowns.keys().next().value);
  }
  addXP(username,CHAT_XP_AMOUNT);
@@ -403,14 +427,15 @@ const {
   fishCommand, dailyCommand, shopCommand, rewardListCommand, addRewardCommand,
   removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand
 } = createGameRewardCommands({
-  getProfile, addXP, saveProfiles, rewardStore, say, channel: CHANNEL, cleanText
+  getProfile, addXP, saveProfiles, rewardStore, say, channel: CHANNEL, cleanText,
+  getScope: currentProfileScope
 });
 
 // Команды экономики вынесены в отдельный модуль; зависимости передаются явно.
 const { createEconomyCommands } = require('./chat-economy-commands');
 const {
   profileCommand, balanceCommand, transferCommand, economyHistoryCommand
-} = createEconomyCommands({ getProfile, saveProfiles, economyLedger, say });
+} = createEconomyCommands({ getProfile, saveProfiles, economyLedger, say, getScope: currentProfileScope });
 
 // РЕЙТИНГИ
 // ==================================================
@@ -418,7 +443,7 @@ const {
 // Команды рейтингов вынесены в отдельный модуль.
 const { createChatRankingCommands } = require('./chat-ranking-commands');
 const { topCommand, levelTopCommand, fishTopCommand } = createChatRankingCommands({
-  getProfiles: () => profiles, normalizeProfile, say
+  getProfiles: getProfilesForCurrentScope, normalizeProfile, say
 });
 
 // ==================================================
