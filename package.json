@@ -42,6 +42,7 @@
       "renderer/**/*",
       "dist/bot.bundle.cjs",
       "package.json",
+      "build-info.json",
       "README_RU.txt",
       "CHANGELOG_RU.txt",
       "runtime-config.js",
