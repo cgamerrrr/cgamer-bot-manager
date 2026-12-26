@@ -204,3 +204,77 @@ test('waits for accepted sends to finish before disconnecting the adapter', asyn
   assert.equal((await disconnecting).ok, true);
   assert.deepEqual(calls, ['send', 'disconnect']);
 });
+
+
+test('runs four platform connections independently through messages, replies, disconnect and reconnect', async () => {
+  const received = [];
+  const changes = [];
+  const runtime = createPlatformRuntime({
+    onMessage: message => received.push(message),
+    onChange: state => changes.push({ id: state.id, status: state.status })
+  });
+  const platforms = [
+    { id: 'twitch:primary', platform: 'twitch' },
+    { id: 'kick:primary', platform: 'kick' },
+    { id: 'youtube:creator', platform: 'youtube' },
+    { id: 'goodgame:primary', platform: 'goodgame' }
+  ];
+  const adapters = new Map();
+
+  for (const item of platforms) {
+    const instance = adapter();
+    adapters.set(item.id, instance);
+    assert.equal(runtime.register({
+      ...item,
+      adapter: instance,
+      capabilities: { chatRead: true, chatWrite: true }
+    }).ok, true);
+  }
+
+  const connected = await Promise.all(platforms.map(item => runtime.connect(item.id, { channel: item.id })));
+  assert.equal(connected.every(result => result.ok), true);
+  assert.equal(runtime.snapshot().filter(state => state.connected).length, 4);
+
+  for (const item of platforms) {
+    const message = runtime.publish(item.id, {
+      username: 'sameviewer',
+      text: 'hello from ' + item.platform,
+      channel: item.id
+    });
+    assert.equal(message.platform, item.platform);
+    assert.equal(message.connectionId, item.id);
+    assert.equal(message.canReply, true);
+    assert.equal((await runtime.send(item.id, 'reply to ' + item.platform)).ok, true);
+  }
+
+  assert.equal(received.length, 4);
+  assert.deepEqual(received.map(message => message.connectionId), platforms.map(item => item.id));
+  for (const item of platforms) {
+    assert.deepEqual(adapters.get(item.id).calls.filter(call => call[0] === 'send'), [
+      ['send', 'reply to ' + item.platform]
+    ]);
+  }
+
+  assert.equal((await runtime.disconnect('kick:primary')).ok, true);
+  const afterDisconnect = runtime.snapshot();
+  assert.equal(afterDisconnect.find(state => state.id === 'kick:primary').status, 'disconnected');
+  for (const id of ['twitch:primary', 'youtube:creator', 'goodgame:primary']) {
+    assert.equal(afterDisconnect.find(state => state.id === id).connected, true);
+    assert.equal((await runtime.send(id, 'still online')).ok, true);
+  }
+  assert.equal((await runtime.send('kick:primary', 'must not send')).ok, false);
+  assert.equal(runtime.publish('kick:primary', { username: 'viewer', text: 'offline' }), null);
+
+  assert.equal((await runtime.connect('kick:primary', { channel: 'kick:reconnected' })).ok, true);
+  assert.equal(runtime.snapshot().filter(state => state.connected).length, 4);
+  assert.equal((await runtime.send('kick:primary', 'kick is back')).ok, true);
+  assert.deepEqual(adapters.get('kick:primary').calls.filter(call => call[0] === 'connect'), [
+    ['connect', { channel: 'kick:primary' }],
+    ['connect', { channel: 'kick:reconnected' }]
+  ]);
+  assert.ok(changes.some(change => change.id === 'kick:primary' && change.status === 'disconnecting'));
+  assert.equal(runtime.snapshot().every(state => state.connected), true);
+
+  await runtime.shutdown();
+  assert.equal(runtime.snapshot().every(state => !state.connected), true);
+});
