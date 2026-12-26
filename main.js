@@ -473,7 +473,7 @@ safeHandle('platform-open',(_e,platform)=>{
 safeHandle('platform-logout',async(_e,platform)=>{
  if(!['twitch','kick','vk','vk-bot','youtube','goodgame'].includes(platform))return {ok:false,message:'Неизвестная платформа.'};
  if(platform==='twitch'&&twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
- const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Выйти из '+({twitch:'Twitch',kick:'Kick',vk:'VK Play Live · владелец канала','vk-bot':'VK Play Live · аккаунт бота',youtube:'YouTube'})[platform]+'?',detail:'Будет остановлено подключение этой платформы и удалён сохранённый локальный токен. Остальные настройки останутся. Токен на стороне сервиса отзывается отдельно.',buttons:['Отмена','Выйти'],defaultId:0,cancelId:0});
+ const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Выйти из '+({twitch:'Twitch',kick:'Kick',vk:'VK Play Live · владелец канала','vk-bot':'VK Play Live · аккаунт бота',youtube:'YouTube',goodgame:'GoodGame'})[platform]+'?',detail:'Будет остановлено подключение этой платформы и удалён сохранённый локальный токен. Остальные настройки останутся. Токен на стороне сервиса отзывается отдельно.',buttons:['Отмена','Выйти'],defaultId:0,cancelId:0});
  if(confirm.response!==1)return {ok:false,message:'Выход отменён.'};
  if(platform==='goodgame'){await platformRuntime.disconnect('goodgame:primary');clearPlatformChat('goodgame');return {ok:true,message:'Чат GoodGame остановлен.'};}
  if(platform==='youtube'){await platformRuntime.disconnect('youtube:primary');const result=youtubeAccounts.logout();if(result.ok)clearPlatformChat(platform);return result;}
