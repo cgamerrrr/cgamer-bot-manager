@@ -20,7 +20,7 @@ function createEconomyCommands({ getProfile, saveProfiles, economyLedger, say, l
     const sender = String(username || '').toLowerCase();
     const recipient = String(targetInput || '').replace(/^@/, '').toLowerCase();
     const amountText = String(amountInput || '');
-    if (!/^[a-z0-9_]{1,25}$/.test(recipient) || !/^\\d{1,9}$/.test(amountText)) {
+    if (!/^[a-z0-9_]{1,25}$/.test(recipient) || !/^\d{1,9}$/.test(amountText)) {
       say(`@${sender}, пример: !перевести viewer 100`);
       return;
     }
