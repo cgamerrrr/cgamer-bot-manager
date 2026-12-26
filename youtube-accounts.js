@@ -33,9 +33,9 @@ function normalizeYouTubeMessage(item) {
   };
 }
 
-function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, onChange = () => {}, openExternal = () => Promise.resolve(), now = Date.now }) {
+function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, onChange = () => {}, openExternal = () => Promise.resolve(), now = Date.now, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout }) {
   let record = null, server = null, pending = null, pollTimer = null, chatId = '', chatStatus = 'stopped', authStatus = 'idle', authMessage = '';
-  let busy = false, closed = false, lastSend = 0, pageToken = '', pollingInterval = 3000, chatGeneration = 0, chatStarting = false;
+  let busy = false, closed = false, lastSend = 0, pageToken = '', pollingInterval = 3000, pollFailures = 0, chatGeneration = 0, chatStarting = false;
   const seen = new Map();
 
   function token(encrypted) {
@@ -166,7 +166,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
   }
   function stopChat() {
     ++chatGeneration;
-    clearTimeout(pollTimer); pollTimer = null; chatId = ''; pageToken = ''; seen.clear(); chatStatus = 'stopped'; changed();
+    clearTimeoutFn(pollTimer); pollTimer = null; chatId = ''; pageToken = ''; pollFailures = 0; seen.clear(); chatStatus = 'stopped'; changed();
     return { ok: true, message: 'Чат YouTube остановлен.' };
   }
   async function poll(generation) {
@@ -182,6 +182,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
       const data = response.data || {};
       pageToken = typeof data.nextPageToken === 'string' ? data.nextPageToken : pageToken;
       pollingInterval = Math.max(1000, Math.min(60000, Number(data.pollingIntervalMillis) || pollingInterval));
+      pollFailures = 0;
       for (const item of Array.isArray(data.items) ? data.items : []) {
         if (generation !== chatGeneration || currentChatId !== chatId) return;
         if (typeof item.id !== 'string' || seen.has(item.id)) continue;
@@ -189,11 +190,12 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
         const message = normalizeYouTubeMessage(item); if (message) onChat({ platform: 'youtube', ...message });
       }
       chatStatus = 'receiving'; changed();
-      pollTimer = setTimeout(() => poll(generation), pollingInterval); pollTimer.unref?.();
+      pollTimer = setTimeoutFn(() => poll(generation), pollingInterval); pollTimer.unref?.();
     } catch (error) {
       if (closed || generation !== chatGeneration || currentChatId !== chatId) return;
       chatStatus = 'error'; changed();
-      pollTimer = setTimeout(() => poll(generation), 10000); pollTimer.unref?.();
+      const retryDelay = Math.min(60000, 5000 * 2 ** Math.min(pollFailures++, 4));
+      pollTimer = setTimeoutFn(() => poll(generation), retryDelay); pollTimer.unref?.();
     }
   }
   async function startChat() {
@@ -208,7 +210,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
       const broadcast = response.data?.items?.[0];
       const liveChatId = clean(broadcast?.snippet?.liveChatId, 200);
       if (!liveChatId) return { ok: false, message: 'У аккаунта нет активной трансляции с доступным live chat.' };
-      chatId = liveChatId; pageToken = ''; chatStatus = 'waiting'; changed(); void poll(generation);
+      chatId = liveChatId; pageToken = ''; pollFailures = 0; chatStatus = 'waiting'; changed(); void poll(generation);
       return { ok: true, message: 'Подключён активный YouTube Live Chat.' };
     } catch (error) {
       if (generation !== chatGeneration || closed) return { ok: false, message: 'Подключение чата отменено.' };
