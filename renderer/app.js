@@ -368,6 +368,7 @@ window.cgamer.initial().then(data => {
   $('currentBuild').textContent = build.buildNumber
     ? `Сборка GitHub Actions: #${build.buildNumber} · commit ${build.commit || '—'}`
     : 'Сборка: локальная или без метаданных';
+  updateUpdateUI(data.update);
   $('autoStartBot').checked = data.settings.autoStartBot;
   $('autoRestartBot').checked = data.settings.autoRestartBot !== false;
   $('launchAtLogin').checked = data.settings.launchAtLogin;
@@ -400,6 +401,7 @@ function updateUpdateUI(u) {
     u.status === 'error' ? 'Ошибка обновления' :
     u.status === 'dev' ? 'Режим разработки' : 'Проверка обновлений';
   $('updateDetail').textContent = u.message || '';
+  $('updateChannel').disabled = ['checking', 'available', 'downloading', 'downloaded'].includes(u.status);
   $('updateProgress').hidden=!['downloading','downloaded'].includes(u.status);$('updateProgress').value=u.percent||0;
   $('installUpdateRow').hidden = u.status !== 'downloaded';
   $('checkUpdatesBtn').disabled = ['checking', 'available', 'downloading', 'downloaded', 'dev'].includes(u.status);
