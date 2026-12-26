@@ -608,7 +608,8 @@ const chatCommandEngine = createChatCommandEngine({
       username: message.username,
       text: message.text,
       tags: chatTags(message),
-      self: false
+      self: false,
+      scope: currentProfileScope()
     }).catch(() => console.error('Ошибка автоперевода.'));
   },
   beforeCommand: (message, command, args) =>
