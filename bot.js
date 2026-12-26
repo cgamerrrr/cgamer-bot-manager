@@ -2,6 +2,7 @@
 'use strict';
 
 const tmi = require('tmi.js');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
@@ -146,6 +147,7 @@ attachTwitchEvents(client, event => {
 
 // Общая очередь вывода: команды, переводы и таймеры делят лимит.
 const outQueue=[];let lastSend=0, sending=false;
+const replyContext = new AsyncLocalStorage();
 async function drainOutput(){
  if(sending)return;sending=true;
  try{while(outQueue.length&&!isShuttingDown){
@@ -157,6 +159,12 @@ async function drainOutput(){
 }
 function sendChat(message){
  const text=cleanText(message).replace(/[\r\x00-\x1f]/g,' ');
+ const target=replyContext.getStore();
+ if(target?.connectionId&&target.platform!=='twitch'){
+  if(!text||/^[!/]/.test(text)||isShuttingDown||!process.connected)return Promise.resolve(false);
+  let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
+  return new Promise(resolve=>process.send({type:'platform-chat-send',connectionId:target.connectionId,text:bounded},error=>resolve(!error)));
+ }
  if(!text||/^[!/]/.test(text)||isShuttingDown||outQueue.length>=12)return Promise.resolve(false);
  let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
  return new Promise(done=>{outQueue.push({text:bounded,done,at:Date.now()});void drainOutput();});
@@ -758,6 +766,11 @@ const translator = createTranslator({
 });
 if (process.connected) {
   process.on('message', message => {
+    if (message?.type === 'platform-chat-message' && message.entry) {
+      const entry=message.entry;
+      void replyContext.run({platform:entry.platform,connectionId:entry.connectionId},()=>chatCommandEngine.handle(entry))
+        .catch(()=>console.error('Ошибка обработки сообщения общего чата.'));
+    }
     if (message?.type === 'runtime-settings') runtime=normalizeRuntime(message.settings);
     if (message?.type === 'automation-settings') automation.configure(message.settings||{});
     if (message?.type === 'shutdown') shutdown('manager stop');
