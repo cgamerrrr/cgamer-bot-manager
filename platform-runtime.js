@@ -150,6 +150,8 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     const key = normalizeConnectionId(id), record = connections.get(key);
     if (!record) return Promise.resolve({ ok: false, message: 'Подключение не найдено.' });
     if (record.pendingDisconnect) return record.pendingDisconnect;
+    // Once shutdown has started, never initiate another adapter teardown.
+    if (closed) return Promise.resolve({ ok: true, message: 'Платформа отключена.' });
     const operation = performDisconnect(key);
     record.pendingDisconnect = operation;
     operation.then(() => {
