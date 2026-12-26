@@ -1,15 +1,19 @@
-## [1.26.2] - кандидат на релиз
+## [1.26.2] - release candidate
 
-- Переработана единая система кнопок: состояния наведения, нажатия, фокуса и недоступности; улучшена контрастность тёмной и светлой тем.
-- Исправлено выравнивание основного окна, боковой панели и содержимого разделов; добавлена адаптация для узких окон.
-- При переключении разделов прокрутка возвращается к началу страницы.
+- Unified button styling with consistent sizing, spacing, rounded corners, hover, active, focus, and disabled states.
+- Improved button contrast and appearance in both dark and light themes.
+- Refined window and page alignment and added responsive behavior for narrow windows.
 
-## [1.26.1] - кандидат на релиз
+## [1.26.1] - release candidate
 
-- Исправлена двухколоночная компоновка окна, переполнение контента и поведение верхней панели.
-- Исправлены отдельные ошибки CSS-разметки и адаптивности.
+- Fixed the two-column application shell, sidebar and main content sizing, overflow, and top-bar behavior.
+- Improved responsive layout and reset page scrolling when switching sections.
 
-## [1.26.0] - кандидат на релиз
+## [1.26.0] - release candidate
+
+- Added a shared connection runtime for Twitch, Kick, YouTube Live, and GoodGame, with normalized chat messages and replies routed to their source connection.
+- Separated Twitch bot chat authorization from channel-owner EventSub authorization and added independent platform account connections.
+- Added unified chat, event history, and expanded stream analytics. Experimental platform limitations are documented in the setup guide.
 
 - Добавлен общий runtime подключений Twitch, Kick, YouTube Live и GoodGame с маршрутизацией сообщений и ответов по исходному каналу.
 - Разделены авторизации чат-бота и владельца канала Twitch EventSub; добавлены независимые подключения аккаунтов платформ.
