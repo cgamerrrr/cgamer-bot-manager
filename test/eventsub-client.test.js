@@ -101,6 +101,38 @@ test('does not let an expired old-session keepalive close the migrated socket', 
 });
 
 
+
+test('includes Twitch API validation details in subscription errors', async () => {
+  class FakeSocket {
+    static instance;
+    constructor() { this.listeners = {}; FakeSocket.instance = this; queueMicrotask(() => this.emit('open', {})); }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    close() { this.emit('close', {}); }
+  }
+  const errors = [];
+  const client = createEventSubClient({
+    axios: { post: async () => {
+      const error = new Error('Request failed');
+      error.response = { status: 400, data: { message: 'The user does not have the required scope' } };
+      throw error;
+    } },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket,
+    onError: error => errors.push(error.message)
+  });
+  client.start();
+  await new Promise(resolve => setImmediate(resolve));
+  FakeSocket.instance.emit('message', { data: JSON.stringify({
+    metadata: { message_type: 'session_welcome' },
+    payload: { session: { id: 'session-error', keepalive_timeout_seconds: 30 } }
+  }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(errors.length, SUBSCRIPTIONS.length);
+  assert.ok(errors.every(message => message.includes('(400): The user does not have the required scope')));
+  client.stop();
+});
+
 test('starts every EventSub subscription concurrently inside Twitch welcome window', async () => {
   class FakeSocket {
     static instance;
