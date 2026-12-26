@@ -48,6 +48,18 @@ jobs:
       - name: Verify release metadata and installer checksums
         run: npm run verify:release
 
+      - name: Upload Windows installer for testing
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cgamer-bot-manager-windows-${{ github.run_number }}
+          path: |
+            dist/CGamer-Bot-Manager-Setup-*.exe
+            dist/CGamer-Bot-Manager-Setup-*.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Build Microsoft Store AppX package
         if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.build_appx == true) }}
         run: npm run build:store
