@@ -342,13 +342,14 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
       if (translationBuffer.length > MAX_TRANSLATION_LINES) translationBuffer.shift();
       if (win && !win.isDestroyed()) win.webContents.send('translation-entry', entry);
     });
-    child.on('error', e => { log('error', `Ошибка запуска процесса: ${e.message}`); if(child===bot&&!child.pid){bot=null;connectionState='stopped';sendStatus();} });
+    child.on('error', e => { log('error', `Ошибка запуска процесса: ${e.message}`); if(child===bot&&!child.pid){bot=null;connectionState='stopped';void platformRuntime?.disconnect('twitch:primary');sendStatus();} });
     child.on('exit', (code, signal) => {
       log(code === 0 ? 'info' : 'error', `Процесс бота завершился (код ${code}, сигнал ${signal || 'нет'}).`);
       const wasExpected = stoppingByUser || quitting;
       const crashed = !wasExpected;
       if (bot !== child) return;
       bot = null; activeConnectionSettings=null;clearTimeout(stoppingTimer);
+      void platformRuntime?.disconnect('twitch:primary');
       twitchConnected = false; roomJoined=false; connectionState='stopped';connectionSince=null;sendMetrics();
       if (Date.now() - startedAt > 5 * 60 * 1000) restartAttempt = 0;
       if(crashed)recordFault('crash');
