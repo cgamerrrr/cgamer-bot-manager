@@ -456,6 +456,13 @@ if (process.connected) {
       void replyContext.run({platform:entry.platform,connectionId:entry.connectionId},()=>chatCommandEngine.handle(entry))
         .catch(()=>console.error('Ошибка обработки сообщения общего чата.'));
     }
+    if (message?.type === 'twitch-platform-send') {
+      const requestId=String(message.requestId||'');
+      if(!/^[0-9]{1,40}$/.test(requestId))return;
+      void replyContext.run({platform:'twitch',connectionId:'twitch:primary'},()=>sendChat(message.text))
+        .then(ok=>{if(process.connected)process.send({type:'twitch-platform-send-result',requestId,ok:ok===true},()=>{});})
+        .catch(()=>{if(process.connected)process.send({type:'twitch-platform-send-result',requestId,ok:false},()=>{});});
+    }
     if (message?.type === 'platform-chat-send-result') {
       const requestId = String(message.requestId || '');
       const finish = pendingPlatformSends.get(requestId);
@@ -586,6 +593,10 @@ client.on('message', (channel, tags, message, self) => {
     channel, tags, message, self, shuttingDown: isShuttingDown, expectedChannel: TWITCH_CHANNEL
   });
   if (!entry) return;
+  if(process.env.CGAMER_PLATFORM_RUNTIME_BRIDGE==='true'&&process.connected){
+    process.send({type:'twitch-chat-incoming',entry},()=>{});
+    return;
+  }
   void chatCommandEngine.handle(entry).catch(() => console.error('Ошибка обработки сообщения Twitch.'));
 });
 
