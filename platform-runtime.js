@@ -1,0 +1,142 @@
+'use strict';
+
+const PLATFORMS = Object.freeze(['twitch', 'kick', 'vk', 'youtube', 'goodgame']);
+const MAX_CONNECTION_ID = 120;
+const MAX_MESSAGE = 500;
+
+function clean(value, max) {
+  return typeof value === 'string' ? value.replace(/[\\x00-\\x1f\\x7f]/g, ' ').trim().slice(0, max) : '';
+}
+
+function normalizeConnectionId(value) {
+  const id = clean(value, MAX_CONNECTION_ID);
+  return /^[a-z0-9][a-z0-9:._-]{0,119}$/i.test(id) ? id : '';
+}
+
+function normalizeMessage(platform, connectionId, input) {
+  if (!PLATFORMS.includes(platform) || !normalizeConnectionId(connectionId) || !input || typeof input !== 'object') return null;
+  const username = clean(input.username, 70);
+  const text = clean(input.text, MAX_MESSAGE);
+  if (!username || !text) return null;
+  const parsed = Date.parse(input.time);
+  return {
+    platform,
+    connectionId,
+    username,
+    text,
+    channel: clean(input.channel, 100),
+    time: Number.isFinite(parsed) ? new Date(parsed).toISOString() : new Date().toISOString(),
+    messageId: clean(input.messageId, 160) || null,
+    type: clean(input.type, 40) || 'chat.message'
+  };
+}
+
+function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {}) {
+  const connections = new Map();
+  let closed = false;
+
+  function publicState(record) {
+    return {
+      id: record.id,
+      platform: record.platform,
+      status: record.status,
+      connected: record.status === 'connected',
+      capabilities: { ...record.capabilities },
+      channel: record.channel
+    };
+  }
+
+  function changed(record) {
+    try { onChange(publicState(record)); } catch {}
+  }
+
+  function register({ id, platform, adapter, capabilities = {}, channel = '' }) {
+    const key = normalizeConnectionId(id);
+    if (closed || !key || !PLATFORMS.includes(platform) || !adapter ||
+        typeof adapter.connect !== 'function' || typeof adapter.disconnect !== 'function' ||
+        typeof adapter.send !== 'function' || connections.has(key)) {
+      return { ok: false, message: 'Некорректное или повторное подключение адаптера.' };
+    }
+    const record = {
+      id: key, platform, adapter, status: 'disconnected', generation: 0,
+      capabilities: {
+        chatRead: capabilities.chatRead === true,
+        chatWrite: capabilities.chatWrite === true,
+        events: capabilities.events === true
+      },
+      channel: clean(channel, 100)
+    };
+    connections.set(key, record);
+    changed(record);
+    return { ok: true, connection: publicState(record) };
+  }
+
+  async function connect(id, config = {}) {
+    const key = normalizeConnectionId(id), record = connections.get(key);
+    if (closed || !record) return { ok: false, message: 'Подключение не найдено.' };
+    if (record.status === 'connected') return { ok: true, message: 'Подключение уже активно.' };
+    if (record.status === 'connecting') return { ok: false, message: 'Подключение уже выполняется.' };
+    const generation = ++record.generation;
+    record.status = 'connecting'; changed(record);
+    try {
+      const result = await record.adapter.connect(config);
+      if (closed || record.generation !== generation) return { ok: false, message: 'Подключение отменено.' };
+      if (result?.ok === false) {
+        record.status = 'disconnected'; changed(record);
+        return result;
+      }
+      record.status = 'connected';
+      if (typeof result?.channel === 'string') record.channel = clean(result.channel, 100);
+      changed(record);
+      return { ok: true, message: result?.message || 'Платформа подключена.', connection: publicState(record) };
+    } catch {
+      if (record.generation === generation) { record.status = 'error'; changed(record); }
+      return { ok: false, message: 'Не удалось подключить платформу.' };
+    }
+  }
+
+  async function disconnect(id) {
+    const key = normalizeConnectionId(id), record = connections.get(key);
+    if (!record) return { ok: false, message: 'Подключение не найдено.' };
+    ++record.generation;
+    try {
+      await record.adapter.disconnect();
+      record.status = 'disconnected'; changed(record);
+      return { ok: true, message: 'Платформа отключена.' };
+    } catch {
+      record.status = 'error'; changed(record);
+      return { ok: false, message: 'Не удалось отключить платформу.' };
+    }
+  }
+
+  async function send(id, text) {
+    const record = connections.get(normalizeConnectionId(id));
+    const message = clean(text, MAX_MESSAGE);
+    if (!record || record.status !== 'connected') return { ok: false, message: 'Сначала подключи этот канал.' };
+    if (!record.capabilities.chatWrite || !message) return { ok: false, message: 'Отправка сообщений недоступна для этого подключения.' };
+    try { return await record.adapter.send(message); }
+    catch { return { ok: false, message: 'Не удалось отправить сообщение.' }; }
+  }
+
+  function publish(id, input) {
+    const record = connections.get(normalizeConnectionId(id));
+    if (!record || record.status !== 'connected' || !record.capabilities.chatRead) return null;
+    const message = normalizeMessage(record.platform, record.id, input);
+    if (!message) return null;
+    try { onMessage(message); } catch {}
+    return message;
+  }
+
+  function snapshot() {
+    return [...connections.values()].map(publicState);
+  }
+
+  async function shutdown() {
+    closed = true;
+    await Promise.all([...connections.keys()].map(disconnect));
+  }
+
+  return Object.freeze({ register, connect, disconnect, send, publish, snapshot, shutdown });
+}
+
+module.exports = { PLATFORMS, normalizeConnectionId, normalizeMessage, createPlatformRuntime };
