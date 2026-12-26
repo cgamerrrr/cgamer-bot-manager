@@ -252,8 +252,11 @@ test('viewer profiles and rankings are isolated by platform connection and legac
  t.after(async()=>{if(child.exitCode===null&&child.signalCode===null){const exiting=once(child,'exit');child.kill('SIGTERM');await exiting;}fs.rmSync(dir,{recursive:true,force:true});});
  await until(()=>logs.includes('Подключено к Twitch'));
  const chat=(platform,connectionId,text)=>send({type:'platform-chat-message',entry:{platform,connectionId,username:'sameviewer',text,channel:'test',canReply:true,roles:{}}});
- await chat('twitch','twitch:primary','!profile');
- await chat('kick','kick:primary','!profile');
+ // Запускаем команды одновременно: контекст ответа не должен смешаться между чатами.
+ await Promise.all([
+  chat('twitch','twitch:primary','!profile'),
+  chat('kick','kick:primary','!profile')
+ ]);
  await until(()=>sends.filter(x=>x.text.includes('@sameviewer:')).length>=2);
  const twitch=sends.find(x=>x.connectionId==='twitch:primary'&&x.text.includes('@sameviewer:'));
  const kick=sends.find(x=>x.connectionId==='kick:primary'&&x.text.includes('@sameviewer:'));
