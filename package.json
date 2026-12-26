@@ -72,7 +72,8 @@
       "unified-chat.js",
       "platform-runtime.js",
       "chat-command-engine.js",
-      "chat-command-cooldowns.js"
+      "chat-command-cooldowns.js",
+      "chat-command-registry.js"
     ],
     "win": {
       "target": [
