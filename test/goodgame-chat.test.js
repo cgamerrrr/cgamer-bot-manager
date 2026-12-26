@@ -18,6 +18,12 @@ test('GoodGame message normalizer validates channel and bounds user content',()=
  assert.equal(entry.time,new Date(1700000000*1000).toISOString());
  assert.equal(normalizeGoodGameMessage({channel_id:'5',user_name:'x',text:'x'.repeat(700)},'5').text.length,500);
 });
+test('GoodGame message normalizer safely falls back for out-of-range timestamps',()=>{
+ const entry=normalizeGoodGameMessage({channel_id:'5',user_name:'viewer',text:'hello',timestamp:1e100},'5');
+ assert.equal(entry.username,'viewer');
+ assert.equal(Number.isFinite(Date.parse(entry.time)),true);
+});
+
 test('GoodGame guest chat joins the selected room and forwards only new matching messages',()=>{
  const sent=[],events=[],handlers={};
  class MockSocket{
