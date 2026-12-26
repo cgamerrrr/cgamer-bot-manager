@@ -26,7 +26,7 @@ test('allows a command again after its cooldown expires', () => {
 
 test('supports legacy callers and bounds retained cooldown entries', () => {
   let now = 1000;
-  const cooldowns = createCommandCooldowns({ cooldown: 1000, maxEntries: 2, maxAge: 10, now: () => now });
+  const cooldowns = createCommandCooldowns({ cooldown: 1000, maxEntries: 2, maxAge: 1000, now: () => now });
   assert.equal(cooldowns.isOnCooldown('one', '!a'), false);
   assert.equal(cooldowns.isOnCooldown('two', '!a'), false);
   now = 1020;
