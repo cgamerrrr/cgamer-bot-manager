@@ -69,3 +69,39 @@ test('history command reports an empty ledger', () => {
   f.commands.economyHistoryCommand('alice');
   assert.match(f.replies[0], /история переводов пока пуста/);
 });
+
+
+test('transfer records and history queries stay inside the active platform connection', () => {
+  let scope = 'twitch:twitch:primary';
+  const recorded = [];
+  const queried = [];
+  const profiles = {
+    alice: { coins: 500 },
+    bob: { coins: 0 }
+  };
+  const commands = createEconomyCommands({
+    getProfile: name => profiles[name] || (profiles[name] = { coins: 0 }),
+    saveProfiles: () => true,
+    getScope: () => scope,
+    economyLedger: {
+      recordTransfer: (...args) => { recorded.push(args); return { id: recorded.length }; },
+      getHistory: (...args) => { queried.push(args); return []; }
+    },
+    say: () => {}
+  });
+
+  commands.transferCommand('alice', 'bob', '25');
+  commands.economyHistoryCommand('alice');
+  scope = 'kick:kick:primary';
+  commands.transferCommand('alice', 'bob', '30');
+  commands.economyHistoryCommand('alice');
+
+  assert.deepEqual(recorded, [
+    ['alice', 'bob', 25, 'twitch:twitch:primary'],
+    ['alice', 'bob', 30, 'kick:kick:primary']
+  ]);
+  assert.deepEqual(queried, [
+    ['alice', 5, 'twitch:twitch:primary'],
+    ['alice', 5, 'kick:kick:primary']
+  ]);
+});
