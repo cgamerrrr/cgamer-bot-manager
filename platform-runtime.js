@@ -39,6 +39,7 @@ function normalizeMessage(platform, connectionId, input) {
 
 function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {}) {
   const connections = new Map();
+  const pendingConnects = new Set();
   let closed = false;
 
   function publicState(record) {
@@ -77,7 +78,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     return { ok: true, connection: publicState(record) };
   }
 
-  async function connect(id, config = {}) {
+  async function performConnect(id, config = {}) {
     const key = normalizeConnectionId(id), record = connections.get(key);
     if (closed || !record) return { ok: false, message: 'Подключение не найдено.' };
     if (record.status === 'connected') return { ok: true, message: 'Подключение уже активно.' };
@@ -104,6 +105,13 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
       if (record.generation === generation) { record.status = 'error'; changed(record); }
       return { ok: false, message: 'Не удалось подключить платформу.' };
     }
+  }
+
+  function connect(id, config = {}) {
+    const operation = performConnect(id, config);
+    pendingConnects.add(operation);
+    operation.then(() => pendingConnects.delete(operation), () => pendingConnects.delete(operation));
+    return operation;
   }
 
   async function disconnect(id) {
@@ -145,7 +153,8 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
 
   async function shutdown() {
     closed = true;
-    await Promise.all([...connections.keys()].map(disconnect));
+    const disconnects = [...connections.keys()].map(disconnect);
+    await Promise.allSettled([...disconnects, ...pendingConnects]);
   }
 
   return Object.freeze({ register, connect, disconnect, send, publish, snapshot, shutdown });
