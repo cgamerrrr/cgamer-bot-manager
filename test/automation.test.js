@@ -93,7 +93,7 @@ test('automation isolates anti-spam, greetings and custom command cooldowns by p
  assert.equal(automation.chat('viewer','same message',{},'twitch:twitch:primary'),false);
  assert.equal(automation.command('!hello','viewer',{},[],'twitch:twitch:primary'),true);
  assert.equal(automation.command('!hello','viewer',{},[],'kick:creator'),true);
- assert.equal(sent.slice(-2),['Hello viewer','Hello viewer']);
+ assert.deepEqual(sent.slice(-2),['Hello viewer','Hello viewer']);
  now+=5001;
  assert.equal(automation.command('!hello','viewer',{},[],'twitch:twitch:primary'),true);
 });
