@@ -99,3 +99,32 @@ test('does not let an expired old-session keepalive close the migrated socket', 
   client.stop();
   assert.deepEqual(errors, [], 'stale old-session timeout must not be reported as a current connection failure');
 });
+
+
+test('starts every EventSub subscription concurrently inside Twitch welcome window', async () => {
+  class FakeSocket {
+    static instance;
+    constructor() { this.listeners = {}; FakeSocket.instance = this; queueMicrotask(() => this.emit('open', {})); }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    close() { this.emit('close', {}); }
+  }
+  const requests = [];
+  const pending = [];
+  const client = createEventSubClient({
+    axios: { post: (url, body) => {
+      requests.push(body);
+      return new Promise(resolve => pending.push(resolve));
+    } },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket
+  });
+  client.start();
+  await new Promise(resolve => setImmediate(resolve));
+  FakeSocket.instance.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'session-concurrent', keepalive_timeout_seconds: 30 } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.length, SUBSCRIPTIONS.length, 'all subscriptions must be in flight without waiting for earlier HTTP responses');
+  for (const resolve of pending) resolve({ status: 202 });
+  await new Promise(resolve => setImmediate(resolve));
+  client.stop();
+});
