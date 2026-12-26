@@ -38,7 +38,8 @@ function addTranslation(entry) {
   translated.textContent = entry.translated;
   const delivery = document.createElement('small');
   delivery.className = 'translation-delivery ' + (entry.sentToChat ? 'sent' : 'failed');
-  delivery.textContent = (entry.mode === 'manual' ? 'Ручной перевод' : 'Автоперевод') + ' · ' + (entry.managerOnly ? 'Только в менеджере' : entry.sentToChat ? 'Отправлен в Twitch' : 'Не удалось отправить в Twitch');
+  const platformName = ({twitch:'Twitch',kick:'Kick',vk:'VK Видео Live',youtube:'YouTube Live',goodgame:'GoodGame'})[entry.platform] || 'Twitch';
+  delivery.textContent = (entry.mode === 'manual' ? 'Ручной перевод' : 'Автоперевод') + ' · ' + (entry.managerOnly ? 'Только в менеджере' : entry.sentToChat ? 'Отправлен в ' + platformName : 'Не удалось отправить в ' + platformName);
   card.append(meta, original, translated, delivery);
   // История и живые события могут прийти в разном порядке при запуске.
   const before = Array.from(target.children).find(el => Number(el.dataset.id) < entry.id);
@@ -293,10 +294,10 @@ action('tokenTest',async()=>{const r=await window.cgamer.tokenTest({oauth:$('oau
 window.cgamer.onTwitchDeviceCode(v=>{if(v.complete){$('deviceCodeStatus').textContent='Авторизация cgamer_bot завершена.';return;}$('deviceCodeStatus').textContent='Открой '+v.verificationUri+' и введи код: '+v.userCode;});
 action('twitchDeviceConnect',async()=>{ $('deviceCodeStatus').textContent='Запрашиваю код для cgamer_bot…'; const r=await window.cgamer.twitchDeviceConnect(); if(r.ok){$('savedTokenStatus').textContent='cgamer_bot подключён. Токен сохранён защищённо.';$('tokenHint').textContent='Токен IRC-бота обновляется автоматически.';$('setupPrompt').hidden=true;} else $('deviceCodeStatus').textContent=r.message||'Не удалось подключить cgamer_bot.'; return r;});
 function renderEventSubAccounts(names,active){const select=$('eventSubAccountSelect');select.replaceChildren(...(names||[]).map(name=>new Option(name,name)));select.disabled=!(names||[]).length;select.value=active||'';$('twitchEventSubLogout').disabled=!(names||[]).length;$('eventSubAccountStatus').textContent=active?'Активный владелец канала: '+active:'Аккаунт владельца канала не подключён.';}
-$('eventSubAccountSelect').addEventListener('change',async()=>{const r=await window.cgamer.twitchEventSubSelect($('eventSubAccountSelect').value);if(r.ok){$('twitchChannel').value=r.username;$('eventSubAccountStatus').textContent='Активный владелец канала: '+r.username;toast(r.message);}else toast(r.message);});
+$('eventSubAccountSelect').addEventListener('change',async()=>{const r=await window.cgamer.twitchEventSubSelect($('eventSubAccountSelect').value);if(r.ok){$('eventSubAccountStatus').textContent='Активный владелец канала: '+r.username;toast(r.message);}else toast(r.message);});
 window.cgamer.onTwitchEventSubDeviceCode(v=>{if(v.complete){$('eventSubDeviceCodeStatus').textContent='Аккаунт добавлен в список EventSub.';return;}$('eventSubDeviceCodeStatus').textContent='Открой '+v.verificationUri+' и введи код: '+v.userCode;});
-action('twitchEventSubConnect',async()=>{ $('eventSubDeviceCodeStatus').textContent='Запрашиваю код для нового Twitch-аккаунта…';const r=await window.cgamer.twitchEventSubDeviceConnect();if(r.ok){$('eventSubAccountStatus').textContent=r.message;$('twitchChannel').value=r.username||$('twitchChannel').value;const data=await window.cgamer.initial();renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);}else $('eventSubDeviceCodeStatus').textContent=r.message||'Не удалось подключить EventSub.';return r;});
-action('twitchEventSubLogout',async()=>{const r=await window.cgamer.twitchEventSubLogout();if(r.ok){const data=await window.cgamer.initial();renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);if(r.username)$('twitchChannel').value=r.username;}return r;});
+action('twitchEventSubConnect',async()=>{ $('eventSubDeviceCodeStatus').textContent='Запрашиваю код для нового Twitch-аккаунта…';const r=await window.cgamer.twitchEventSubDeviceConnect();if(r.ok){$('eventSubAccountStatus').textContent=r.message;const data=await window.cgamer.initial();renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);}else $('eventSubDeviceCodeStatus').textContent=r.message||'Не удалось подключить EventSub.';return r;});
+action('twitchEventSubLogout',async()=>{const r=await window.cgamer.twitchEventSubLogout();if(r.ok){const data=await window.cgamer.initial();renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);}return r;});
 action('providerTest',()=>window.cgamer.providerTest());
 action('copyDiagnostic',()=>window.cgamer.copyDiagnostic());
 action('copyLogs',()=>window.cgamer.copyLogs({level:$('logLevel').value,query:$('logQuery').value}));
@@ -422,8 +423,20 @@ function renderLinkedChannels(channels){
   row.append(info,remove);return row;
  }));
 }
+function renderPlatformSendTargets(){
+ const select=$('multiChatTarget'),send=$('multiChatSend'),status=$('multiChatSendStatus');
+ if(!select||!send||!status)return;
+ const previous=select.value;
+ const targets=(platformState?.connections||[]).filter(item=>item.status==='connected'&&item.capabilities?.chatWrite===true);
+ const options=[new Option(targets.length?'Выбери канал для отправки':'Нет активных каналов для отправки',''),...targets.map(item=>new Option((({twitch:'Twitch',kick:'Kick',youtube:'YouTube',goodgame:'GoodGame',vk:'VK Видео Live'})[item.platform]||item.platform)+' · '+(item.channel||item.id),item.id))];
+ select.replaceChildren(...options);
+ if(targets.some(item=>item.id===previous))select.value=previous;
+ else select.value='';
+ send.disabled=platformBusy||!targets.length||!select.value||!$('multiChatOutgoing').value.trim();
+ status.textContent=!targets.length?'Нет активных подключений с поддержкой отправки.':select.value?'Доступно подключений для отправки: '+targets.length+'. Ответ будет отправлен только в выбранный канал.':'Выбери конкретный канал. При отключении выбранного канала отправка остановится до нового выбора.';
+}
 function applyPlatformState(state){
- if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();
+ if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();renderPlatformSendTargets();
  const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},vkBot=vk.botAccount||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
@@ -507,6 +520,10 @@ $('exportMultiChat').onclick=()=>{
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
 $('linkedChannels').addEventListener('click',event=>{const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));});
 $('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderPlatformChat();};
+ $('multiChatOutgoing').oninput=renderPlatformSendTargets;
+ $('multiChatTarget').onchange=renderPlatformSendTargets;
+ $('multiChatSend').onclick=()=>platformAction(()=>window.cgamer.platformChatSend({connectionId:$('multiChatTarget').value,text:$('multiChatOutgoing').value.trim()}),()=>{$('multiChatOutgoing').value='';renderPlatformSendTargets();});
+
 for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).onclick=()=>platformAction(()=>window.cgamer.platformLogout('twitch'));
 $('kickLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('kick'),()=>{$('kickToken').value='';});
 $('youtubeConnect').onclick=()=>platformAction(()=>window.cgamer.youtubeConnect({clientId:$('youtubeClientId').value.trim()}));

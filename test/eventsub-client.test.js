@@ -61,3 +61,102 @@ test('opens EventSub websocket, subscribes required event types and deduplicates
   assert.equal(received[0].payload.bits, 100);
   client.stop();
 });
+
+test('does not let an expired old-session keepalive close the migrated socket', async () => {
+  class FakeSocket {
+    static instances = [];
+    constructor(url) { this.url = url; this.listeners = {}; this.closed = false; FakeSocket.instances.push(this); queueMicrotask(() => this.emit('open', {})); }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    close() { this.closed = true; this.emit('close', {}); }
+  }
+  const timers = [];
+  const errors = [];
+  const client = createEventSubClient({
+    axios: { post: async () => ({ status: 202 }) },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket,
+    setTimeoutFn: (callback, delay) => { const timer = { callback, delay, cleared: false, unref() {} }; timers.push(timer); return timer; },
+    clearTimeoutFn: timer => { if (timer) timer.cleared = true; },
+    onError: error => errors.push(error.message)
+  });
+  client.start();
+  await new Promise(resolve => setImmediate(resolve));
+  const oldSocket = FakeSocket.instances[0];
+  oldSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'old-session', keepalive_timeout_seconds: 10 } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  const oldKeepalive = timers.find(timer => !timer.cleared && timer.delay === 10000);
+  assert.ok(oldKeepalive, 'old session keepalive timer should be armed');
+  oldSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_reconnect' }, payload: { session: { reconnect_url: 'wss://eventsub.wss.twitch.tv/ws?keepalive-test' } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  const newSocket = FakeSocket.instances[1];
+  assert.ok(newSocket, 'migration should create a new socket');
+  oldKeepalive.callback();
+  assert.equal(oldSocket.closed, false, 'stale old-session timer must not close the old socket during migration');
+  assert.equal(newSocket.closed, false, 'new migration socket must remain open');
+  newSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'new-session', keepalive_timeout_seconds: 10 } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  client.stop();
+  assert.deepEqual(errors, [], 'stale old-session timeout must not be reported as a current connection failure');
+});
+
+
+
+test('includes Twitch API validation details in subscription errors', async () => {
+  class FakeSocket {
+    static instance;
+    constructor() { this.listeners = {}; FakeSocket.instance = this; queueMicrotask(() => this.emit('open', {})); }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    close() { this.emit('close', {}); }
+  }
+  const errors = [];
+  const client = createEventSubClient({
+    axios: { post: async () => {
+      const error = new Error('Request failed');
+      error.response = { status: 400, data: { message: 'The user does not have the required scope' } };
+      throw error;
+    } },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket,
+    onError: error => errors.push(error.message)
+  });
+  client.start();
+  await new Promise(resolve => setImmediate(resolve));
+  FakeSocket.instance.emit('message', { data: JSON.stringify({
+    metadata: { message_type: 'session_welcome' },
+    payload: { session: { id: 'session-error', keepalive_timeout_seconds: 30 } }
+  }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(errors.length, SUBSCRIPTIONS.length);
+  assert.ok(errors.every(message => message.includes('(400): The user does not have the required scope')));
+  client.stop();
+});
+
+test('starts every EventSub subscription concurrently inside Twitch welcome window', async () => {
+  class FakeSocket {
+    static instance;
+    constructor() { this.listeners = {}; FakeSocket.instance = this; queueMicrotask(() => this.emit('open', {})); }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    close() { this.emit('close', {}); }
+  }
+  const requests = [];
+  const pending = [];
+  const client = createEventSubClient({
+    axios: { post: (url, body) => {
+      requests.push(body);
+      return new Promise(resolve => pending.push(resolve));
+    } },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket
+  });
+  client.start();
+  await new Promise(resolve => setImmediate(resolve));
+  FakeSocket.instance.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'session-concurrent', keepalive_timeout_seconds: 30 } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.length, SUBSCRIPTIONS.length, 'all subscriptions must be in flight without waiting for earlier HTTP responses');
+  for (const resolve of pending) resolve({ status: 202 });
+  await new Promise(resolve => setImmediate(resolve));
+  client.stop();
+});

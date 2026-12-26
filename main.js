@@ -24,6 +24,7 @@ const { createChannelRegistry } = require('./channel-registry');
 const { createYouTubeAccounts } = require('./youtube-accounts');
 const { createGoodGameChat } = require('./goodgame-chat');
 const { createUnifiedChatStore } = require('./unified-chat');
+const { createPlatformRuntime } = require('./platform-runtime');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
@@ -82,7 +83,9 @@ let managerEventTimer=null,managerEventWriteWarned=false;
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
-let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
+let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
+let twitchPlatformSendSequence=0;
+const pendingTwitchPlatformSends=new Map();
 const unifiedChat=createUnifiedChatStore({limit:300});
 function publishChat(platform,row){
  const entry=normalChat(platform,row);if(!entry)return;
@@ -92,8 +95,26 @@ function publishChat(platform,row){
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
  emitManagerEvent('chat.message',safe);
 }
-function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),channels:channelRegistry.list()};}
+function failPendingTwitchPlatformSends(){
+ for(const [requestId,finish] of pendingTwitchPlatformSends){pendingTwitchPlatformSends.delete(requestId);finish(false);}
+}
+function requestTwitchPlatformSend(text){
+ const child=bot,message=String(text||'').slice(0,500);
+ if(!child?.connected||!message)return Promise.resolve({ok:false,message:'Чат Twitch недоступен.'});
+ const requestId=String(++twitchPlatformSendSequence);
+ return new Promise(resolve=>{
+  const timer=setTimeout(()=>{pendingTwitchPlatformSends.delete(requestId);resolve({ok:false,message:'Истекло время ожидания отправки в Twitch.'});},15000);timer.unref?.();
+  pendingTwitchPlatformSends.set(requestId,ok=>{clearTimeout(timer);resolve(ok?{ok:true}:{ok:false,message:'Не удалось отправить сообщение в Twitch.'});});
+  child.send({type:'twitch-platform-send',requestId,text:message},error=>{if(error){const finish=pendingTwitchPlatformSends.get(requestId);if(finish){pendingTwitchPlatformSends.delete(requestId);finish(false);}}});
+ });
+}
+function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),connections:platformRuntime?.snapshot()||[],channels:channelRegistry.list()};}
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
+function publishIncomingChat(entry){
+ const id=entry?.platform+':primary';
+ if(platformRuntime){platformRuntime.publish(id,entry);return;}
+ publishChat(entry?.platform,entry);
+}
 function clearPlatformChat(platform){unifiedChat.clear(platform);chatBuffer=unifiedChat.list();if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);
  emitManagerEvent('chat.cleared',{platform});}
 
@@ -127,6 +148,11 @@ function handleConnection(state,detail={}){
   if(state==='disconnected'&&previous==='connected'){twitchWasDisconnected=true;notify('Потеряно подключение Twitch','Смотри состояние соединения в менеджере.');}
   if(state==='connected')twitchWasDisconnected=false;
   if(state==='auth-error')notify('Ошибка авторизации Twitch','Открой настройки и запусти проверку токена для подробной диагностики.');
+  if(platformRuntime){
+    const twitch=platformRuntime.snapshot().find(item=>item.id==='twitch:primary');
+    if(state==='connected'&&twitch?.status!=='connected'&&twitch?.status!=='connecting')void platformRuntime.connect('twitch:primary',{channel:settings.twitchChannel});
+    else if(state!=='connected'&&(twitch?.status==='connected'||twitch?.status==='connecting'))void platformRuntime.disconnect('twitch:primary');
+  }
   sendStatus();
 }
 function notify(title, body, key = title) {
@@ -251,9 +277,10 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
   if (!isAutomaticRestart) restartAttempt = 0;
   twitchConnected = false;
   connectionState='connecting';roomJoined=false;metrics={};lastMetricSample=null;sendMetrics();refreshSecrets();
-  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, TWITCH_EVENTSUB_OAUTH: eventSubToken, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1',
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, TWITCH_EVENTSUB_OAUTH: eventSubToken, TWITCH_EVENTSUB_USERNAME: settings.activeEventSubUsername||settings.twitchChannel, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1',
     CGAMER_AUTO_TRANSLATE: String(settings.translationEnabled),
     CGAMER_TRANSLATION_TARGET: settings.translationTarget,
+    CGAMER_PLATFORM_RUNTIME_BRIDGE:'true',
     CGAMER_RUNTIME:JSON.stringify(normalizeRuntime(settings)),CGAMER_PROVIDER:JSON.stringify(normalizeProvider(settings)),CGAMER_PROVIDER_KEY:getProviderKey(),
     CGAMER_FALLBACK_KEY:getProviderKey(settings.fallbackProvider),CGAMER_AUTOMATION:JSON.stringify(normalizeAutomation(settings)),CGAMER_TRANSLATION:JSON.stringify(normalizeTranslationSettings(settings))
   };
@@ -282,6 +309,24 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     child.on('message', message => {
       if(child!==bot)return;
       if(message?.type==='chat'){if(!stoppingByUser&&!twitchSigningOut)publishChat('twitch',message.entry);return;}
+       if(message?.type==='twitch-chat-incoming'){
+        if(!stoppingByUser&&!twitchSigningOut&&platformRuntime)platformRuntime.publish('twitch:primary',message.entry);
+        return;
+       }
+       if(message?.type==='twitch-platform-send-result'){
+        const requestId=String(message.requestId||'');const finish=pendingTwitchPlatformSends.get(requestId);
+        if(finish){pendingTwitchPlatformSends.delete(requestId);finish(message.ok===true);}
+        return;
+       }
+       if(message?.type==='platform-chat-send'){
+        const requestId=String(message.requestId||'').slice(0,40);
+        const connectionId=String(message.connectionId||'').slice(0,120),text=String(message.text||'').slice(0,500);
+        if(!/^[0-9]{1,40}$/.test(requestId))return;
+        Promise.resolve(platformRuntime&&connectionId&&text?platformRuntime.send(connectionId,text):{ok:false})
+         .then(result=>{if(child===bot&&child.connected)child.send({type:'platform-chat-send-result',requestId,ok:result?.ok===true},()=>{});})
+         .catch(()=>{if(child===bot&&child.connected)child.send({type:'platform-chat-send-result',requestId,ok:false},()=>{});});
+        return;
+       }
       if(message?.type==='twitch-event'){const event=normalizeTwitchEvent(message.event?.type,message.event?.payload);if(event){try{const totals=recordTwitchEvent(path.join(dataDir,'stream-statistics.json'),event);if(totals)emitManagerEvent('twitch.analytics.updated',totals);}catch{log('warn','Не удалось сохранить статистику событий Twitch.');}emitManagerEvent(event.type,event.payload);}return;}
       if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;try{recordMetricSample(path.join(dataDir,'stream-statistics.json'),metrics,lastMetricSample||{});lastMetricSample={...metrics};}catch{log('warn','Не удалось сохранить дневную статистику.');}sendMetrics();return;}
       if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
@@ -293,20 +338,23 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
         username: String(item.username || '').slice(0, 50),
         text: String(item.text || '').slice(0, 500), translated: String(item.translated || '').slice(0, 4000),
         from: String(item.from || '').slice(0, 15), to: String(item.to || '').slice(0, 15),
-        mode: item.mode === 'manual' ? 'manual' : 'auto', managerOnly:item.managerOnly===true,sentToChat: item.sentToChat === true,
+        mode: item.mode === 'manual' ? 'manual' : 'auto', platform: ['twitch','kick','vk','youtube','goodgame'].includes(item.platform) ? item.platform : 'twitch',
+        connectionId: String(item.connectionId || '').slice(0, 120), managerOnly:item.managerOnly===true,sentToChat: item.sentToChat === true,
         chatText: String(item.chatText || '').slice(0, 500)
       };
       translationBuffer.push(entry);
       if (translationBuffer.length > MAX_TRANSLATION_LINES) translationBuffer.shift();
       if (win && !win.isDestroyed()) win.webContents.send('translation-entry', entry);
     });
-    child.on('error', e => { log('error', `Ошибка запуска процесса: ${e.message}`); if(child===bot&&!child.pid){bot=null;connectionState='stopped';sendStatus();} });
+    child.on('error', e => { log('error', `Ошибка запуска процесса: ${e.message}`); if(child===bot&&!child.pid){bot=null;connectionState='stopped';failPendingTwitchPlatformSends();void platformRuntime?.disconnect('twitch:primary');sendStatus();} });
     child.on('exit', (code, signal) => {
       log(code === 0 ? 'info' : 'error', `Процесс бота завершился (код ${code}, сигнал ${signal || 'нет'}).`);
       const wasExpected = stoppingByUser || quitting;
       const crashed = !wasExpected;
       if (bot !== child) return;
       bot = null; activeConnectionSettings=null;clearTimeout(stoppingTimer);
+      failPendingTwitchPlatformSends();
+      void platformRuntime?.disconnect('twitch:primary');
       twitchConnected = false; roomJoined=false; connectionState='stopped';connectionSince=null;sendMetrics();
       if (Date.now() - startedAt > 5 * 60 * 1000) restartAttempt = 0;
       if(crashed)recordFault('crash');
@@ -407,15 +455,16 @@ safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAc
 safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input);if(result.ok)publishPlatforms();return result;});
 safeHandle('channel-remove',(_e,id)=>{const result=channelRegistry.remove(id);if(result.ok)publishPlatforms();return result;});
 safeHandle('youtube-connect',(_e,input={})=>youtubeAccounts.beginAuth(input));
-safeHandle('youtube-chat-start',()=>youtubeAccounts.startChat());
-safeHandle('youtube-chat-stop',()=>youtubeAccounts.stopChat());
-safeHandle('youtube-chat-send',(_e,text)=>youtubeAccounts.send(text));
-safeHandle('goodgame-chat-start',(_e,input)=>{const result=goodGameChat.start(input);if(result.ok)clearPlatformChat('goodgame');return result;});
-safeHandle('goodgame-chat-stop',()=>goodGameChat.stop());
-safeHandle('kick-start',()=>platformAccounts.start());
-safeHandle('kick-stop',()=>platformAccounts.stop());
+safeHandle('youtube-chat-start',()=>platformRuntime.connect('youtube:primary'));
+safeHandle('youtube-chat-stop',()=>platformRuntime.disconnect('youtube:primary'));
+safeHandle('youtube-chat-send',(_e,text)=>platformRuntime.send('youtube:primary',text));
+safeHandle('goodgame-chat-start',async(_e,input)=>{const result=await platformRuntime.connect('goodgame:primary',input);if(result.ok)clearPlatformChat('goodgame');return result;});
+safeHandle('goodgame-chat-stop',()=>platformRuntime.disconnect('goodgame:primary'));
+safeHandle('kick-start',()=>platformRuntime.connect('kick:primary'));
+safeHandle('kick-stop',()=>platformRuntime.disconnect('kick:primary'));
 safeHandle('kick-subscribe',()=>platformAccounts.subscribe());
-safeHandle('kick-send',(_e,text)=>platformAccounts.send(text));
+safeHandle('kick-send',(_e,text)=>platformRuntime.send('kick:primary',text));
+safeHandle('platform-chat-send',(_e,input={})=>platformRuntime?.send(input.connectionId,input.text)||{ok:false,message:'Runtime платформ недоступен.'});
 safeHandle('platform-open',(_e,platform)=>{
  const urls={goodgame:'https://goodgame.ru/',kick:'https://kick.com/',vk:'https://live.vkvideo.ru/',kickDocs:'https://docs.kick.com/',vkDocs:'https://dev.live.vkvideo.ru/docs/',youtubeDocs:'https://developers.google.com/youtube/v3/live/getting-started'};
  if(!Object.hasOwn(urls,platform))return {ok:false,message:'Неизвестная платформа.'};
@@ -425,10 +474,11 @@ safeHandle('platform-open',(_e,platform)=>{
 safeHandle('platform-logout',async(_e,platform)=>{
  if(!['twitch','kick','vk','vk-bot','youtube','goodgame'].includes(platform))return {ok:false,message:'Неизвестная платформа.'};
  if(platform==='twitch'&&twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
- const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Выйти из '+({twitch:'Twitch',kick:'Kick',vk:'VK Play Live · владелец канала','vk-bot':'VK Play Live · аккаунт бота',youtube:'YouTube'})[platform]+'?',detail:'Будет остановлено подключение этой платформы и удалён сохранённый локальный токен. Остальные настройки останутся. Токен на стороне сервиса отзывается отдельно.',buttons:['Отмена','Выйти'],defaultId:0,cancelId:0});
+ const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Выйти из '+({twitch:'Twitch',kick:'Kick',vk:'VK Play Live · владелец канала','vk-bot':'VK Play Live · аккаунт бота',youtube:'YouTube',goodgame:'GoodGame'})[platform]+'?',detail:'Будет остановлено подключение этой платформы и удалён сохранённый локальный токен. Остальные настройки останутся. Токен на стороне сервиса отзывается отдельно.',buttons:['Отмена','Выйти'],defaultId:0,cancelId:0});
  if(confirm.response!==1)return {ok:false,message:'Выход отменён.'};
- if(platform==='goodgame'){goodGameChat.stop();clearPlatformChat('goodgame');return {ok:true,message:'Чат GoodGame остановлен.'};}
- if(platform==='youtube'){const result=youtubeAccounts.logout();if(result.ok)clearPlatformChat(platform);return result;}
+ if(platform==='goodgame'){await platformRuntime.disconnect('goodgame:primary');clearPlatformChat('goodgame');return {ok:true,message:'Чат GoodGame остановлен.'};}
+ if(platform==='youtube'){await platformRuntime.disconnect('youtube:primary');const result=youtubeAccounts.logout();if(result.ok)clearPlatformChat(platform);return result;}
+ if(platform==='kick')await platformRuntime.disconnect('kick:primary');
  if(platform!=='twitch'){const result=platformAccounts.logout(platform);if(result.ok)clearPlatformChat(platform==='vk-bot'?'vk':platform);return result;}
  if(twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
  twitchSigningOut=true;
@@ -577,7 +627,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
     const required=['channel:read:subscriptions','bits:read','moderator:read:followers'];
     const missing=required.filter(scope=>!valid.scopes?.includes(scope));
     if(missing.length)return {ok:false,message:'Twitch не выдал необходимые разрешения: '+missing.join(', ')+'. Повтори подключение и подтверди все разрешения.'};
-    const previous=settings;const username=String(valid.login).toLowerCase();const accessEncrypted=encryptSecret(access),refreshEncrypted=encryptSecret(a.refresh_token);const accounts=(settings.eventsubAccounts||[]).filter(x=>String(x.username).toLowerCase()!==username);accounts.push({username,accessEncrypted,refreshEncrypted});settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:username,twitchChannel:username,eventsubOAuthEncrypted:accessEncrypted,eventsubOAuthRefreshEncrypted:refreshEncrypted};
+    const previous=settings;const username=String(valid.login).toLowerCase();const accessEncrypted=encryptSecret(access),refreshEncrypted=encryptSecret(a.refresh_token);const accounts=(settings.eventsubAccounts||[]).filter(x=>String(x.username).toLowerCase()!==username);accounts.push({username,accessEncrypted,refreshEncrypted});settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:username,eventsubOAuthEncrypted:accessEncrypted,eventsubOAuthRefreshEncrypted:refreshEncrypted};
     try{saveSettings();refreshSecrets();publishPlatforms();}catch(e){settings=previous;throw e;}
     if(win&&!win.isDestroyed())win.webContents.send('twitch-eventsub-device-code',{complete:true});
     log('info','OAuth EventSub сохранён для '+username+'. Аккаунт добавлен в список; чат-бот не изменён.');
@@ -592,7 +642,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
 safeHandle('twitch-eventsub-select',async(_e,username)=>{
  const selected=String(username||'').trim().toLowerCase();if(!/^[a-z0-9_]{1,25}$/.test(selected))return {ok:false,message:'Некорректный логин Twitch.'};
  const account=(settings.eventsubAccounts||[]).find(x=>String(x.username).toLowerCase()===selected);if(!account)return {ok:false,message:'Этот Twitch-аккаунт ещё не подключён.'};
- const previous=settings;settings={...settings,activeEventSubUsername:selected,twitchChannel:selected,eventsubOAuthEncrypted:account.accessEncrypted,eventsubOAuthRefreshEncrypted:account.refreshEncrypted||''};
+ const previous=settings;settings={...settings,activeEventSubUsername:selected,eventsubOAuthEncrypted:account.accessEncrypted,eventsubOAuthRefreshEncrypted:account.refreshEncrypted||''};
  try{saveSettings();refreshSecrets();publishPlatforms();}catch{settings=previous;return {ok:false,message:'Не удалось сохранить выбранный аккаунт.'};}
  if(bot?.connected)log('info','Выбран EventSub-аккаунт '+selected+'. Перезапусти бота для применения.');
  return {ok:true,username:selected,message:'Активный аккаунт EventSub: '+selected+'. Перезапусти бота для применения.'};
@@ -600,7 +650,7 @@ safeHandle('twitch-eventsub-select',async(_e,username)=>{
 safeHandle('twitch-eventsub-logout',async()=>{
  const selected=String(settings.activeEventSubUsername||'').toLowerCase();if(!selected)return {ok:true,message:'Нет выбранного аккаунта EventSub.'};
  const previous=settings;const accounts=(settings.eventsubAccounts||[]).filter(x=>String(x.username).toLowerCase()!==selected);const next=accounts[0]||null;
- settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:next?.username||'',twitchChannel:next?.username||settings.twitchChannel,eventsubOAuthEncrypted:next?.accessEncrypted||'',eventsubOAuthRefreshEncrypted:next?.refreshEncrypted||''};
+ settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:next?.username||'',eventsubOAuthEncrypted:next?.accessEncrypted||'',eventsubOAuthRefreshEncrypted:next?.refreshEncrypted||''};
  try{saveSettings();refreshSecrets();publishPlatforms();}catch{settings=previous;return {ok:false,message:'Не удалось удалить аккаунт EventSub.'};}
  log('info','Удалён EventSub-аккаунт '+selected+'. Остальные аккаунты сохранены.');
  return {ok:true,username:settings.activeEventSubUsername,message:next?'Аккаунт '+selected+' удалён. Выбран '+next.username+'. Перезапусти бота.':'Аккаунт '+selected+' удалён. Других аккаунтов EventSub нет.'};
@@ -649,9 +699,22 @@ if(!primary)app.quit();
 else {app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.show();win.focus();}});
 app.whenReady().then(() => {
   loadSettings();
-  platformAccounts=createPlatformAccounts({axios,safeStorage,file:path.join(dataDir,'platform-accounts.json'),onChat:entry=>publishChat(entry.platform,entry),onChange:publishPlatforms,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
-  youtubeAccounts=createYouTubeAccounts({axios,safeStorage,file:path.join(dataDir,'youtube-account.json'),onChat:entry=>publishChat(entry.platform,entry),onChange:publishPlatforms,openExternal:url=>shell.openExternal(url)});
-  goodGameChat=createGoodGameChat({onChat:entry=>publishChat(entry.platform,entry),onChange:publishPlatforms});
+  platformAccounts=createPlatformAccounts({axios,safeStorage,file:path.join(dataDir,'platform-accounts.json'),onChat:publishIncomingChat,onChange:publishPlatforms,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
+  youtubeAccounts=createYouTubeAccounts({axios,safeStorage,file:path.join(dataDir,'youtube-account.json'),onChat:publishIncomingChat,onChange:publishPlatforms,openExternal:url=>shell.openExternal(url)});
+  goodGameChat=createGoodGameChat({onChat:publishIncomingChat,onChange:publishPlatforms});
+  platformRuntime=createPlatformRuntime({
+    onMessage:entry=>{
+       // Every platform, including Twitch, must enter the same unified chat
+       // store before the message is forwarded to the shared command engine.
+       publishChat(entry.platform,entry);
+       if(bot?.connected)bot.send({type:'platform-chat-message',entry},()=>{});
+     },
+    onChange:()=>publishPlatforms()
+  });
+  platformRuntime.register({id:'twitch:primary',platform:'twitch',adapter:{connect:async()=>({ok:true,channel:settings.twitchChannel}),disconnect:async()=>({ok:true}),send:requestTwitchPlatformSend},capabilities:{chatRead:true,chatWrite:true},channel:settings.twitchChannel});
+  platformRuntime.register({id:'kick:primary',platform:'kick',adapter:{connect:()=>platformAccounts.start(),disconnect:()=>platformAccounts.stop(),send:text=>platformAccounts.send(text)},capabilities:{chatRead:true,chatWrite:true}});
+  platformRuntime.register({id:'youtube:primary',platform:'youtube',adapter:{connect:()=>youtubeAccounts.startChat(),disconnect:()=>youtubeAccounts.stopChat(),send:text=>youtubeAccounts.send(text)},capabilities:{chatRead:true,chatWrite:true}});
+  platformRuntime.register({id:'goodgame:primary',platform:'goodgame',adapter:{connect:config=>goodGameChat.start(config),disconnect:()=>goodGameChat.stop(),send:async()=>({ok:false,message:'Отправка недоступна: гостевой чат GoodGame работает только на чтение.'})},capabilities:{chatRead:true,chatWrite:false}});
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
   startBackupSchedule();
   updates.start();
@@ -661,10 +724,7 @@ app.whenReady().then(() => {
 app.on('before-quit', e => {
  if(quitReady){app.quit();return;}
  e.preventDefault();
- if(quitting){
-  try{flushJournal();flushManagerEvents();}finally{quitReady=true;app.quit();}
-  return;
- }
+ if(quitting)return;
  quitting=true;
  let shutdownFinished=false;
  const finishShutdown=()=>{
@@ -675,11 +735,18 @@ app.on('before-quit', e => {
   quitReady=true;app.quit();
  };
  const shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},8000);
- try{platformAccounts?.shutdown();}catch{}
- try{youtubeAccounts?.shutdown();}catch{}
- try{goodGameChat?.shutdown();}catch{}
+ const shutdownTasks=[];
+ for(const shutdown of [
+  ()=>platformRuntime?.shutdown(),
+  ()=>platformAccounts?.shutdown(),
+  ()=>youtubeAccounts?.shutdown(),
+  ()=>goodGameChat?.shutdown()
+ ]){
+  try{shutdownTasks.push(Promise.resolve(shutdown()));}catch{}
+ }
  stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);
  try{updates.stop();}catch{}
- stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(finishShutdown);
+ const botShutdown=stopAndWait().catch(()=>{try{bot?.kill();}catch{}});
+ Promise.allSettled([...shutdownTasks,botShutdown]).finally(finishShutdown);
 });}
 app.on('window-all-closed', () => {});

@@ -9,7 +9,7 @@ CGamer Bot Manager — Windows-приложение для стримеров и
 [![Платформа](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)](https://github.com/cgamerrrr/cgamer-bot-manager/releases)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933)](https://nodejs.org/)
 
-> **Текущая версия исходного кода:** 1.23.0 · **Статус проекта:** Beta · **Основная платформа:** Windows x64
+> **Текущая версия исходного кода:** 1.26.0 · **Статус проекта:** Release Candidate · **Основная платформа:** Windows x64
 
 <div align="center">
 
@@ -305,4 +305,4 @@ npm run build
 
 ---
 
-**Автор:** [CGamer](https://github.com/cgamerrrr) · **Лицензия:** [MIT](LICENSE) · **Версия:** 1.23.0 · **Статус:** Beta
+**Автор:** [CGamer](https://github.com/cgamerrrr) · **Лицензия:** [MIT](LICENSE) · **Версия:** 1.26.0 · **Статус:** Release Candidate

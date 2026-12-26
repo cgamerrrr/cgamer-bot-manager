@@ -30,7 +30,7 @@ function normalizeState(value) {
     Number.isSafeInteger(item.rewardId) && item.rewardId > 0 &&
     typeof item.rewardName === 'string' && Number.isSafeInteger(item.price) && item.price > 0 &&
     typeof item.createdAt === 'string' && Number.isFinite(Date.parse(item.createdAt))
-  ).slice(-MAX_REDEMPTIONS);
+  ).map(item => ({ ...item, scope: typeof item.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(item.scope) ? item.scope : 'legacy' })).slice(-MAX_REDEMPTIONS);
   return {
     version: 1,
     nextRewardId: Math.max(value.nextRewardId, ...rewards.map(item => item.id + 1), 1),
@@ -86,16 +86,19 @@ function createRewardStore(file, { now = () => new Date() } = {}) {
     return true;
   }
 
-  function recordRedemption(username, rewardId) {
+  function recordRedemption(username, rewardId, scope = 'legacy') {
     const user = String(username || '').trim().toLowerCase();
     if (!USERNAME.test(user)) throw new TypeError('Некорректный логин зрителя.');
     if (!Number.isSafeInteger(rewardId) || rewardId < 1) throw new TypeError('Некорректный номер награды.');
+    const normalizedScope = String(scope || 'legacy');
+    if (!/^[a-z0-9:._-]{1,160}$/i.test(normalizedScope)) throw new TypeError('Некорректная область магазина наград.');
     const state = read();
     const reward = state.rewards.find(item => item.id === rewardId);
     if (!reward) throw new Error('Награда не найдена или больше недоступна.');
     const entry = {
       id: state.nextRedemptionId++,
       username: user,
+      scope: normalizedScope,
       rewardId: reward.id,
       rewardName: reward.name,
       price: reward.price,
@@ -107,11 +110,12 @@ function createRewardStore(file, { now = () => new Date() } = {}) {
     return { ...entry };
   }
 
-  function getRedemptions(username, requestedLimit = 5) {
+  function getRedemptions(username, requestedLimit = 5, scope = 'legacy') {
     const user = String(username || '').trim().toLowerCase();
     if (!USERNAME.test(user)) return [];
     const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(10, requestedLimit)) : 5;
-    return read().redemptions.filter(item => item.username === user).slice(-limit).reverse().map(item => ({ ...item }));
+    const normalizedScope = String(scope || 'legacy');
+    return read().redemptions.filter(item => item.username === user && (item.scope === normalizedScope || (normalizedScope === 'twitch:twitch:primary' && item.scope === 'legacy'))).slice(-limit).reverse().map(item => ({ ...item }));
   }
 
   return Object.freeze({ listRewards, addReward, removeReward, recordRedemption, getRedemptions });

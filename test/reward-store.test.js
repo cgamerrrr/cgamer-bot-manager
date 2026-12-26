@@ -29,6 +29,17 @@ test('reward store creates, lists, redeems and preserves historical reward snaps
   assert.equal(store.getRedemptions('viewer')[0].rewardName, 'Привет от стримера');
 });
 
+test('reward redemption history is isolated by platform connection and keeps legacy Twitch entries visible', t => {
+  const store = createRewardStore(fixture(t));
+  const reward = store.addReward('Бонус', 20);
+  store.recordRedemption('viewer', reward.id);
+  store.recordRedemption('viewer', reward.id, 'kick:kick:primary');
+  store.recordRedemption('viewer', reward.id, 'youtube:youtube:primary');
+  assert.equal(store.getRedemptions('viewer', 5, 'twitch:twitch:primary').length, 1);
+  assert.equal(store.getRedemptions('viewer', 5, 'kick:kick:primary').length, 1);
+  assert.equal(store.getRedemptions('viewer', 5, 'goodgame:goodgame:primary').length, 0);
+});
+
 test('reward store validates input and enforces catalogue size', t => {
   const store = createRewardStore(fixture(t));
   assert.throws(() => store.addReward('x', 10), /Название/);

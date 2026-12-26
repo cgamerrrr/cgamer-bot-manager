@@ -25,7 +25,12 @@ function atomicJson(file,value){fs.mkdirSync(path.dirname(file),{recursive:true}
 function validateProfiles(data){
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length>100000)throw Error('Неверный файл профилей.');
  for(const [name,row] of Object.entries(data)){
-  if(!/^[a-z0-9_]{1,25}$/i.test(name)||['__proto__','constructor','prototype'].includes(name)||!row||typeof row!=='object'||Array.isArray(row))throw Error('Неверная запись профиля.');
+  // Legacy keys are plain viewer names. New multi-platform records use
+  // @v1:<platform>:<connection-id>:<viewer-name>; validate both formats.
+  const legacy=/^[a-z0-9_]{1,25}$/i.test(name);
+  const namespaced=/^@v1:[a-z0-9_-]{1,24}:[a-z0-9:_-]{1,160}:[a-z0-9_]{1,25}$/i.test(name);
+  const viewerName=namespaced?name.slice(name.lastIndexOf(':')+1):name;
+  if((!legacy&&!namespaced)||['__proto__','constructor','prototype'].includes(viewerName.toLowerCase())||!row||typeof row!=='object'||Array.isArray(row))throw Error('Неверная запись профиля.');
   for(const k of ['level','xp','coins','fish','rareFish','legendaryFish','totalCatches'])if(row[k]!==undefined&&(!Number.isFinite(row[k])||row[k]<0))throw Error('Неверные числовые данные профиля.');
  }
  return data;

@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.24.0",
+  "version": "1.26.0",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -69,7 +69,18 @@
       "channel-registry.js",
       "youtube-accounts.js",
       "goodgame-chat.js",
-      "unified-chat.js"
+      "unified-chat.js",
+      "platform-runtime.js",
+      "chat-command-engine.js",
+      "chat-command-cooldowns.js",
+      "chat-command-registry.js",
+      "chat-command-dispatcher.js",
+      "chat-economy-commands.js",
+      "chat-game-reward-commands.js",
+      "chat-ranking-commands.js",
+      "chat-utility-commands.js",
+      "chat-translation-commands.js",
+      "twitch-chat-adapter.js"
     ],
     "win": {
       "target": [

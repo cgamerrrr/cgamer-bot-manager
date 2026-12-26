@@ -2,6 +2,7 @@
 'use strict';
 
 const tmi = require('tmi.js');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
@@ -37,6 +38,7 @@ const BOT_USERNAME = runtime.botUsername;
 const CHANNEL = runtime.twitchChannel;
 const OAUTH = process.env.TWITCH_OAUTH;
 const EVENTSUB_OAUTH = process.env.TWITCH_EVENTSUB_OAUTH || '';
+const EVENTSUB_USERNAME = String(process.env.TWITCH_EVENTSUB_USERNAME || CHANNEL).trim().toLowerCase();
 
 const requestedPort = process.env.PORT === undefined || process.env.PORT === '' ? 10000 : Number(process.env.PORT);
 const PORT = Number.isInteger(requestedPort) && requestedPort >= 0 && requestedPort <= 65535 ? requestedPort : 10000;
@@ -146,6 +148,30 @@ attachTwitchEvents(client, event => {
 
 // Общая очередь вывода: команды, переводы и таймеры делят лимит.
 const outQueue=[];let lastSend=0, sending=false;
+const replyContext = new AsyncLocalStorage();
+const pendingPlatformSends = new Map();
+let platformSendSequence = 0;
+function requestPlatformSend(connectionId, text) {
+ if (!process.connected || isShuttingDown) return Promise.resolve(false);
+ const requestId = String(++platformSendSequence);
+ return new Promise(resolve => {
+  const timer = setTimeout(() => {
+   pendingPlatformSends.delete(requestId);
+   resolve(false);
+  }, 15000);
+  timer.unref?.();
+  pendingPlatformSends.set(requestId, ok => {
+   clearTimeout(timer);
+   resolve(ok === true);
+  });
+  process.send({type:'platform-chat-send',requestId,connectionId,text}, error => {
+   if (error) {
+    const finish = pendingPlatformSends.get(requestId);
+    if (finish) { pendingPlatformSends.delete(requestId); finish(false); }
+   }
+  });
+ });
+}
 async function drainOutput(){
  if(sending)return;sending=true;
  try{while(outQueue.length&&!isShuttingDown){
@@ -155,11 +181,21 @@ async function drainOutput(){
   try{lastSend=Date.now();await client.say(TWITCH_CHANNEL,job.text);job.done(true);}catch{console.error('Ошибка отправки сообщения в Twitch.');job.done(false);}
  }}finally{sending=false;}
 }
-function sendChat(message){
+function sendTwitchChatDirect(message){
  const text=cleanText(message).replace(/[\r\x00-\x1f]/g,' ');
  if(!text||/^[!/]/.test(text)||isShuttingDown||outQueue.length>=12)return Promise.resolve(false);
  let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
  return new Promise(done=>{outQueue.push({text:bounded,done,at:Date.now()});void drainOutput();});
+}
+function sendChat(message){
+ const text=cleanText(message).replace(/[\r\x00-\x1f]/g,' ');
+ const target=replyContext.getStore();
+ if(target?.connectionId){
+  if(!text||/^[!/]/.test(text)||isShuttingDown||!process.connected)return Promise.resolve(false);
+  let bounded='';for(const ch of text){if(Buffer.byteLength(bounded+ch,'utf8')>450)break;bounded+=ch;}
+  return requestPlatformSend(target.connectionId,bounded);
+ }
+ return sendTwitchChatDirect(text);
 }
 function say(message){void sendChat(message);}
 const automation=createAutomation({initial:automationConfig,send:sendChat,channel:CHANNEL,record:metric,onError:()=>console.error("Ошибка автоматизации.")});
@@ -249,10 +285,15 @@ function loadProfiles() {
 
     profiles = Object.assign(Object.create(null),parsed);
 
+    // Preserve legacy records while creating a namespaced Twitch copy once.
     for (const username of Object.keys(profiles)) {
       profiles[username] = normalizeProfile(profiles[username]);
+      if (!username.startsWith('@v1:') && /^[a-z0-9_]{1,70}$/i.test(username)) {
+        const twitchKey = profileStorageKey(username, 'twitch:twitch:primary');
+        if (!Object.prototype.hasOwnProperty.call(profiles, twitchKey)) profiles[twitchKey] = { ...profiles[username] };
+      }
     }
-
+    if (process.env.CGAMER_PLATFORM_RUNTIME_BRIDGE === 'true' && !saveProfiles()) console.error('Не удалось сохранить миграцию профилей Twitch; исходные профили оставлены в памяти.');
     console.log(`Загружено профилей: ${Object.keys(profiles).length}`);
 
   } catch (error) {
@@ -298,21 +339,39 @@ function saveProfiles() {
   }
 }
 
+function currentProfileScope() {
+  const target = replyContext.getStore();
+  if (!target?.platform || !target?.connectionId) return 'legacy';
+  return `${String(target.platform).toLowerCase()}:${String(target.connectionId).toLowerCase()}`;
+}
+
+function profileStorageKey(username, scope = currentProfileScope()) {
+  const name = cleanText(username).toLowerCase();
+  return scope === 'legacy' ? name : `@v1:${scope}:${name}`;
+}
+
+function getProfilesForCurrentScope() {
+  const scope = currentProfileScope();
+  const prefix = scope === 'legacy' ? '' : `@v1:${scope}:`;
+  const result = Object.create(null);
+  for (const [key, profile] of Object.entries(profiles)) {
+    if (scope === 'legacy') {
+      if (!key.startsWith('@v1:')) result[key] = profile;
+    } else if (key.startsWith(prefix)) result[key.slice(prefix.length)] = profile;
+  }
+  return result;
+}
+
 function getProfile(username) {
   const name = cleanText(username).toLowerCase();
-
-  if (!name) {
-    throw new Error('Не удалось определить пользователя.');
-  }
-
-  if (!Object.prototype.hasOwnProperty.call(profiles, name)) {
-    profiles[name] = createProfile();
+  if (!name) throw new Error('Не удалось определить пользователя.');
+  const key = profileStorageKey(name);
+  if (!Object.prototype.hasOwnProperty.call(profiles, key)) {
+    profiles[key] = createProfile();
     saveProfiles();
   }
-
-  profiles[name] = normalizeProfile(profiles[name]);
-
-  return profiles[name];
+  profiles[key] = normalizeProfile(profiles[key]);
+  return profiles[key];
 }
 
 // ==================================================
@@ -324,11 +383,12 @@ const CHAT_XP_AMOUNT=5;
 const CHAT_XP_COOLDOWN=60*1000;
 const chatXpCooldowns=new Map();
 function awardChatXP(username,now=Date.now()){
- const last=chatXpCooldowns.get(username)||0;
+ const cooldownKey = `${currentProfileScope()}:${String(username).toLowerCase()}`;
+ const last=chatXpCooldowns.get(cooldownKey)||0;
  if(now-last<CHAT_XP_COOLDOWN)return false;
- chatXpCooldowns.set(username,now);
+ chatXpCooldowns.set(cooldownKey,now);
  if(chatXpCooldowns.size>10000){
-  for(const [name,time] of chatXpCooldowns)if(now-time>=CHAT_XP_COOLDOWN)chatXpCooldowns.delete(name);
+  for(const [key,time] of chatXpCooldowns)if(now-time>=CHAT_XP_COOLDOWN)chatXpCooldowns.delete(key);
   while(chatXpCooldowns.size>10000)chatXpCooldowns.delete(chatXpCooldowns.keys().next().value);
  }
  addXP(username,CHAT_XP_AMOUNT);
@@ -362,367 +422,30 @@ function addXP(username, amount) {
 // РЫБА И УДОЧКИ
 // ==================================================
 
-const fishList = [
-  { name: 'Карась', rarity: 'обычная', chance: 30, coins: 10, xp: 5 },
-  { name: 'Окунь', rarity: 'обычная', chance: 25, coins: 12, xp: 6 },
-  { name: 'Плотва', rarity: 'обычная', chance: 20, coins: 8, xp: 4 },
-  { name: 'Щука', rarity: 'редкая', chance: 10, coins: 35, xp: 15 },
-  { name: 'Судак', rarity: 'редкая', chance: 7, coins: 45, xp: 20 },
-  { name: 'Сом', rarity: 'редкая', chance: 5, coins: 60, xp: 25 },
-  { name: 'Золотая рыба', rarity: 'легендарная', chance: 2, coins: 150, xp: 60 },
-  { name: 'Мифическая рыба', rarity: 'легендарная', chance: 1, coins: 250, xp: 100 }
-];
+// Рыбалка и магазин наград вынесены в отдельный модуль.
+const { createGameRewardCommands } = require('./chat-game-reward-commands');
+const {
+  fishCommand, dailyCommand, shopCommand, rewardListCommand, addRewardCommand,
+  removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand
+} = createGameRewardCommands({
+  getProfile, addXP, saveProfiles, rewardStore, say, channel: CHANNEL, cleanText,
+  getScope: currentProfileScope
+});
 
-const rods = {
-  'Обычная': { price: 0, bonus: 0 },
-  'Улучшенная': { price: 500, bonus: 5 },
-  'Золотая': { price: 1500, bonus: 12 }
-};
+// Команды экономики вынесены в отдельный модуль; зависимости передаются явно.
+const { createEconomyCommands } = require('./chat-economy-commands');
+const {
+  profileCommand, balanceCommand, transferCommand, economyHistoryCommand
+} = createEconomyCommands({ getProfile, saveProfiles, economyLedger, say, getScope: currentProfileScope });
 
-function getRandomFish(rod) {
-  const bonus = rods[rod]?.bonus || 0;
-
-  const adjusted = fishList.map(fish => {
-    let chance = fish.chance;
-
-    if (fish.rarity === 'редкая' || fish.rarity === 'легендарная') {
-      chance += bonus;
-    }
-
-    return { ...fish, chance };
-  });
-
-  const total = adjusted.reduce((sum, fish) => sum + fish.chance, 0);
-
-  let random = Math.random() * total;
-
-  for (const fish of adjusted) {
-    random -= fish.chance;
-
-    if (random < 0) return fish;
-  }
-
-  return adjusted[0];
-}
-
-function fishCommand(username) {
-  const profile = getProfile(username);
-  const now = Date.now();
-
-  const remaining = FISH_COOLDOWN - (now - profile.lastFish);
-
-  if (remaining > 0) {
-    say(`🎣 @${username}, подожди ${Math.ceil(remaining / 1000)} сек. перед следующей рыбалкой.`);
-    return;
-  }
-
-  profile.lastFish = now;
-
-  const fish = getRandomFish(profile.rod);
-
-  profile.coins += fish.coins;
-  profile.fish++;
-  profile.totalCatches++;
-
-  if (fish.rarity === 'редкая') profile.rareFish++;
-  if (fish.rarity === 'легендарная') profile.legendaryFish++;
-
-  addXP(username, fish.xp);
-  saveProfiles();
-
-  say(`🎣 @${username} поймал ${fish.name}! Редкость: ${fish.rarity}. +${fish.coins} монет, +${fish.xp} XP.`);
-}
-
-// ==================================================
-// ЕЖЕДНЕВНАЯ НАГРАДА
-// ==================================================
-
-function dailyCommand(username) {
-  const profile = getProfile(username);
-
-  const today = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(new Date());
-
-  if (profile.lastDaily === today) {
-    say(`🎁 @${username}, ты уже получил ежедневную награду сегодня.`);
-    return;
-  }
-
-  const reward = 100;
-
-  profile.coins += reward;
-  profile.lastDaily = today;
-
-  saveProfiles();
-
-  say(`🎁 @${username}, ежедневная награда: +${reward} монет! Баланс: ${profile.coins}.`);
-}
-
-// ==================================================
-// МАГАЗИН
-// ==================================================
-
-function shopCommand() {
-  say('🛒 Магазин удочек: Обычная — бесплатно; Улучшенная — 500 монет; Золотая — 1500 монет. Покупка: !купить улучшенная или !купить золотая. Награды стримера: !награды.');
-}
-
-function rewardListCommand(username) {
-  const rewards = rewardStore.listRewards();
-  if (!rewards.length) {
-    say(`@${username}, магазин наград пока пуст. Стример может добавить награды командой !добавитьнаграду цена название.`);
-    return;
-  }
-  const rows = rewards.slice(0, 8).map(item => `#${item.id} ${item.name} — ${item.price} монет`);
-  say(`🎁 Награды: ${rows.join(' | ')}. Заказ: !заказать номер.`);
-}
-
-function isRewardManager(username, tags) {
-  return username === CHANNEL || tags?.mod === true || tags?.badges?.broadcaster === '1' || tags?.badges?.moderator === '1';
-}
-
-function addRewardCommand(username, tags, args) {
-  if (!isRewardManager(username, tags)) {
-    say(`@${username}, добавлять награды может только стример или модератор.`);
-    return;
-  }
-  const priceText = String(args[0] || '');
-  if (!/^\d{1,7}$/.test(priceText) || args.length < 2) {
-    say(`@${username}, пример: !добавитьнаграду 500 Роль VIP на один стрим`);
-    return;
-  }
-  try {
-    const reward = rewardStore.addReward(args.slice(1).join(' '), Number(priceText));
-    say(`🎁 @${username}, награда «${reward.name}» добавлена под номером #${reward.id} за ${reward.price} монет.`);
-  } catch (error) {
-    say(`@${username}, не удалось добавить награду: ${error.message}`);
-  }
-}
-
-function removeRewardCommand(username, tags, idText) {
-  if (!isRewardManager(username, tags)) {
-    say(`@${username}, удалять награды может только стример или модератор.`);
-    return;
-  }
-  if (!/^\d{1,9}$/.test(String(idText || ''))) {
-    say(`@${username}, пример: !удалитьнаграду 3`);
-    return;
-  }
-  try {
-    const removed = rewardStore.removeReward(Number(idText));
-    say(removed ? `🗑️ @${username}, награда #${idText} удалена из магазина.` : `@${username}, награда #${idText} не найдена.`);
-  } catch {
-    say(`@${username}, не удалось изменить магазин наград.`);
-  }
-}
-
-function redeemRewardCommand(username, idText) {
-  if (!/^\d{1,9}$/.test(String(idText || ''))) {
-    say(`@${username}, пример: !заказать 2`);
-    return;
-  }
-  let reward;
-  try { reward = rewardStore.listRewards().find(item => item.id === Number(idText)); }
-  catch { say(`@${username}, магазин наград временно недоступен.`); return; }
-  if (!reward) { say(`@${username}, награда #${idText} не найдена. Используй !награды.`); return; }
-  const profile = getProfile(username);
-  if (profile.coins < reward.price) {
-    say(`@${username}, недостаточно монет для «${reward.name}». Нужно ${reward.price}, у тебя ${profile.coins}.`);
-    return;
-  }
-  const oldCoins = profile.coins;
-  profile.coins -= reward.price;
-  if (!saveProfiles()) {
-    profile.coins = oldCoins;
-    say(`@${username}, не удалось сохранить заказ. Монеты не списаны.`);
-    return;
-  }
-  try {
-    const entry = rewardStore.recordRedemption(username, reward.id);
-    say(`🎉 @${username}, заказ «${entry.rewardName}» принят! Списано ${entry.price} монет. Баланс: ${profile.coins}. Номер заказа #${entry.id}. Стример увидит заказ в журнале.`);
-  } catch {
-    profile.coins = oldCoins;
-    if (!saveProfiles()) console.error('Не удалось восстановить баланс после сбоя магазина наград.');
-    say(`@${username}, заказ не выполнен: журнал наград недоступен, списание отменено.`);
-  }
-}
-
-function myRewardsCommand(username) {
-  try {
-    const entries = rewardStore.getRedemptions(username, 5);
-    if (!entries.length) { say(`@${username}, у тебя пока нет заказов наград.`); return; }
-    const rows = entries.map(item => `#${item.id} ${item.rewardName} — ${item.price} монет`);
-    say(`📦 @${username}, последние заказы: ${rows.join(' | ')}`);
-  } catch {
-    say(`@${username}, история заказов временно недоступна.`);
-  }
-}
-
-function buyRodCommand(username, rodName) {
-  const profile = getProfile(username);
-  const normalized = cleanText(rodName).toLowerCase();
-
-  let rod;
-
-  if (normalized === 'улучшенная') {
-    rod = 'Улучшенная';
-  } else if (normalized === 'золотая') {
-    rod = 'Золотая';
-  } else {
-    say(`@${username}, такой удочки нет. Используй !магазин.`);
-    return;
-  }
-
-  if (profile.rod === rod) {
-    say(`@${username}, у тебя уже есть удочка «${rod}».`);
-    return;
-  }
-
-  const price = rods[rod].price;
-
-  if (profile.coins < price) {
-    say(`@${username}, недостаточно монет. Нужно ${price}, у тебя ${profile.coins}.`);
-    return;
-  }
-
-  profile.coins -= price;
-  profile.rod = rod;
-
-  saveProfiles();
-
-  say(`🎣 @${username}, ты купил удочку «${rod}» за ${price} монет!`);
-}
-
-// ==================================================
-// ПРОФИЛЬ И БАЛАНС
-// ==================================================
-
-function profileCommand(username) {
-  const p = getProfile(username);
-
-  say(`👤 @${username}: уровень ${p.level}, XP ${p.xp}/${p.level * 100}, монеты ${p.coins}, рыба ${p.fish}, редкая ${p.rareFish}, легендарная ${p.legendaryFish}, всего уловов ${p.totalCatches}, удочка ${p.rod}.`);
-}
-
-function balanceCommand(username) {
-  const p = getProfile(username);
-
-  say(`💰 @${username}, баланс: ${p.coins} монет. Уровень: ${p.level}. XP: ${p.xp}/${p.level * 100}.`);
-}
-
-function transferCommand(username, targetInput, amountInput) {
-  const sender = String(username || '').toLowerCase();
-  const recipient = String(targetInput || '').replace(/^@/, '').toLowerCase();
-  const amountText = String(amountInput || '');
-  if (!/^[a-z0-9_]{1,25}$/.test(recipient) || !/^\d{1,9}$/.test(amountText)) {
-    say(`@${sender}, пример: !перевести viewer 100`);
-    return;
-  }
-  const amount = Number(amountText);
-  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) {
-    say(`@${sender}, сумма должна быть от 1 до 1 000 000 монет.`);
-    return;
-  }
-  if (sender === recipient) {
-    say(`@${sender}, нельзя переводить монеты самому себе.`);
-    return;
-  }
-  const from = getProfile(sender);
-  const to = getProfile(recipient);
-  if (from.coins < amount) {
-    say(`@${sender}, недостаточно монет. Баланс: ${from.coins}.`);
-    return;
-  }
-  const oldFrom = from.coins;
-  const oldTo = to.coins;
-  from.coins -= amount;
-  to.coins += amount;
-  if (!saveProfiles()) {
-    from.coins = oldFrom;
-    to.coins = oldTo;
-    say(`@${sender}, не удалось сохранить перевод. Попробуй позже.`);
-    return;
-  }
-  try {
-    const entry = economyLedger.recordTransfer(sender, recipient, amount);
-    say(`💸 @${sender} перевёл @${recipient} ${amount} монет. Новый баланс: ${from.coins}. Перевод №${entry.id}.`);
-  } catch (error) {
-    from.coins = oldFrom;
-    to.coins = oldTo;
-    if (!saveProfiles()) console.error('Не удалось откатить баланс после ошибки журнала экономики.');
-    console.error('Не удалось записать перевод в журнал экономики.');
-    say(`@${sender}, перевод не выполнен: журнал операций недоступен.`);
-  }
-}
-
-function economyHistoryCommand(username) {
-  const entries = economyLedger.getHistory(username, 5);
-  if (!entries.length) {
-    say(`@${username}, история переводов пока пуста.`);
-    return;
-  }
-  const rows = entries.map(entry => {
-    const sent = entry.from === username;
-    const other = sent ? entry.to : entry.from;
-    const direction = sent ? 'отправил' : 'получил';
-    const date = new Date(entry.createdAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    return `#${entry.id} ${direction} ${entry.amount} @${other} (${date})`;
-  });
-  say(`📜 @${username}, последние операции: ${rows.join(' | ')}`);
-}
-
-// ==================================================
 // РЕЙТИНГИ
 // ==================================================
 
-function topCommand() {
-  const top = Object.entries(profiles)
-    .map(([name, p]) => [name, normalizeProfile(p)])
-    .sort((a, b) => b[1].coins - a[1].coins)
-    .slice(0, 5);
-
-  if (!top.length) {
-    say('Пока нет игроков в рейтинге.');
-    return;
-  }
-
-  const result = top.map(([name, p], i) =>
-    `${i + 1}. ${name} — ${p.coins} монет`
-  );
-
-  say(`🏆 ТОП БОГАЧЕЙ: ${result.join(' | ')}`);
-}
-
-
-function levelTopCommand(){
- const top=Object.entries(profiles)
-  .map(([name,p])=>[name,normalizeProfile(p)])
-  .sort((a,b)=>b[1].level-a[1].level||b[1].xp-a[1].xp||b[1].coins-a[1].coins)
-  .slice(0,5);
- if(!top.length){say('Пока нет зрителей в рейтинге уровней.');return;}
- const result=top.map(([name,p],i)=>`${i+1}. ${name} — ${p.level} ур. (${p.xp}/${p.level*100} XP)`);
- say(`⭐ ТОП УРОВНЕЙ: ${result.join(' | ')}`);
-}
-
-function fishTopCommand() {
-  const top = Object.entries(profiles)
-    .map(([name, p]) => [name, normalizeProfile(p)])
-    .sort((a, b) => b[1].totalCatches - a[1].totalCatches)
-    .slice(0, 5);
-
-  if (!top.length) {
-    say('Пока нет рыбаков в рейтинге.');
-    return;
-  }
-
-  const result = top.map(([name, p], i) =>
-    `${i + 1}. ${name} — ${p.totalCatches} уловов`
-  );
-
-  say(`🎣 ТОП РЫБАКОВ: ${result.join(' | ')}`);
-}
+// Команды рейтингов вынесены в отдельный модуль.
+const { createChatRankingCommands } = require('./chat-ranking-commands');
+const { topCommand, levelTopCommand, fishTopCommand } = createChatRankingCommands({
+  getProfiles: getProfilesForCurrentScope, normalizeProfile, say
+});
 
 // ==================================================
 // ПЕРЕВОДЧИК
@@ -735,7 +458,8 @@ async function publishTranslation(entry) {
   if(!entry.managerOnly)sentToChat=await sendChat(output);
   metric('translations');sendStats();
   if (isShuttingDown) return;
-  const event = { ...entry, sentToChat, chatText: output };
+  const source = replyContext.getStore();
+  const event = { ...entry, platform: source?.platform || 'twitch', connectionId: source?.connectionId || 'twitch:primary', sentToChat, chatText: output };
   if (process.connected && typeof process.send === 'function') {
     process.send({ type: 'translation', entry: event }, error => {
       if (error && !isShuttingDown) console.error('Не удалось передать перевод менеджеру.');
@@ -758,6 +482,23 @@ const translator = createTranslator({
 });
 if (process.connected) {
   process.on('message', message => {
+    if (message?.type === 'platform-chat-message' && message.entry) {
+      const entry=message.entry;
+      void replyContext.run({platform:entry.platform,connectionId:entry.connectionId},()=>chatCommandEngine.handle(entry))
+        .catch(()=>console.error('Ошибка обработки сообщения общего чата.'));
+    }
+    if (message?.type === 'twitch-platform-send') {
+      const requestId=String(message.requestId||'');
+      if(!/^[0-9]{1,40}$/.test(requestId))return;
+      void sendTwitchChatDirect(message.text)
+        .then(ok=>{if(process.connected)process.send({type:'twitch-platform-send-result',requestId,ok:ok===true},()=>{});})
+        .catch(()=>{if(process.connected)process.send({type:'twitch-platform-send-result',requestId,ok:false},()=>{});});
+    }
+    if (message?.type === 'platform-chat-send-result') {
+      const requestId = String(message.requestId || '');
+      const finish = pendingPlatformSends.get(requestId);
+      if (finish) { pendingPlatformSends.delete(requestId); finish(message.ok === true); }
+    }
     if (message?.type === 'runtime-settings') runtime=normalizeRuntime(message.settings);
     if (message?.type === 'automation-settings') automation.configure(message.settings||{});
     if (message?.type === 'shutdown') shutdown('manager stop');
@@ -766,355 +507,30 @@ if (process.connected) {
       console.log('Автоперевод: ' + (config.translationEnabled ? 'включён (' + config.translationTarget + ')' : 'выключен'));
     }
   });
-  process.on('disconnect', () => shutdown('manager disconnected'));
+  process.on('disconnect', () => {
+    for (const [requestId, finish] of pendingPlatformSends) {
+      pendingPlatformSends.delete(requestId);
+      finish(false);
+    }
+    shutdown('manager disconnected');
+  });
 }
 
-const manualTranslateUsers = new Map();
-function allowManualTranslation(username, message) {
-  if (!validText(message)) {
-    say(`@${username}, текст слишком длинный или пустой. Максимум ${MAX_TRANSLATE_LENGTH} байт UTF-8.`);
-    return false;
-  }
-  const now = Date.now();
-  if (now - (manualTranslateUsers.get(username) || 0) < MANUAL_TRANSLATE_COOLDOWN) {
-    say(`@${username}, подожди немного перед следующим переводом.`);
-    return false;
-  }
-  for (const [user, time] of manualTranslateUsers) {
-    if (now - time >= MANUAL_TRANSLATE_COOLDOWN) manualTranslateUsers.delete(user);
-    else break;
-  }
-  if (manualTranslateUsers.size >= 5000) manualTranslateUsers.delete(manualTranslateUsers.keys().next().value);
-  manualTranslateUsers.set(username, now);
-  return true;
-}
-
-async function manualTranslateCommand(username, message) {
-  if (!allowManualTranslation(username, message)) return;
-  if (!await translator.manual(username, message, 'auto', 'ru')) {
-    say(`@${username}, язык не определён или перевод временно недоступен. Попробуй написать более длинную фразу.`);
-  }
-}
-
-async function translateFromRussianCommand(username, language, message) {
-  const lang = languageCode(language);
-  if (!lang) {
-    say(`@${username}, не удалось распознать поддерживаемый язык.`);
-    return;
-  }
-  if (!allowManualTranslation(username, message)) return;
-  if (!await translator.manual(username, message, 'ru', lang)) {
-    say(`@${username}, перевод временно недоступен.`);
-  }
-}
+const { createTranslationCommands } = require('./chat-translation-commands');
+const { manualTranslateCommand, translateFromRussianCommand } = createTranslationCommands({
+  translator, say, validText, MAX_TRANSLATE_LENGTH, languageCode,
+  getScope: currentProfileScope
+});
 
 // ==================================================
 // ВАЛЮТЫ ЦБ РФ
 // ==================================================
 
-const currencyNames = {
-  'доллар': 'USD',
-  'долларов': 'USD',
-  'доллара': 'USD',
-  'доллар сша': 'USD',
-  'usd': 'USD',
-  'евро': 'EUR',
-  'eur': 'EUR',
-  'фунт': 'GBP',
-  'фунтов': 'GBP',
-  'фунта': 'GBP',
-  'gbp': 'GBP',
-  'юань': 'CNY',
-  'юаней': 'CNY',
-  'юаня': 'CNY',
-  'cny': 'CNY',
-  'лира': 'TRY',
-  'лир': 'TRY',
-  'лиры': 'TRY',
-  'try': 'TRY',
-  'тенге': 'KZT',
-  'kzt': 'KZT',
-  'дирхам': 'AED',
-  'aed': 'AED',
-  'иена': 'JPY',
-  'иен': 'JPY',
-  'jpy': 'JPY',
-  'франк': 'CHF',
-  'chf': 'CHF'
-};
-
-function getCurrencyCode(currency) {
-  const value = cleanText(currency).toLowerCase();
-  return currencyNames[value] || value.toUpperCase();
-}
-
-let currencyCache = null;
-let currencyCacheTime = 0;
-
-async function getCurrencyRates() {
-  if (
-    currencyCache &&
-    Date.now() - currencyCacheTime < 10 * 60 * 1000
-  ) {
-    return currencyCache;
-  }
-
-  const response = await axios.get(
-    'https://www.cbr-xml-daily.ru/daily_json.js',
-    {
-      timeout: 10000
-    }
-  );
-
-  currencyCache = response.data.Valute;
-  currencyCacheTime = Date.now();
-
-  return currencyCache;
-}
-
-async function currencyCommand(username, currency) {
-  const code = getCurrencyCode(currency);
-
-  try {
-    const rates = await getCurrencyRates();
-    const item = rates[code];
-
-    if (!item) {
-      say(`@${username}, валюта ${code} не найдена в данных ЦБ РФ.`);
-      return;
-    }
-
-    const rate = item.Value / item.Nominal;
-
-    say(`💱 ${item.Name}: ${rate.toFixed(2)} RUB за 1 ${code}. По данным ЦБ РФ.`);
-
-  } catch (error) {
-    console.error('Ошибка курса валют:', 'Сервис недоступен.');
-    say('Не удалось получить курс валют.');
-  }
-}
-
-async function convertCommand(username, amount, currency) {
-  const value = Number(String(amount).replace(',', '.'));
-  const code = getCurrencyCode(currency);
-
-  if (
-    !Number.isFinite(value) ||
-    value <= 0 ||
-    value > 1000000000
-  ) {
-    say(`@${username}, укажи корректную сумму.`);
-    return;
-  }
-
-  try {
-    const rates = await getCurrencyRates();
-    const item = rates[code];
-
-    if (!item) {
-      say(`@${username}, валюта ${code} не найдена в данных ЦБ РФ.`);
-      return;
-    }
-
-    const rate = item.Value / item.Nominal;
-    const result = value * rate;
-
-    say(`💰 ${formatNumber(value)} ${code} ≈ ${result.toFixed(2)} RUB. По данным ЦБ РФ.`);
-
-  } catch (error) {
-    console.error('Ошибка конвертации:', 'Сервис недоступен.');
-    say('Не удалось выполнить конвертацию.');
-  }
-}
-
-// ==================================================
-// ПОГОДА
-// ==================================================
-
-async function weatherCommand(username, city) {
-  city = cleanText(city);
-
-  if (!city) {
-    say(`@${username}, напиши город. Пример: !погода Москва`);
-    return;
-  }
-
-  try {
-    const response = await axios.get(
-      `https://wttr.in/${encodeURIComponent(city)}`,
-      {
-        params: {
-          format: 'j1',
-          lang: 'ru'
-        },
-        timeout: 12000
-      }
-    );
-
-    const current = response.data.current_condition?.[0];
-
-    if (!current) {
-      throw new Error('Нет данных о погоде');
-    }
-
-    const description =
-      current.lang_ru?.[0]?.value ||
-      current.weatherDesc?.[0]?.value ||
-      'Нет описания';
-
-    say(`🌤️ ${city}: ${description}, температура ${current.temp_C}°C, ощущается как ${current.FeelsLikeC}°C, влажность ${current.humidity}%, ветер ${current.windspeedKmph} км/ч.`);
-
-  } catch (error) {
-    console.error('Ошибка погоды:', 'Сервис недоступен.');
-    say(`@${username}, не удалось получить погоду для ${city}.`);
-  }
-}
-
-// ==================================================
-// ЧАСОВЫЕ ПОЯСА
-// ==================================================
-
-const cityTimeZones = {
-  'москва': 'Europe/Moscow',
-  'санкт-петербург': 'Europe/Moscow',
-  'петербург': 'Europe/Moscow',
-  'мурманск': 'Europe/Moscow',
-  'архангельск': 'Europe/Moscow',
-  'воронеж': 'Europe/Moscow',
-  'ростов-на-дону': 'Europe/Moscow',
-  'краснодар': 'Europe/Moscow',
-  'сочи': 'Europe/Moscow',
-  'волгоград': 'Europe/Volgograd',
-  'самара': 'Europe/Samara',
-  'ижевск': 'Europe/Samara',
-  'ульяновск': 'Europe/Ulyanovsk',
-  'саратов': 'Europe/Saratov',
-  'астрахань': 'Europe/Astrakhan',
-  'казань': 'Europe/Moscow',
-  'набережные челны': 'Europe/Moscow',
-  'киров': 'Europe/Kirov',
-  'екатеринбург': 'Asia/Yekaterinburg',
-  'челябинск': 'Asia/Yekaterinburg',
-  'уфа': 'Asia/Yekaterinburg',
-  'тюмень': 'Asia/Yekaterinburg',
-  'ханты-мансийск': 'Asia/Yekaterinburg',
-  'сургут': 'Asia/Yekaterinburg',
-  'пермь': 'Asia/Yekaterinburg',
-  'омск': 'Asia/Omsk',
-  'барнаул': 'Asia/Barnaul',
-  'кемерово': 'Asia/Novokuznetsk',
-  'томск': 'Asia/Tomsk',
-  'новосибирск': 'Asia/Novosibirsk',
-  'красноярск': 'Asia/Krasnoyarsk',
-  'иркутск': 'Asia/Irkutsk',
-  'улан-удэ': 'Asia/Irkutsk',
-  'чита': 'Asia/Chita',
-  'якутск': 'Asia/Yakutsk',
-  'владивосток': 'Asia/Vladivostok',
-  'хабаровск': 'Asia/Vladivostok',
-  'южно-сахалинск': 'Asia/Sakhalin',
-  'магадан': 'Asia/Magadan',
-  'камчатка': 'Asia/Kamchatka',
-  'петропавловск-камчатский': 'Asia/Kamchatka',
-  'калининград': 'Europe/Kaliningrad',
-
-  'минск': 'Europe/Minsk',
-  'киев': 'Europe/Kyiv',
-  'варшава': 'Europe/Warsaw',
-  'берлин': 'Europe/Berlin',
-  'лондон': 'Europe/London',
-  'амстердам': 'Europe/Amsterdam',
-  'брюссель': 'Europe/Brussels',
-  'лиссабон': 'Europe/Lisbon',
-  'прага': 'Europe/Prague',
-  'вена': 'Europe/Vienna',
-  'цюрих': 'Europe/Zurich',
-  'стокгольм': 'Europe/Stockholm',
-  'хельсинки': 'Europe/Helsinki',
-  'афины': 'Europe/Athens',
-  'париж': 'Europe/Paris',
-  'рим': 'Europe/Rome',
-  'мадрид': 'Europe/Madrid',
-  'стамбул': 'Europe/Istanbul',
-
-  'нью-йорк': 'America/New_York',
-  'лос-анджелес': 'America/Los_Angeles',
-  'чикаго': 'America/Chicago',
-  'торонто': 'America/Toronto',
-  'ванкувер': 'America/Vancouver',
-  'монреаль': 'America/Toronto',
-  'мехико': 'America/Mexico_City',
-  'сан-паулу': 'America/Sao_Paulo',
-  'буэнос-айрес': 'America/Argentina/Buenos_Aires',
-
-  'дубай': 'Asia/Dubai',
-  'доха': 'Asia/Qatar',
-  'эр-рияд': 'Asia/Riyadh',
-  'дели': 'Asia/Kolkata',
-  'мумбаи': 'Asia/Kolkata',
-  'джакарта': 'Asia/Jakarta',
-  'гонконг': 'Asia/Hong_Kong',
-  'тайбэй': 'Asia/Taipei',
-  'манила': 'Asia/Manila',
-  'перт': 'Australia/Perth',
-  'сидней': 'Australia/Sydney',
-  'мельбурн': 'Australia/Melbourne',
-  'токио': 'Asia/Tokyo',
-  'пекин': 'Asia/Shanghai',
-  'шанхай': 'Asia/Shanghai',
-  'сеул': 'Asia/Seoul',
-  'бангкок': 'Asia/Bangkok',
-  'сингапур': 'Asia/Singapore',
-  'алматы': 'Asia/Almaty',
-  'астана': 'Asia/Almaty',
-  'ташкент': 'Asia/Tashkent'
-};
-
-// ==================================================
-// ВРЕМЯ
-// ==================================================
-
-function timeCommand(username, city) {
-  city = cleanText(city);
-
-  if (!city) {
-    say(`@${username}, укажи город. Пример: !время Москва`);
-    return;
-  }
-
-  const key = city.toLowerCase();
-  const timeZone = cityTimeZones[key];
-
-  if (!timeZone) {
-    say(`@${username}, город пока отсутствует в списке часовых поясов.`);
-    return;
-  }
-
-  try {
-    const now = new Date();
-
-    const time = new Intl.DateTimeFormat('ru-RU', {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23'
-    }).format(now);
-
-    const date = new Intl.DateTimeFormat('ru-RU', {
-      timeZone,
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric'
-    }).format(now);
-
-    say(`🕒 ${city}: ${time}, ${date}.`);
-
-  } catch (error) {
-    console.error('Ошибка времени:', 'Сервис недоступен.');
-    say('Не удалось определить время.');
-  }
-}
+// Погода, часовые пояса и курсы валют вынесены в отдельный модуль.
+const { createUtilityCommands } = require('./chat-utility-commands');
+const { currencyCommand, convertCommand, weatherCommand, timeCommand } = createUtilityCommands({
+  axios, say, cleanText, formatNumber
+});
 
 // ==================================================
 // ПОМОЩЬ
@@ -1128,232 +544,97 @@ function helpCommand() {
 // ЗАЩИТА ОТ СПАМА
 // ==================================================
 
-const commandCooldowns = new Map();
-
-function isOnCooldown(username, command, cooldown = COMMAND_COOLDOWN) {
-  const key = `${username}:${command}`;
-  const now = Date.now();
-  const last = commandCooldowns.get(key) || 0;
-
-  if (now - last < cooldown) {
-    return true;
-  }
-
-  commandCooldowns.set(key, now);
-
-  if (commandCooldowns.size > 5000) {
-    for (const [oldKey, timestamp] of commandCooldowns) {
-      if (now - timestamp > 60 * 60 * 1000) {
-        commandCooldowns.delete(oldKey);
-      }
-    }
-  }
-
-  while(commandCooldowns.size>5000)commandCooldowns.delete(commandCooldowns.keys().next().value);
-  return false;
-}
+const { createCommandCooldowns } = require('./chat-command-cooldowns');
+const commandCooldowns = createCommandCooldowns({ cooldown: COMMAND_COOLDOWN });
+const isOnCooldown = commandCooldowns.isOnCooldown;
 
 // ==================================================
 // ОБРАБОТКА СООБЩЕНИЙ
 // ==================================================
 
-client.on('message', async (channel, tags, message, self) => {
-  if (self || isShuttingDown) return;
+// Командный движок принимает нормализованные сообщения; Twitch остаётся транспортным адаптером.
+const { createChatCommandEngine } = require('./chat-command-engine');
 
-  const username = String(tags.username || '').toLowerCase();
-
-  if (!username || username===BOT_USERNAME || IGNORED_USERS.has(username)) return;
-
-  const text = cleanText(message);
-
-  if (!text || text.length > 500) return;
-
-  if (String(channel).toLowerCase() !== TWITCH_CHANNEL.toLowerCase()) {
-    return;
-  }
-
-  // Apply local moderation before metrics, chat forwarding, XP and translation.
-  if(!automation.chat(username,text,tags))return;
-  metric('messages');
-  if(!participantNames.has(username)){participantNames.add(username);if(participantNames.size>50000)participantNames.delete(participantNames.values().next().value);stats.participants=participantNames.size;}
-  if(process.connected)process.send({type:'chat',entry:{username,text,channel:String(channel).replace(/^#/,'')}},()=>{});
-  // Опыт начисляется только за обычные сообщения, не чаще одного раза в минуту.
-  if (!text.startsWith('!')) {
-    awardChatXP(username);
-    translator.auto({ username, text, tags, self }).catch(error => {
-      console.error('Ошибка автоперевода.');
-    });
-
-    return;
-  }
-
-  const parts = text.split(/\s+/);
-  const command = parts[0].toLowerCase();
-  const args = parts.slice(1);
-
-  if(automation.command(command,username,tags,args))return;
-  const policy=commandPolicy(command,runtime);
-  if (!policy?.enabled || !automation.permits(policy.key,tags,username) || isOnCooldown(username, policy.key, policy.cooldown)) return;
-  metric('commands');
-
-  try {
-    switch (command) {
-      case '!помощь':
-      case '!help':
-        helpCommand();
-        break;
-
-      case '!профиль':
-      case '!profile':
-        profileCommand(username);
-        break;
-
-      case '!баланс':
-      case '!balance':
-        balanceCommand(username);
-        break;
-
-      case '!перевести':
-      case '!pay':
-        if (args.length < 2) {
-          say(`@${username}, пример: !перевести viewer 100`);
-        } else {
-          transferCommand(username, args[0], args[1]);
-        }
-        break;
-
-      case '!история':
-      case '!history':
-        economyHistoryCommand(username);
-        break;
-
-      case '!рыбалка':
-      case '!рыба':
-      case '!fish':
-        fishCommand(username);
-        break;
-
-      case '!ежедневно':
-      case '!daily':
-        dailyCommand(username);
-        break;
-
-      case '!магазин':
-      case '!shop':
-        shopCommand();
-        break;
-
-      case '!награды':
-      case '!rewards':
-        rewardListCommand(username);
-        break;
-
-      case '!добавитьнаграду':
-      case '!addreward':
-        addRewardCommand(username, tags, args);
-        break;
-
-      case '!удалитьнаграду':
-      case '!delreward':
-        removeRewardCommand(username, tags, args[0]);
-        break;
-
-      case '!заказать':
-      case '!redeem':
-        redeemRewardCommand(username, args[0]);
-        break;
-
-      case '!моинаграды':
-      case '!myrewards':
-        myRewardsCommand(username);
-        break;
-
-      case '!купить':
-      case '!buy':
-        if (!args[0]) {
-          say(`@${username}, напиши !купить улучшенная или !купить золотая.`);
-        } else {
-          buyRodCommand(username, args.join(' '));
-        }
-        break;
-
-      case '!топ':
-      case '!top':
-        topCommand();
-        break;
-
-      case '!топуровней':
-      case '!leveltop':
-        levelTopCommand();
-        break;
-
-      case '!топрыбаки':
-      case '!fishtop':
-        fishTopCommand();
-        break;
-
-      case '!погода':
-      case '!weather':
-        await weatherCommand(username, args.join(' '));
-        break;
-
-      case '!время':
-      case '!time':
-        timeCommand(username, args.join(' '));
-        break;
-
-      case '!курс':
-      case '!rate':
-        if (!args[0]) {
-          say(`@${username}, пример: !курс USD`);
-        } else {
-          await currencyCommand(username, args[0]);
-        }
-        break;
-
-      case '!конверт':
-      case '!money':
-        if (args.length < 2) {
-          say(`@${username}, пример: !конверт 100 USD`);
-        } else {
-          await convertCommand(username, args[0], args[1]);
-        }
-        break;
-
-      case '!перевод':
-      case '!translate':
-        if (!args.length) {
-          say(`@${username}, пример: !перевод Hello, how are you?`);
-        } else {
-          await manualTranslateCommand(username, args.join(' '));
-        }
-        break;
-
-      case '!на':
-        if (args.length < 2) {
-          say(`@${username}, пример: !на английский Привет, как дела?`);
-        } else {
-          const parsed = parseLanguageAndText(args);
-
-          if (!parsed || !parsed.message) {
-            say(`@${username}, пример: !на английский язык Привет, как дела?`);
-          } else {
-            await translateFromRussianCommand(
-              username,
-              parsed.language,
-              parsed.message
-            );
-          }
-        }
-        break;
-
-      default:
-        break;
+function chatTags(message) {
+  return {
+    username: message.username,
+    owner: message.roles.owner === true || message.roles.broadcaster === true,
+    mod: message.roles.moderator,
+    badges: {
+      moderator: message.roles.moderator ? '1' : undefined,
+      broadcaster: message.roles.broadcaster ? '1' : undefined,
+      subscriber: message.roles.subscriber ? '1' : undefined
     }
+  };
+}
 
-  } catch (error) {
-    console.error("Не удалось выполнить команду.");
+const { resolveChatCommand } = require('./chat-command-registry');
+
+const { createChatCommandDispatcher } = require('./chat-command-dispatcher');
+
+const dispatchChatCommand = createChatCommandDispatcher({
+  handlers: {
+    helpCommand, profileCommand, balanceCommand, transferCommand, economyHistoryCommand,
+    fishCommand, dailyCommand, shopCommand, rewardListCommand, addRewardCommand,
+    removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand,
+    topCommand, levelTopCommand, fishTopCommand, weatherCommand, timeCommand,
+    currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand
+  },
+  say,
+  parseLanguageAndText,
+  onError: () => console.error("Не удалось выполнить команду.")
+});
+
+const chatCommandEngine = createChatCommandEngine({
+  ignoredUsers: [...IGNORED_USERS, BOT_USERNAME],
+  moderate: message => automation.chat(message.username, message.text, chatTags(message), currentProfileScope()),
+  onChat: message => {
+    metric('messages');
+    const participantKey = `${currentProfileScope()}:${message.username}`;
+    if (!participantNames.has(participantKey)) {
+      participantNames.add(participantKey);
+      if (participantNames.size > 50000) participantNames.delete(participantNames.values().next().value);
+      stats.participants = participantNames.size;
+    }
+    // In runtime-bridge mode the manager already published this message
+    // before dispatching it here. Do not emit the legacy chat IPC as well,
+    // otherwise Twitch entries appear twice in the unified chat history.
+    if (message.platform === 'twitch' && process.connected && process.env.CGAMER_PLATFORM_RUNTIME_BRIDGE !== 'true') process.send({
+      type: 'chat',
+      entry: { username: message.username, text: message.text, channel: message.channel }
+    }, () => {});
+  },
+  onOrdinaryMessage: message => {
+    awardChatXP(message.username);
+    translator.auto({
+      username: message.username,
+      text: message.text,
+      tags: chatTags(message),
+      self: false,
+      scope: currentProfileScope()
+    }).catch(() => console.error('Ошибка автоперевода.'));
+  },
+  beforeCommand: (message, command, args) =>
+    automation.command(command, message.username, chatTags(message), args, currentProfileScope()),
+  policyFor: command => commandPolicy(command, runtime),
+  permits: (key, message) => automation.permits(key, chatTags(message), message.username),
+  isOnCooldown,
+  onMetric: metric,
+  onCommand: dispatchChatCommand
+});
+
+const { normalizeTwitchChatMessage } = require('./twitch-chat-adapter');
+
+client.on('message', (channel, tags, message, self) => {
+  const entry = normalizeTwitchChatMessage({
+    channel, tags, message, self, shuttingDown: isShuttingDown, expectedChannel: TWITCH_CHANNEL
+  });
+  if (!entry) return;
+  if(process.env.CGAMER_PLATFORM_RUNTIME_BRIDGE==='true'&&process.connected){
+    process.send({type:'twitch-chat-incoming',entry},()=>{});
+    return;
   }
+  void chatCommandEngine.handle(entry).catch(() => console.error('Ошибка обработки сообщения Twitch.'));
 });
 
 // ==================================================
@@ -1378,7 +659,7 @@ async function connectTwitch(){
  if(!validation.ok)throw Error(validation.message||'Не удалось проверить Twitch OAuth из-за сетевой ошибки.');
  if(isShuttingDown)return;
  if (!eventSubClient && EVENTSUB_OAUTH) {
-  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,CHANNEL,['channel:read:subscriptions','bits:read','moderator:read:followers']);
+  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,EVENTSUB_USERNAME,['channel:read:subscriptions','bits:read','moderator:read:followers']);
   if(eventValidation.ok&&eventValidation.userId){
    const requiredScopes=['channel:read:subscriptions','bits:read','moderator:read:followers'];
    const missing=requiredScopes.filter(scope=>!eventValidation.scopes?.includes(scope));
@@ -1389,7 +670,7 @@ async function connectTwitch(){
      onError:error=>console.error('Twitch EventSub:',error.message)});
     eventSubClient.start();
    }else console.log('EventSub не запущен: у аккаунта владельца канала отсутствуют разрешения '+missing.join(', ')+'.');
-  }else console.log('EventSub не запущен: отдельно подключи аккаунт владельца канала '+CHANNEL+'. IRC чат-бот продолжит работать.');
+  }else console.log('EventSub не запущен: отдельно подключи аккаунт владельца канала '+EVENTSUB_USERNAME+'. IRC чат-бот продолжит работать.');
  }else if(!eventSubClient)console.log('EventSub ожидает отдельную авторизацию владельца канала в настройках менеджера. IRC чат-бот продолжает работу.');
  const state=client.readyState?.();
  if(state==='OPEN'||state==='CONNECTING')return;
