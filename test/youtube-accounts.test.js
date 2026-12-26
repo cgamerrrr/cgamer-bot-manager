@@ -84,3 +84,69 @@ test('completes Google desktop OAuth using state, PKCE and encrypted token stora
   assert.notEqual(saved.accessEncrypted, 'access-token-example');
   assert.notEqual(saved.refreshEncrypted, 'refresh-token-example');
 });
+
+
+test('ignores a YouTube live-chat poll that resolves after the chat was stopped', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-youtube-poll-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'youtube.json');
+  const storage = {
+    isEncryptionAvailable: () => true,
+    encryptString: value => Buffer.from(value, 'utf8'),
+    decryptString: value => Buffer.from(value).toString('utf8')
+  };
+  fs.writeFileSync(file, JSON.stringify({
+    accessEncrypted: Buffer.from('access-token').toString('base64'),
+    refreshEncrypted: Buffer.from('refresh-token').toString('base64'),
+    clientId: '123456789012-abcdefghijklmnopqrstuvwxyz.apps.googleusercontent.com',
+    username: 'Creator', channelId: 'UC-test', expiresAt: Date.now() + 3600000
+  }));
+  let finishPoll;
+  const events = [];
+  const axios = async config => {
+    if (config.url.endsWith('/liveBroadcasts')) return { data: { items: [{ snippet: { liveChatId: 'live-chat-1' } }] } };
+    if (config.url.endsWith('/liveChat/messages')) return await new Promise(resolve => { finishPoll = resolve; });
+    throw new Error('unexpected request');
+  };
+  const accounts = createYouTubeAccounts({ axios, safeStorage: storage, file, onChat: event => events.push(event) });
+  t.after(() => accounts.shutdown());
+  assert.equal((await accounts.startChat()).ok, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof finishPoll, 'function');
+  accounts.stopChat();
+  finishPoll({ data: { items: [{ id: 'late-message', snippet: { displayMessage: 'stale' }, authorDetails: { displayName: 'Viewer' } }], pollingIntervalMillis: 1000 } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(events.length, 0);
+  assert.equal(accounts.snapshot().chatStatus, 'stopped');
+});
+
+test('cancels a YouTube chat start when stop is requested during broadcast lookup', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-youtube-start-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'youtube.json');
+  const storage = {
+    isEncryptionAvailable: () => true,
+    encryptString: value => Buffer.from(value, 'utf8'),
+    decryptString: value => Buffer.from(value).toString('utf8')
+  };
+  fs.writeFileSync(file, JSON.stringify({
+    accessEncrypted: Buffer.from('access-token').toString('base64'),
+    refreshEncrypted: Buffer.from('refresh-token').toString('base64'),
+    clientId: '123456789012-abcdefghijklmnopqrstuvwxyz.apps.googleusercontent.com',
+    username: 'Creator', channelId: 'UC-test', expiresAt: Date.now() + 3600000
+  }));
+  let finishLookup;
+  const axios = async config => {
+    if (config.url.endsWith('/liveBroadcasts')) return await new Promise(resolve => { finishLookup = resolve; });
+    throw new Error('unexpected request');
+  };
+  const accounts = createYouTubeAccounts({ axios, safeStorage: storage, file });
+  t.after(() => accounts.shutdown());
+  const starting = accounts.startChat();
+  await new Promise(resolve => setImmediate(resolve));
+  accounts.stopChat();
+  finishLookup({ data: { items: [{ snippet: { liveChatId: 'stale-chat' } }] } });
+  assert.equal((await starting).ok, false);
+  assert.equal(accounts.snapshot().liveChatId, '');
+  assert.equal(accounts.snapshot().chatStatus, 'stopped');
+});
