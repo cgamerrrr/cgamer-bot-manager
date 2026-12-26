@@ -478,44 +478,10 @@ if (process.connected) {
   });
 }
 
-const manualTranslateUsers = new Map();
-function allowManualTranslation(username, message) {
-  if (!validText(message)) {
-    say(`@${username}, текст слишком длинный или пустой. Максимум ${MAX_TRANSLATE_LENGTH} байт UTF-8.`);
-    return false;
-  }
-  const now = Date.now();
-  if (now - (manualTranslateUsers.get(username) || 0) < MANUAL_TRANSLATE_COOLDOWN) {
-    say(`@${username}, подожди немного перед следующим переводом.`);
-    return false;
-  }
-  for (const [user, time] of manualTranslateUsers) {
-    if (now - time >= MANUAL_TRANSLATE_COOLDOWN) manualTranslateUsers.delete(user);
-    else break;
-  }
-  if (manualTranslateUsers.size >= 5000) manualTranslateUsers.delete(manualTranslateUsers.keys().next().value);
-  manualTranslateUsers.set(username, now);
-  return true;
-}
-
-async function manualTranslateCommand(username, message) {
-  if (!allowManualTranslation(username, message)) return;
-  if (!await translator.manual(username, message, 'auto', 'ru')) {
-    say(`@${username}, язык не определён или перевод временно недоступен. Попробуй написать более длинную фразу.`);
-  }
-}
-
-async function translateFromRussianCommand(username, language, message) {
-  const lang = languageCode(language);
-  if (!lang) {
-    say(`@${username}, не удалось распознать поддерживаемый язык.`);
-    return;
-  }
-  if (!allowManualTranslation(username, message)) return;
-  if (!await translator.manual(username, message, 'ru', lang)) {
-    say(`@${username}, перевод временно недоступен.`);
-  }
-}
+const { createTranslationCommands } = require('./chat-translation-commands');
+const { manualTranslateCommand, translateFromRussianCommand } = createTranslationCommands({
+  translator, say, validText, MAX_TRANSLATE_LENGTH, languageCode
+});
 
 // ==================================================
 // ВАЛЮТЫ ЦБ РФ
