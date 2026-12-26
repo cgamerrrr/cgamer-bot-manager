@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
-const {createPlatformAccounts,verifyKick,parseKick,normalChat}=require('../platform-accounts');
+const {createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromCurrentUser}=require('../platform-accounts');
 const {safePreferences}=require('../manager-resilience');
 function fixture(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-platform-'));
@@ -94,4 +94,14 @@ test('invalid token is not stored and network errors do not reveal credentials',
  const result=await manager.connect('kick',{token:'secret-token-test'});
  assert.equal(result.ok,false);assert.doesNotMatch(result.message,/secret/);assert.equal(fs.existsSync(file),false);
  assert.equal((await manager.connect('vk',{token:'bad token',channel:'a'})).ok,false);
+});
+
+test('VK current_user resolves video_id only for the configured owned channel',()=>{
+ const response={data:{channels:[
+  {channel:{nick:'other'},stream:{video_id:'111'}},
+  {channel:{nick:'my-channel'},stream:{video_id:'222'},streams:[{video_id:'333'}]}
+ ]}};
+ assert.equal(videoIdFromCurrentUser(response,'MY-CHANNEL'),'222');
+ assert.equal(videoIdFromCurrentUser(response,'missing'),'');
+ assert.equal(videoIdFromCurrentUser({data:{channels:[{channel:{nick:'my-channel'},stream:{video_id:'not-an-id'}}]}},'my-channel'),'');
 });
