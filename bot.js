@@ -1179,7 +1179,8 @@ function twitchTags(message) {
     mod: message.roles.moderator,
     badges: {
       moderator: message.roles.moderator ? '1' : undefined,
-      broadcaster: message.roles.broadcaster ? '1' : undefined
+      broadcaster: message.roles.broadcaster ? '1' : undefined,
+      subscriber: message.roles.subscriber ? '1' : undefined
     }
   };
 }
@@ -1394,7 +1395,8 @@ client.on('message', (channel, tags, message, self) => {
     channel: String(channel).replace(/^#/, ''),
     roles: {
       moderator: tags.mod === true || tags.badges?.moderator === '1',
-      broadcaster: tags.badges?.broadcaster === '1'
+      broadcaster: tags.badges?.broadcaster === '1',
+      subscriber: tags.subscriber === true || tags.badges?.subscriber === '1' || tags.badges?.founder === '1'
     }
   }).catch(() => console.error('Ошибка обработки сообщения Twitch.'));
 });
