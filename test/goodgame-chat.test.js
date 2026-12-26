@@ -136,3 +136,31 @@ test('GoodGame reconnects when sending the initial auth frame throws',()=>{
  assert.equal(retry instanceof Function,true);
  manager.stop();
 });
+
+
+test('GoodGame reconnects when a WebSocket never opens',()=>{
+ const handlers={};const timers=[];let created=0;
+ class MockSocket{
+  constructor(){this.readyState=0;this.listeners={};created++;handlers.socket=this;}
+  addEventListener(name,fn){this.listeners[name]=fn;}
+  send(){}
+  close(){this.closed=true;}
+ }
+ const manager=createGoodGameChat({
+  WebSocketImpl:MockSocket,
+  setTimeoutFn:(fn,delay)=>{timers.push({fn,delay});return timers.length;},
+  clearTimeoutFn:()=>{}
+ });
+ assert.equal(manager.start({channelId:'42'}).ok,true);
+ assert.equal(manager.snapshot().status,'connecting');
+ assert.equal(timers[0].delay,15000);
+ timers[0].fn();
+ assert.equal(handlers.socket.closed,true);
+ assert.equal(manager.snapshot().status,'reconnecting');
+ assert.equal(manager.snapshot().lastError,'Время ожидания соединения GoodGame истекло.');
+ assert.equal(timers[1].delay,1000);
+ timers[1].fn();
+ assert.equal(created,2);
+ assert.equal(manager.snapshot().status,'connecting');
+ manager.stop();
+});
