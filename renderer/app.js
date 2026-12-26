@@ -428,10 +428,12 @@ function renderPlatformSendTargets(){
  if(!select||!send||!status)return;
  const previous=select.value;
  const targets=(platformState?.connections||[]).filter(item=>item.status==='connected'&&item.capabilities?.chatWrite===true);
- select.replaceChildren(...(targets.length?targets.map(item=>new Option((({twitch:'Twitch',kick:'Kick',youtube:'YouTube',goodgame:'GoodGame',vk:'VK Видео Live'})[item.platform]||item.platform)+' · '+(item.channel||item.id),item.id)): [new Option('Нет активных каналов для отправки','')]));
+ const options=[new Option(targets.length?'Выбери канал для отправки':'Нет активных каналов для отправки',''),...targets.map(item=>new Option((({twitch:'Twitch',kick:'Kick',youtube:'YouTube',goodgame:'GoodGame',vk:'VK Видео Live'})[item.platform]||item.platform)+' · '+(item.channel||item.id),item.id))];
+ select.replaceChildren(...options);
  if(targets.some(item=>item.id===previous))select.value=previous;
- send.disabled=platformBusy||!targets.length||!$('multiChatOutgoing').value.trim();
- status.textContent=targets.length?'Доступно подключений для отправки: '+targets.length+'. Ответ будет отправлен только в выбранный канал.':'Нет активных подключений с поддержкой отправки.';
+ else select.value='';
+ send.disabled=platformBusy||!targets.length||!select.value||!$('multiChatOutgoing').value.trim();
+ status.textContent=!targets.length?'Нет активных подключений с поддержкой отправки.':select.value?'Доступно подключений для отправки: '+targets.length+'. Ответ будет отправлен только в выбранный канал.':'Выбери конкретный канал. При отключении выбранного канала отправка остановится до нового выбора.';
 }
 function applyPlatformState(state){
  if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();renderPlatformSendTargets();
