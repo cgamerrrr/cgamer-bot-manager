@@ -165,3 +165,7 @@ html[data-theme=light] .welcome h2 span,html[data-theme=light] .text-btn{color:#
 html[data-theme=light] .multichat-toolbar,html[data-theme=light] .multichat-stat{background:var(--panel)}
 
 .token-status.connected{color:var(--green);font-weight:700}
+
+/* Подразделы навигации CGamer Bot */
+.sidebar .nav.nav-sub{margin-left:14px;width:calc(100% - 14px);padding-left:16px;border-left:2px solid var(--line);font-size:11px;opacity:.9}
+.sidebar .nav.nav-sub.active{border-left-color:var(--purple);opacity:1}
