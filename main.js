@@ -84,6 +84,8 @@ const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
 let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
+let twitchPlatformSendSequence=0;
+const pendingTwitchPlatformSends=new Map();
 const unifiedChat=createUnifiedChatStore({limit:300});
 function publishChat(platform,row){
  const entry=normalChat(platform,row);if(!entry)return;
@@ -92,6 +94,16 @@ function publishChat(platform,row){
  chatId=safe.id;chatBuffer=unifiedChat.list();
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
  emitManagerEvent('chat.message',safe);
+}
+function requestTwitchPlatformSend(text){
+ const child=bot,message=String(text||'').slice(0,500);
+ if(!child?.connected||!message)return Promise.resolve({ok:false,message:'Чат Twitch недоступен.'});
+ const requestId=String(++twitchPlatformSendSequence);
+ return new Promise(resolve=>{
+  const timer=setTimeout(()=>{pendingTwitchPlatformSends.delete(requestId);resolve({ok:false,message:'Истекло время ожидания отправки в Twitch.'});},15000);timer.unref?.();
+  pendingTwitchPlatformSends.set(requestId,ok=>{clearTimeout(timer);resolve(ok?{ok:true}:{ok:false,message:'Не удалось отправить сообщение в Twitch.'});});
+  child.send({type:'twitch-platform-send',requestId,text:message},error=>{if(error){const finish=pendingTwitchPlatformSends.get(requestId);if(finish){pendingTwitchPlatformSends.delete(requestId);finish(false);}}});
+ });
 }
 function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),connections:platformRuntime?.snapshot()||[],channels:channelRegistry.list()};}
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
@@ -133,6 +145,11 @@ function handleConnection(state,detail={}){
   if(state==='disconnected'&&previous==='connected'){twitchWasDisconnected=true;notify('Потеряно подключение Twitch','Смотри состояние соединения в менеджере.');}
   if(state==='connected')twitchWasDisconnected=false;
   if(state==='auth-error')notify('Ошибка авторизации Twitch','Открой настройки и запусти проверку токена для подробной диагностики.');
+  if(platformRuntime){
+    const twitch=platformRuntime.snapshot().find(item=>item.id==='twitch:primary');
+    if(state==='connected'&&twitch?.status!=='connected'&&twitch?.status!=='connecting')void platformRuntime.connect('twitch:primary',{channel:settings.twitchChannel});
+    else if(state!=='connected'&&(twitch?.status==='connected'||twitch?.status==='connecting'))void platformRuntime.disconnect('twitch:primary');
+  }
   sendStatus();
 }
 function notify(title, body, key = title) {
@@ -260,6 +277,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, TWITCH_EVENTSUB_OAUTH: eventSubToken, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1',
     CGAMER_AUTO_TRANSLATE: String(settings.translationEnabled),
     CGAMER_TRANSLATION_TARGET: settings.translationTarget,
+    CGAMER_PLATFORM_RUNTIME_BRIDGE:'true',
     CGAMER_RUNTIME:JSON.stringify(normalizeRuntime(settings)),CGAMER_PROVIDER:JSON.stringify(normalizeProvider(settings)),CGAMER_PROVIDER_KEY:getProviderKey(),
     CGAMER_FALLBACK_KEY:getProviderKey(settings.fallbackProvider),CGAMER_AUTOMATION:JSON.stringify(normalizeAutomation(settings)),CGAMER_TRANSLATION:JSON.stringify(normalizeTranslationSettings(settings))
   };
@@ -288,6 +306,15 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     child.on('message', message => {
       if(child!==bot)return;
       if(message?.type==='chat'){if(!stoppingByUser&&!twitchSigningOut)publishChat('twitch',message.entry);return;}
+       if(message?.type==='twitch-chat-incoming'){
+        if(!stoppingByUser&&!twitchSigningOut&&platformRuntime)platformRuntime.publish('twitch:primary',message.entry);
+        return;
+       }
+       if(message?.type==='twitch-platform-send-result'){
+        const requestId=String(message.requestId||'');const finish=pendingTwitchPlatformSends.get(requestId);
+        if(finish){pendingTwitchPlatformSends.delete(requestId);finish(message.ok===true);}
+        return;
+       }
        if(message?.type==='platform-chat-send'){
         const requestId=String(message.requestId||'').slice(0,40);
         const connectionId=String(message.connectionId||'').slice(0,120),text=String(message.text||'').slice(0,500);
@@ -670,11 +697,12 @@ app.whenReady().then(() => {
   goodGameChat=createGoodGameChat({onChat:publishIncomingChat,onChange:publishPlatforms});
   platformRuntime=createPlatformRuntime({
     onMessage:entry=>{
-       publishChat(entry.platform,entry);
+       if(entry.platform!=='twitch')publishChat(entry.platform,entry);
        if(bot?.connected)bot.send({type:'platform-chat-message',entry},()=>{});
      },
     onChange:()=>publishPlatforms()
   });
+  platformRuntime.register({id:'twitch:primary',platform:'twitch',adapter:{connect:async()=>({ok:true,channel:settings.twitchChannel}),disconnect:async()=>({ok:true}),send:requestTwitchPlatformSend},capabilities:{chatRead:true,chatWrite:true},channel:settings.twitchChannel});
   platformRuntime.register({id:'kick:primary',platform:'kick',adapter:{connect:()=>platformAccounts.start(),disconnect:()=>platformAccounts.stop(),send:text=>platformAccounts.send(text)},capabilities:{chatRead:true,chatWrite:true}});
   platformRuntime.register({id:'youtube:primary',platform:'youtube',adapter:{connect:()=>youtubeAccounts.startChat(),disconnect:()=>youtubeAccounts.stopChat(),send:text=>youtubeAccounts.send(text)},capabilities:{chatRead:true,chatWrite:true}});
   platformRuntime.register({id:'goodgame:primary',platform:'goodgame',adapter:{connect:config=>goodGameChat.start(config),disconnect:()=>goodGameChat.stop(),send:async()=>({ok:false,message:'Отправка недоступна: гостевой чат GoodGame работает только на чтение.'})},capabilities:{chatRead:true,chatWrite:false}});
