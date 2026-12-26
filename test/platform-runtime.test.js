@@ -45,6 +45,31 @@ test('cleans up an adapter when connect resolves after disconnect', async () => 
   assert.equal(disconnects, 2);
 });
 
+test('shutdown waits for in-flight connects and tears down late adapters', async () => {
+  const runtime = createPlatformRuntime();
+  let finishConnect;
+  let disconnects = 0;
+  const slow = {
+    connect: () => new Promise(resolve => { finishConnect = resolve; }),
+    disconnect: async () => { disconnects += 1; },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'kick:shutdown', platform: 'kick', adapter: slow });
+  const connecting = runtime.connect('kick:shutdown');
+  await Promise.resolve();
+  let shutdownFinished = false;
+  const shuttingDown = runtime.shutdown().then(() => { shutdownFinished = true; });
+  await Promise.resolve();
+  assert.equal(shutdownFinished, false);
+  finishConnect({ ok: true });
+  const [result] = await Promise.all([connecting, shuttingDown]);
+  assert.equal(result.ok, false);
+  assert.equal(shutdownFinished, true);
+  assert.equal(disconnects, 2);
+  assert.equal(runtime.register({ id: 'kick:late', platform: 'kick', adapter: adapter() }).ok, false);
+  assert.equal((await runtime.connect('kick:shutdown')).ok, false);
+});
+
 test('disconnecting one connection does not stop another', async () => {
   const runtime = createPlatformRuntime();
   const a = adapter(), b = adapter();
