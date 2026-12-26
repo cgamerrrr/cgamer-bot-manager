@@ -17,6 +17,11 @@ on:
         required: false
         type: boolean
         default: false
+      publish_test_release:
+        description: Publish this build to the in-app TEST update channel (public prerelease)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -43,6 +48,15 @@ jobs:
       - name: Build bot bundle
         run: npm run build:bot
 
+      - name: Prepare test release version
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_test_release == true }}
+        shell: pwsh
+        run: |
+          $version = "1.27.0-beta.$env:GITHUB_RUN_NUMBER"
+          npm version $version --no-git-tag-version
+          "TEST_RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TEST_RELEASE_TAG=test-v$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Write build metadata
         shell: pwsh
         run: |
@@ -55,11 +69,21 @@ jobs:
             builtAt = (Get-Date).ToUniversalTime().ToString('o')
           } | ConvertTo-Json | Set-Content -Path build-info.json -Encoding utf8
 
-      - name: Build Windows installer
+      - name: Build Windows installer (test channel)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_test_release == true }}
+        run: npx electron-builder --win nsis --x64 --publish never --config.publish.channel=beta
+
+      - name: Build Windows installer (stable / CI artifact)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish_test_release == true) }}
         run: npx electron-builder --win nsis --x64 --publish never
 
       - name: Verify release metadata and installer checksums
         run: npm run verify:release
+
+      - name: Prepare beta update metadata
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_test_release == true }}
+        shell: pwsh
+        run: Copy-Item dist/latest.yml dist/beta.yml
 
       - name: Upload Windows installer for testing
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
@@ -69,7 +93,7 @@ jobs:
           path: |
             dist/CGamer-Bot-Manager-Setup-*.exe
             dist/CGamer-Bot-Manager-Setup-*.exe.blockmap
-            dist/latest.yml
+            dist/*.yml
           if-no-files-found: error
           retention-days: 14
 
@@ -86,6 +110,21 @@ jobs:
             dist/*.appx
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish test build to beta update channel
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_test_release == true }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TEST_RELEASE_TAG }}
+          name: CGamer Bot Manager ${{ env.TEST_RELEASE_VERSION }} (тестовая сборка)
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            dist/CGamer-Bot-Manager-Setup-*.exe
+            dist/CGamer-Bot-Manager-Setup-*.exe.blockmap
+            dist/beta.yml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish verified installer
         if: startsWith(github.ref, 'refs/tags/v')
