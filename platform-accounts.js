@@ -26,7 +26,7 @@ async function findVideoIdInOnlineChannels(axios,token,channel){
   const response=await axios.get(VK+'/catalog/online_channels?limit=200&offset='+offset,{headers:{Authorization:'Bearer '+token},timeout:10000,maxRedirects:0,maxContentLength:512*1024});
   const page=response?.data?.data?.channels;
   const videoId=videoIdFromOnlineChannels(response?.data,channel);if(videoId)return videoId;
-  if(!Array.isArray(page)||page.length<200)break;
+  if(response?.data?.data?.extra?.is_last===true||!Array.isArray(page)||page.length<200)break;
  }
  return '';
 }
