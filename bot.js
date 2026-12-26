@@ -38,6 +38,7 @@ const BOT_USERNAME = runtime.botUsername;
 const CHANNEL = runtime.twitchChannel;
 const OAUTH = process.env.TWITCH_OAUTH;
 const EVENTSUB_OAUTH = process.env.TWITCH_EVENTSUB_OAUTH || '';
+const EVENTSUB_USERNAME = String(process.env.TWITCH_EVENTSUB_USERNAME || CHANNEL).trim().toLowerCase();
 
 const requestedPort = process.env.PORT === undefined || process.env.PORT === '' ? 10000 : Number(process.env.PORT);
 const PORT = Number.isInteger(requestedPort) && requestedPort >= 0 && requestedPort <= 65535 ? requestedPort : 10000;
@@ -658,7 +659,7 @@ async function connectTwitch(){
  if(!validation.ok)throw Error(validation.message||'Не удалось проверить Twitch OAuth из-за сетевой ошибки.');
  if(isShuttingDown)return;
  if (!eventSubClient && EVENTSUB_OAUTH) {
-  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,CHANNEL,['channel:read:subscriptions','bits:read','moderator:read:followers']);
+  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,EVENTSUB_USERNAME,['channel:read:subscriptions','bits:read','moderator:read:followers']);
   if(eventValidation.ok&&eventValidation.userId){
    const requiredScopes=['channel:read:subscriptions','bits:read','moderator:read:followers'];
    const missing=requiredScopes.filter(scope=>!eventValidation.scopes?.includes(scope));
@@ -669,7 +670,7 @@ async function connectTwitch(){
      onError:error=>console.error('Twitch EventSub:',error.message)});
     eventSubClient.start();
    }else console.log('EventSub не запущен: у аккаунта владельца канала отсутствуют разрешения '+missing.join(', ')+'.');
-  }else console.log('EventSub не запущен: отдельно подключи аккаунт владельца канала '+CHANNEL+'. IRC чат-бот продолжит работать.');
+  }else console.log('EventSub не запущен: отдельно подключи аккаунт владельца канала '+EVENTSUB_USERNAME+'. IRC чат-бот продолжит работать.');
  }else if(!eventSubClient)console.log('EventSub ожидает отдельную авторизацию владельца канала в настройках менеджера. IRC чат-бот продолжает работу.');
  const state=client.readyState?.();
  if(state==='OPEN'||state==='CONNECTING')return;
