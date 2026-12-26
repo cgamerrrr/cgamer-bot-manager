@@ -163,3 +163,5 @@ html[data-theme=light] .welcome h2 span,html[data-theme=light] .text-btn{color:#
 @media(max-width:700px){.multichat-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.multichat-toolbar{grid-template-columns:1fr 1fr}.multichat-search{grid-column:1/-1}.multichat-actions{grid-column:1/-1}.multichat-actions .btn{flex:1}.multi-chat-head{align-items:center}}
 @media(max-width:420px){.multichat-toolbar{grid-template-columns:1fr}.multichat-search,.multichat-actions{grid-column:auto}.multichat-actions{display:grid;grid-template-columns:1fr 1fr}.multi-chat-feed{padding:6px 9px}}
 html[data-theme=light] .multichat-toolbar,html[data-theme=light] .multichat-stat{background:var(--panel)}
+
+.token-status.connected{color:var(--green);font-weight:700}
