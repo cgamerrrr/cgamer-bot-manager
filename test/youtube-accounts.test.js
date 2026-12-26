@@ -150,3 +150,48 @@ test('cancels a YouTube chat start when stop is requested during broadcast looku
   assert.equal(accounts.snapshot().liveChatId, '');
   assert.equal(accounts.snapshot().chatStatus, 'stopped');
 });
+
+
+test('backs off after transient YouTube live-chat polling errors and resumes normal polling', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-youtube-backoff-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'youtube.json');
+  const storage = {
+    isEncryptionAvailable: () => true,
+    encryptString: value => Buffer.from(value, 'utf8'),
+    decryptString: value => Buffer.from(value).toString('utf8')
+  };
+  fs.writeFileSync(file, JSON.stringify({
+    accessEncrypted: Buffer.from('access-token').toString('base64'),
+    refreshEncrypted: Buffer.from('refresh-token').toString('base64'),
+    clientId: '123456789012-abcdefghijklmnopqrstuvwxyz.apps.googleusercontent.com',
+    username: 'Creator', channelId: 'UC-test', expiresAt: Date.now() + 3600000
+  }));
+  const timers = [];
+  let polls = 0;
+  const axios = async config => {
+    if (config.url.endsWith('/liveBroadcasts')) return { data: { items: [{ snippet: { liveChatId: 'live-chat-1' } }] } };
+    if (config.url.endsWith('/liveChat/messages')) {
+      polls++;
+      if (polls === 1) throw new Error('temporary network failure');
+      return { data: { items: [], pollingIntervalMillis: 1200 } };
+    }
+    throw new Error('unexpected request');
+  };
+  const accounts = createYouTubeAccounts({
+    axios, safeStorage: storage, file,
+    setTimeoutFn: (fn, delay) => { timers.push({ fn, delay }); return { unref() {} }; },
+    clearTimeoutFn: () => {}
+  });
+  t.after(() => accounts.shutdown());
+  assert.equal((await accounts.startChat()).ok, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(polls, 1);
+  assert.equal(timers[0].delay, 5000);
+  assert.equal(accounts.snapshot().chatStatus, 'error');
+  timers[0].fn();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(polls, 2);
+  assert.equal(timers[1].delay, 1200);
+  assert.equal(accounts.snapshot().chatStatus, 'receiving');
+});
