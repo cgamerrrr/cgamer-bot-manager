@@ -42,6 +42,18 @@ jobs:
       - name: Build bot bundle
         run: npm run build:bot
 
+      - name: Write build metadata
+        shell: pwsh
+        run: |
+          @{
+            buildNumber = [int]$env:GITHUB_RUN_NUMBER
+            runAttempt = [int]$env:GITHUB_RUN_ATTEMPT
+            commit = $env:GITHUB_SHA
+            branch = $env:GITHUB_REF_NAME
+            event = $env:GITHUB_EVENT_NAME
+            builtAt = (Get-Date).ToUniversalTime().ToString('o')
+          } | ConvertTo-Json | Set-Content -Path build-info.json -Encoding utf8
+
       - name: Build Windows installer
         run: npx electron-builder --win nsis --x64 --publish never
 
