@@ -7,7 +7,8 @@ function createTranslationCommands({
   maxTranslateLength = 450,
   languageCode,
   now = Date.now,
-  cooldown = 5000
+  cooldown = 5000,
+  getScope = () => 'legacy'
 } = {}) {
   if (!translator || typeof translator.manual !== 'function' || typeof say !== 'function' ||
       typeof validText !== 'function' || typeof languageCode !== 'function') {
@@ -22,7 +23,8 @@ function createTranslationCommands({
       return false;
     }
     const time = now();
-    if (time - (manualTranslateUsers.get(username) || 0) < cooldown) {
+    const userKey = `${String(getScope() || 'legacy')}:${String(username || '').trim().toLowerCase()}`;
+    if (time - (manualTranslateUsers.get(userKey) || 0) < cooldown) {
       say(`@${username}, подожди немного перед следующим переводом.`);
       return false;
     }
@@ -31,7 +33,7 @@ function createTranslationCommands({
       else break;
     }
     if (manualTranslateUsers.size >= 5000) manualTranslateUsers.delete(manualTranslateUsers.keys().next().value);
-    manualTranslateUsers.set(username, time);
+    manualTranslateUsers.set(userKey, time);
     return true;
   }
 
