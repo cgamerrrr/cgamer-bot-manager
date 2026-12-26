@@ -1,0 +1,70 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createPlatformRuntime, normalizeMessage } = require('../platform-runtime');
+
+function adapter() {
+  const calls = [];
+  return {
+    calls,
+    connect: async config => { calls.push(['connect', config]); return { ok: true, channel: config.channel }; },
+    disconnect: async () => { calls.push(['disconnect']); },
+    send: async text => { calls.push(['send', text]); return { ok: true }; }
+  };
+}
+
+test('registers independent connections for several platforms', async () => {
+  const runtime = createPlatformRuntime();
+  const twitch = adapter(), kick = adapter();
+  assert.equal(runtime.register({ id: 'twitch:main', platform: 'twitch', adapter: twitch, capabilities: { chatRead: true, chatWrite: true } }).ok, true);
+  assert.equal(runtime.register({ id: 'kick:second', platform: 'kick', adapter: kick, capabilities: { chatRead: true, chatWrite: true } }).ok, true);
+  assert.equal((await runtime.connect('twitch:main', { channel: 'one' })).ok, true);
+  assert.equal(runtime.snapshot().find(x => x.id === 'kick:second').connected, false);
+  assert.equal((await runtime.connect('kick:second', { channel: 'two' })).ok, true);
+  assert.equal(runtime.snapshot().filter(x => x.connected).length, 2);
+});
+
+test('disconnecting one connection does not stop another', async () => {
+  const runtime = createPlatformRuntime();
+  const a = adapter(), b = adapter();
+  runtime.register({ id: 'twitch:a', platform: 'twitch', adapter: a });
+  runtime.register({ id: 'youtube:b', platform: 'youtube', adapter: b });
+  await runtime.connect('twitch:a');
+  await runtime.connect('youtube:b');
+  await runtime.disconnect('twitch:a');
+  assert.equal(runtime.snapshot().find(x => x.id === 'twitch:a').connected, false);
+  assert.equal(runtime.snapshot().find(x => x.id === 'youtube:b').connected, true);
+  assert.deepEqual(b.calls.map(x => x[0]), ['connect']);
+});
+
+test('routes replies only through the selected connected channel', async () => {
+  const runtime = createPlatformRuntime();
+  const a = adapter(), b = adapter();
+  runtime.register({ id: 'twitch:a', platform: 'twitch', adapter: a, capabilities: { chatWrite: true } });
+  runtime.register({ id: 'kick:b', platform: 'kick', adapter: b, capabilities: { chatWrite: true } });
+  await runtime.connect('twitch:a');
+  assert.equal((await runtime.send('kick:b', 'hello')).ok, false);
+  assert.equal((await runtime.send('twitch:a', 'hello')).ok, true);
+  assert.deepEqual(a.calls.at(-1), ['send', 'hello']);
+  assert.deepEqual(b.calls, []);
+});
+
+test('publishes normalized messages with source connection identity', async () => {
+  const received = [];
+  const runtime = createPlatformRuntime({ onMessage: message => received.push(message) });
+  runtime.register({ id: 'youtube:creator', platform: 'youtube', adapter: adapter(), capabilities: { chatRead: true } });
+  await runtime.connect('youtube:creator');
+  const message = runtime.publish('youtube:creator', { username: 'viewer', text: 'hello', channel: 'creator' });
+  assert.equal(message.connectionId, 'youtube:creator');
+  assert.equal(received.length, 1);
+  assert.equal(runtime.publish('missing', { username: 'x', text: 'y' }), null);
+});
+
+test('rejects invalid messages and duplicate or unsafe connection ids', () => {
+  assert.equal(normalizeMessage('unknown', 'bad', { username: 'x', text: 'y' }), null);
+  const runtime = createPlatformRuntime();
+  assert.equal(runtime.register({ id: '../unsafe', platform: 'twitch', adapter: adapter() }).ok, false);
+  runtime.register({ id: 'twitch:main', platform: 'twitch', adapter: adapter() });
+  assert.equal(runtime.register({ id: 'twitch:main', platform: 'twitch', adapter: adapter() }).ok, false);
+});
