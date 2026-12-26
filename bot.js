@@ -1201,7 +1201,6 @@ function chatTags(message) {
 
 const { resolveChatCommand } = require('./chat-command-registry');
 
-const { resolveChatCommand } = require('./chat-command-registry');
 const { createChatCommandDispatcher } = require('./chat-command-dispatcher');
 
 const dispatchChatCommand = createChatCommandDispatcher({
