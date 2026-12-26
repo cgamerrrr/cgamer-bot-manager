@@ -95,14 +95,21 @@ function createEventSubClient({
     const results = await Promise.all(SUBSCRIPTIONS.map(async item => {
       if (stopped) return false;
       const body = { type: item.type, version: item.version, condition: item.type === 'channel.raid' ? { to_broadcaster_user_id: String(broadcasterId) } : item.type === 'channel.follow' ? { broadcaster_user_id: String(broadcasterId), moderator_user_id: String(broadcasterId) } : { broadcaster_user_id: String(broadcasterId) }, transport: { method: 'websocket', session_id: sessionId } };
+      const startedAt = now();
       try {
         await axios.post('https://api.twitch.tv/helix/eventsub/subscriptions', body, { headers, timeout: 15000, maxRedirects: 0 });
+        onStatus('subscription-ok:' + item.type + ':' + Math.max(0, now() - startedAt));
         return true;
       } catch (error) {
-        if (Number(error.response?.status) === 409) return true;
+        if (Number(error.response?.status) === 409) {
+          onStatus('subscription-ok:' + item.type + ':409');
+          return true;
+        }
         const status = error.response?.status || 'network';
-        const detail = clean(error.response?.data?.message || error.response?.data?.error || error.message, 180);
-        onError(new Error('EventSub subscription failed: ' + item.type + ' (' + status + ')' + (detail ? ': ' + detail : '')));
+        const code = clean(error.code || '', 40);
+        const elapsed = Math.max(0, now() - startedAt);
+        const detail = clean(error.response?.data?.message || error.response?.data?.error || error.message, 140);
+        onError(new Error('EventSub subscription failed: ' + item.type + ' (' + status + (code ? '/' + code : '') + ', ' + elapsed + 'ms)' + (detail ? ': ' + detail : '')));
         return false;
       }
     }));
@@ -137,6 +144,7 @@ function createEventSubClient({
       switch (metadata.message_type) {
         case 'session_welcome': {
           if (socket !== current) break;
+          onStatus('welcome:' + clean(payload.session?.id, 80));
           clearTimeoutFn(retryTimer); retryTimer = null; retry = 0;
           const sessionId = payload.session?.id;
           keepaliveSeconds = Math.max(10, Number(payload.session?.keepalive_timeout_seconds) || 10);
@@ -148,10 +156,16 @@ function createEventSubClient({
           break;
         }
         case 'session_keepalive':
-          if (socket === current) armKeepalive(keepaliveSeconds, current);
+          if (socket === current) {
+            armKeepalive(keepaliveSeconds, current);
+            onStatus('keepalive');
+          }
           break;
         case 'session_reconnect':
-          if (socket === current && payload.session?.reconnect_url) open(payload.session.reconnect_url, true, current);
+          if (socket === current && payload.session?.reconnect_url) {
+            onStatus('server-reconnect');
+            open(payload.session.reconnect_url, true, current);
+          }
           break;
         case 'notification': {
           if (socket === current) armKeepalive(keepaliveSeconds, current);
@@ -173,8 +187,9 @@ function createEventSubClient({
         default: break;
       }
     });
-    current.addEventListener('error', () => onError(new Error('EventSub WebSocket connection error.')));
-    current.addEventListener('close', () => {
+    current.addEventListener('error', event => onError(new Error('EventSub WebSocket connection error' + (event?.message ? ': ' + clean(event.message, 120) : '') + '.')));
+    current.addEventListener('close', event => {
+      onStatus('socket-closed:' + Number(event?.code || 0) + ':' + clean(event?.reason || '', 100));
       if (socket === current) { socket = null; clearTimeoutFn(keepaliveTimer); keepaliveTimer = null; }
       if (!stopped && socket === null) scheduleReconnect();
     });
