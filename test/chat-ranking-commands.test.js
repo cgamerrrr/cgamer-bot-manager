@@ -47,3 +47,17 @@ test('fish ranking sorts by total catches and handles empty profiles', () => {
   empty.commands.fishTopCommand();
   assert.equal(empty.replies[0], 'Пока нет рыбаков в рейтинге.');
 });
+
+
+test('rankings read the latest profile object after profile storage is reloaded', () => {
+  let profiles = {};
+  const replies = [];
+  const commands = createChatRankingCommands({
+    getProfiles: () => profiles,
+    normalizeProfile: profile => profile,
+    say: message => replies.push(message)
+  });
+  profiles = { xpviewer: { level: 1, xp: 5, coins: 0, totalCatches: 0 } };
+  commands.levelTopCommand();
+  assert.match(replies[0], /xpviewer — 1 ур\\. \\(5\\/100 XP\\)/);
+});
