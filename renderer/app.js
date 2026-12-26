@@ -425,6 +425,9 @@ function renderLinkedChannels(channels){
 function applyPlatformState(state){
  if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();
  const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},vkBot=vk.botAccount||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
+ const connected=[!!tw.hasToken,!!kick.hasToken,!!vk.hasToken||!!vkBot.hasToken,!!youtube.hasToken,!!(goodgame.status==='receiving')].filter(Boolean).length;
+ $('platformConnectionCount').textContent=connected+' из 5 подключено';
+ $('platformConnectionSummary').textContent='Активные авторизации и источники чата: '+[tw.hasToken?'Twitch':null,kick.hasToken?'Kick':null,(vk.hasToken||vkBot.hasToken)?'VK Play Live':null,youtube.hasToken?'YouTube':null,goodgame.status==='receiving'?'GoodGame чат':null].filter(Boolean).join(', ').replace(/^$/,'пока нет');
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
  $('vkAccountStatus').textContent=vk.hasToken?'Владелец канала: токен сохранён · '+vk.channel:'Токен владельца канала не сохранён';
