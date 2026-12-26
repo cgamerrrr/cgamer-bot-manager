@@ -305,4 +305,4 @@ npm run build
 
 ---
 
-**Автор:** [CGamer](https://github.com/cgamerrrr) · **Лицензия:** [MIT](LICENSE) · **Версия:** 1.23.0 · **Статус:** Beta
+**Автор:** [CGamer](https://github.com/cgamerrrr) · **Лицензия:** [MIT](LICENSE) · **Версия:** 1.26.0 · **Статус:** Release Candidate
