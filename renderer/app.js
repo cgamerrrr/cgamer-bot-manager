@@ -422,8 +422,18 @@ function renderLinkedChannels(channels){
   row.append(info,remove);return row;
  }));
 }
+function renderPlatformSendTargets(){
+ const select=$('multiChatTarget'),send=$('multiChatSend'),status=$('multiChatSendStatus');
+ if(!select||!send||!status)return;
+ const previous=select.value;
+ const targets=(platformState?.connections||[]).filter(item=>item.status==='connected'&&item.capabilities?.chatWrite===true);
+ select.replaceChildren(...(targets.length?targets.map(item=>new Option((({twitch:'Twitch',kick:'Kick',youtube:'YouTube',goodgame:'GoodGame',vk:'VK Видео Live'})[item.platform]||item.platform)+' · '+(item.channel||item.id),item.id)): [new Option('Нет активных каналов для отправки','')]));
+ if(targets.some(item=>item.id===previous))select.value=previous;
+ send.disabled=platformBusy||!targets.length||!$('multiChatOutgoing').value.trim();
+ status.textContent=targets.length?'Доступно подключений для отправки: '+targets.length+'. Ответ будет отправлен только в выбранный канал.':'Нет активных подключений с поддержкой отправки.';
+}
 function applyPlatformState(state){
- if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();
+ if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();renderPlatformSendTargets();
  const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},vkBot=vk.botAccount||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
@@ -507,6 +517,10 @@ $('exportMultiChat').onclick=()=>{
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
 $('linkedChannels').addEventListener('click',event=>{const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));});
 $('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderPlatformChat();};
+ $('multiChatOutgoing').oninput=renderPlatformSendTargets;
+ $('multiChatTarget').onchange=renderPlatformSendTargets;
+ $('multiChatSend').onclick=()=>platformAction(()=>window.cgamer.platformChatSend({connectionId:$('multiChatTarget').value,text:$('multiChatOutgoing').value.trim()}),()=>{$('multiChatOutgoing').value='';renderPlatformSendTargets();});
+
 for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).onclick=()=>platformAction(()=>window.cgamer.platformLogout('twitch'));
 $('kickLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('kick'),()=>{$('kickToken').value='';});
 $('youtubeConnect').onclick=()=>platformAction(()=>window.cgamer.youtubeConnect({clientId:$('youtubeClientId').value.trim()}));
