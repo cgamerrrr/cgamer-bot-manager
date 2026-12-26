@@ -133,6 +133,43 @@ test('includes Twitch API validation details in subscription errors', async () =
   client.stop();
 });
 
+
+test('decodes Blob EventSub frames and refreshes keepalive deadline', async () => {
+  class FakeSocket {
+    static instance;
+    constructor() { this.listeners = {}; FakeSocket.instance = this; queueMicrotask(() => this.emit('open', {})); }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    close() { this.emit('close', {}); }
+  }
+  const timers = [];
+  const errors = [];
+  const client = createEventSubClient({
+    axios: { post: async () => ({ status: 202 }) },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket,
+    setTimeoutFn: (callback, delay) => { const timer = { callback, delay, cleared: false, unref() {} }; timers.push(timer); return timer; },
+    clearTimeoutFn: timer => { if (timer) timer.cleared = true; },
+    onError: error => errors.push(error.message)
+  });
+  client.start();
+  await new Promise(resolve => setImmediate(resolve));
+  const socket = FakeSocket.instance;
+  await socket.emit('message', { data: new Blob([JSON.stringify({
+    metadata: { message_type: 'session_welcome' },
+    payload: { session: { id: 'blob-session', keepalive_timeout_seconds: 30 } }
+  })]) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(timers.filter(timer => timer.delay === 30000 && !timer.cleared).length, 1);
+  await socket.emit('message', { data: new Blob([JSON.stringify({
+    metadata: { message_type: 'session_keepalive' }, payload: {}
+  })]) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(timers.filter(timer => timer.delay === 30000 && !timer.cleared).length, 1);
+  assert.deepEqual(errors, []);
+  client.stop();
+});
+
 test('starts every EventSub subscription concurrently inside Twitch welcome window', async () => {
   class FakeSocket {
     static instance;
