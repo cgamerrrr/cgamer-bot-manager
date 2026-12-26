@@ -463,6 +463,7 @@ safeHandle('kick-start',()=>platformRuntime.connect('kick:primary'));
 safeHandle('kick-stop',()=>platformRuntime.disconnect('kick:primary'));
 safeHandle('kick-subscribe',()=>platformAccounts.subscribe());
 safeHandle('kick-send',(_e,text)=>platformRuntime.send('kick:primary',text));
+safeHandle('platform-chat-send',(_e,input={})=>platformRuntime?.send(input.connectionId,input.text)||{ok:false,message:'Runtime платформ недоступен.'});
 safeHandle('platform-open',(_e,platform)=>{
  const urls={goodgame:'https://goodgame.ru/',kick:'https://kick.com/',vk:'https://live.vkvideo.ru/',kickDocs:'https://docs.kick.com/',vkDocs:'https://dev.live.vkvideo.ru/docs/',youtubeDocs:'https://developers.google.com/youtube/v3/live/getting-started'};
  if(!Object.hasOwn(urls,platform))return {ok:false,message:'Неизвестная платформа.'};
