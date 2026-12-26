@@ -5,7 +5,7 @@ const MAX_CONNECTION_ID = 120;
 const MAX_MESSAGE = 500;
 
 function clean(value, max) {
-  return typeof value === 'string' ? value.replace(/[\\x00-\\x1f\\x7f]/g, ' ').trim().slice(0, max) : '';
+  return typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max) : '';
 }
 
 function normalizeConnectionId(value) {
