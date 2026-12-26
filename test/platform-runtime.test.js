@@ -25,6 +25,26 @@ test('registers independent connections for several platforms', async () => {
   assert.equal(runtime.snapshot().filter(x => x.connected).length, 2);
 });
 
+test('cleans up an adapter when connect resolves after disconnect', async () => {
+  const runtime = createPlatformRuntime();
+  let finishConnect;
+  let disconnects = 0;
+  const slow = {
+    connect: () => new Promise(resolve => { finishConnect = resolve; }),
+    disconnect: async () => { disconnects += 1; },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'kick:slow', platform: 'kick', adapter: slow, capabilities: { chatRead: true, chatWrite: true } });
+  const connecting = runtime.connect('kick:slow');
+  await Promise.resolve();
+  await runtime.disconnect('kick:slow');
+  finishConnect({ ok: true, channel: 'late-channel' });
+  const result = await connecting;
+  assert.equal(result.ok, false);
+  assert.equal(runtime.snapshot()[0].connected, false);
+  assert.equal(disconnects, 2);
+});
+
 test('disconnecting one connection does not stop another', async () => {
   const runtime = createPlatformRuntime();
   const a = adapter(), b = adapter();
