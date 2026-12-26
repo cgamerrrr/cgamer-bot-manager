@@ -360,6 +360,10 @@ window.cgamer.initial().then(data => {
   renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderDailyStats(data.dailyStats||{});renderViewerAnalytics(data.viewerAnalytics||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
   $('appVersion').textContent = `Версия ${data.version}`;
   $('currentVersion').textContent = `Установленная версия: ${data.version}`;
+  const build = data.buildInfo || {};
+  $('currentBuild').textContent = build.buildNumber
+    ? `Сборка GitHub Actions: #${build.buildNumber} · commit ${build.commit || '—'}`
+    : 'Сборка: локальная или без метаданных';
   $('autoStartBot').checked = data.settings.autoStartBot;
   $('autoRestartBot').checked = data.settings.autoRestartBot !== false;
   $('launchAtLogin').checked = data.settings.launchAtLogin;
