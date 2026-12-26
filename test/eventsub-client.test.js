@@ -61,3 +61,41 @@ test('opens EventSub websocket, subscribes required event types and deduplicates
   assert.equal(received[0].payload.bits, 100);
   client.stop();
 });
+
+test('does not let an expired old-session keepalive close the migrated socket', async () => {
+  class FakeSocket {
+    static instances = [];
+    constructor(url) { this.url = url; this.listeners = {}; this.closed = false; FakeSocket.instances.push(this); queueMicrotask(() => this.emit('open', {})); }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    close() { this.closed = true; this.emit('close', {}); }
+  }
+  const timers = [];
+  const errors = [];
+  const client = createEventSubClient({
+    axios: { post: async () => ({ status: 202 }) },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket,
+    setTimeoutFn: (callback, delay) => { const timer = { callback, delay, cleared: false, unref() {} }; timers.push(timer); return timer; },
+    clearTimeoutFn: timer => { if (timer) timer.cleared = true; },
+    onError: error => errors.push(error.message)
+  });
+  client.start();
+  await new Promise(resolve => setImmediate(resolve));
+  const oldSocket = FakeSocket.instances[0];
+  oldSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'old-session', keepalive_timeout_seconds: 10 } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  const oldKeepalive = timers.find(timer => !timer.cleared && timer.delay === 10000);
+  assert.ok(oldKeepalive, 'old session keepalive timer should be armed');
+  oldSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_reconnect' }, payload: { session: { reconnect_url: 'wss://eventsub.wss.twitch.tv/ws?keepalive-test' } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  const newSocket = FakeSocket.instances[1];
+  assert.ok(newSocket, 'migration should create a new socket');
+  oldKeepalive.callback();
+  assert.equal(oldSocket.closed, true, 'expired old socket should be closed');
+  assert.equal(newSocket.closed, false, 'new migration socket must remain open');
+  newSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'new-session', keepalive_timeout_seconds: 10 } } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  client.stop();
+  assert.ok(errors.includes('EventSub keepalive timeout'));
+});
