@@ -59,5 +59,5 @@ test('rankings read the latest profile object after profile storage is reloaded'
   });
   profiles = { xpviewer: { level: 1, xp: 5, coins: 0, totalCatches: 0 } };
   commands.levelTopCommand();
-  assert.match(replies[0], /xpviewer — 1 ур\\. \\(5\\/100 XP\\)/);
+  assert.match(replies[0], /xpviewer — 1 ур\. \(5\/100 XP\)/);
 });
