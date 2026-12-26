@@ -327,3 +327,82 @@ html[data-theme=light] .btn.danger{background:#fff0f2;color:#9a263c;border-color
 @media(prefers-reduced-motion:reduce){
  .btn,.icon-button,.text-btn,.nav{transition:none}
 }
+
+
+/* v1.26.3 — deterministic desktop shell sizing and scroll containment */
+@media (min-width:761px){
+  html,body{width:100%;height:100%;min-height:100%;margin:0;overflow:hidden}
+  .app-shell{
+    display:grid;
+    grid-template-columns:235px minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+    align-items:stretch;
+    width:100%;
+    height:100vh;
+    min-height:0;
+    overflow:hidden;
+  }
+  .sidebar{
+    grid-column:1;
+    grid-row:1;
+    position:relative;
+    inset:auto;
+    align-self:stretch;
+    width:auto;
+    height:100%;
+    min-height:0;
+    max-height:100vh;
+    overflow-x:hidden;
+    overflow-y:auto;
+  }
+  .main{
+    grid-column:2;
+    grid-row:1;
+    align-self:stretch;
+    justify-self:stretch;
+    width:auto;
+    height:100%;
+    min-width:0;
+    min-height:0;
+    max-width:none;
+    margin:0;
+    padding:0 clamp(16px,2.8vw,40px) 28px;
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+  .topbar{position:relative;top:auto}
+}
+@media (min-width:761px) and (max-width:1000px){
+  .app-shell{grid-template-columns:190px minmax(0,1fr)}
+  .sidebar{width:auto}
+  .main{padding-inline:20px}
+}
+@media (max-width:760px){
+  html,body{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto}
+  .app-shell{
+    display:flex;
+    flex-direction:column;
+    width:100%;
+    height:auto;
+    min-height:100vh;
+    overflow:visible;
+  }
+  .sidebar{
+    position:relative;
+    inset:auto;
+    width:100%;
+    height:auto;
+    min-height:0;
+    max-height:none;
+    overflow:visible;
+  }
+  .main{
+    width:100%;
+    height:auto;
+    min-height:0;
+    max-width:none;
+    margin:0;
+    overflow:visible;
+  }
+}
