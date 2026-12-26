@@ -27,7 +27,12 @@ function normalizeMessage(platform, connectionId, input) {
     channel: clean(input.channel, 100),
     time: Number.isFinite(parsed) ? new Date(parsed).toISOString() : new Date().toISOString(),
     messageId: clean(input.messageId, 160) || null,
-    type: clean(input.type, 40) || 'chat.message'
+    type: clean(input.type, 40) || 'chat.message',
+    roles: {
+      moderator: input.roles?.moderator === true,
+      broadcaster: input.roles?.broadcaster === true,
+      owner: input.roles?.owner === true
+    }
   };
 }
 
