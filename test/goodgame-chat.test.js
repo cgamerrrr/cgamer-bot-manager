@@ -40,3 +40,31 @@ test('GoodGame guest chat joins the selected room and forwards only new matching
  assert.equal(events.length,1);assert.equal(events[0].text,'hello');
  manager.stop();assert.equal(manager.snapshot().status,'stopped');
 });
+
+
+test('GoodGame reconnects after socket error without waiting for a close event',()=>{
+ const handlers={};let retry=null;let created=0;
+ class MockSocket{
+  constructor(){this.readyState=0;this.listeners={};created++;handlers.socket=this;}
+  addEventListener(name,fn){this.listeners[name]=fn;}
+  send(){}
+  close(){this.closed=true;}
+  emit(name,data){this.listeners[name]?.(data);}
+ }
+ const manager=createGoodGameChat({
+  WebSocketImpl:MockSocket,
+  setTimeoutFn:fn=>{retry=fn;return 1;},
+  clearTimeoutFn:()=>{}
+ });
+ assert.equal(manager.start({channelId:'42'}).ok,true);
+ const first=handlers.socket;
+ first.emit('error');
+ assert.equal(first.closed,true);
+ assert.equal(manager.snapshot().status,'reconnecting');
+ assert.equal(manager.snapshot().lastError,'Ошибка соединения с сервером GoodGame.');
+ assert.equal(created,1);
+ retry();
+ assert.equal(created,2);
+ assert.equal(manager.snapshot().status,'connecting');
+ manager.stop();
+});
