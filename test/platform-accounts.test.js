@@ -9,7 +9,7 @@ function fixture(t){
  const {publicKey,privateKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
  const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).map(b=>b^123),decryptString:b=>Buffer.from(b).map(x=>x^123).toString()};
  const api={get:async(url,options)=>{calls.push({url,options});if(url.endsWith('/users'))return {data:{data:[{user_id:123,name:'my_kick'}]}};
-  if(url.endsWith('/token'))return {data:{data:{type:'user',expired_at:Math.floor(Date.now()/1000)+1000}}};
+  if(url.endsWith('/token'))return {data:{data:{type:'user',expired_at:Math.floor(Date.now()/1000)+1000}}};\n  if(url.endsWith('/current_user'))return {data:{data:{channels:[{channel:{nick:'my-vk'},stream:{video_id:'123456789'}}]}}};
   if(url.endsWith('/public-key'))return {data:{data:{public_key:publicKey.export({type:'spki',format:'pem'})}}};throw Error('unexpected');},
   post:async(url,input,options)=>{calls.push({url,input,options});return {data:{data:url.endsWith('/subscriptions')?[{subscription_id:'abc'}]:{is_sent:true}}};}};
  const options={axios:api,safeStorage:storage,file,onChat:e=>events.push(e),port:0};
@@ -24,7 +24,7 @@ const payload={broadcaster:{user_id:123,channel_slug:'my_kick'},sender:{user_id:
 test('account verification, encryption, independent logout and backup isolation',async t=>{
  const {manager,file,calls,options}=fixture(t);
  assert.equal((await manager.connect('kick',{token:'kick-secret-test'})).ok,true);
- assert.equal((await manager.connect('vk',{token:'vk-secret-test',channel:'my-vk'})).ok,true);
+ assert.equal((await manager.connect('vk',{token:'vk-secret-test',channel:'my-vk'})).ok,true);\n assert.equal(manager.snapshot().vk.videoId,'123456789');
  assert.doesNotMatch(fs.readFileSync(file,'utf8'),/kick-secret-test|vk-secret-test/);
  assert.doesNotMatch(JSON.stringify(manager.snapshot()),/encrypted|secret-test/);
  assert.doesNotMatch(JSON.stringify(safePreferences({platformAccounts:JSON.parse(fs.readFileSync(file))})),/encrypted|secret-test|platformAccounts/);
