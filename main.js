@@ -97,7 +97,7 @@ function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,u
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
 function publishIncomingChat(entry){
  const id=entry?.platform+':primary';
- if(platformRuntime){const accepted=platformRuntime.publish(id,entry);if(accepted)return;}
+ if(platformRuntime){platformRuntime.publish(id,entry);return;}
  publishChat(entry?.platform,entry);
 }
 function clearPlatformChat(platform){unifiedChat.clear(platform);chatBuffer=unifiedChat.list();if(win&&!win.isDestroyed())win.webContents.send('platform-chat-clear',platform);
@@ -433,8 +433,9 @@ safeHandle('platform-logout',async(_e,platform)=>{
  if(platform==='twitch'&&twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
  const confirm=await dialog.showMessageBox(win,{type:'warning',message:'Выйти из '+({twitch:'Twitch',kick:'Kick',vk:'VK Play Live · владелец канала','vk-bot':'VK Play Live · аккаунт бота',youtube:'YouTube'})[platform]+'?',detail:'Будет остановлено подключение этой платформы и удалён сохранённый локальный токен. Остальные настройки останутся. Токен на стороне сервиса отзывается отдельно.',buttons:['Отмена','Выйти'],defaultId:0,cancelId:0});
  if(confirm.response!==1)return {ok:false,message:'Выход отменён.'};
- if(platform==='goodgame'){goodGameChat.stop();clearPlatformChat('goodgame');return {ok:true,message:'Чат GoodGame остановлен.'};}
- if(platform==='youtube'){const result=youtubeAccounts.logout();if(result.ok)clearPlatformChat(platform);return result;}
+ if(platform==='goodgame'){await platformRuntime.disconnect('goodgame:primary');clearPlatformChat('goodgame');return {ok:true,message:'Чат GoodGame остановлен.'};}
+ if(platform==='youtube'){await platformRuntime.disconnect('youtube:primary');const result=youtubeAccounts.logout();if(result.ok)clearPlatformChat(platform);return result;}
+ if(platform==='kick')await platformRuntime.disconnect('kick:primary');
  if(platform!=='twitch'){const result=platformAccounts.logout(platform);if(result.ok)clearPlatformChat(platform==='vk-bot'?'vk':platform);return result;}
  if(twitchSigningOut)return {ok:false,message:'Выход уже выполняется.'};
  twitchSigningOut=true;
