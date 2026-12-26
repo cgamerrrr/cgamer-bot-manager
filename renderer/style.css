@@ -163,3 +163,16 @@ html[data-theme=light] .welcome h2 span,html[data-theme=light] .text-btn{color:#
 @media(max-width:700px){.multichat-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.multichat-toolbar{grid-template-columns:1fr 1fr}.multichat-search{grid-column:1/-1}.multichat-actions{grid-column:1/-1}.multichat-actions .btn{flex:1}.multi-chat-head{align-items:center}}
 @media(max-width:420px){.multichat-toolbar{grid-template-columns:1fr}.multichat-search,.multichat-actions{grid-column:auto}.multichat-actions{display:grid;grid-template-columns:1fr 1fr}.multi-chat-feed{padding:6px 9px}}
 html[data-theme=light] .multichat-toolbar,html[data-theme=light] .multichat-stat{background:var(--panel)}
+
+
+/* v1.26.1 layout correction: keep the content column inside the flex shell. */
+.app-shell{width:100%;align-items:stretch}
+.main{flex:1 1 0;width:auto;min-width:0;max-width:1600px;margin:0;padding-inline:clamp(18px,3vw,42px)}
+.command-grid{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.command-item{min-width:0;flex-wrap:nowrap;align-items:center}
+.command-item .check{flex:1 1 auto;min-width:0}
+.command-item>label:last-child{flex:0 0 92px;min-width:0}
+.command-item input[type=number],.command-item select{width:100%;max-width:100%}
+@media(max-width:1050px){.command-grid{grid-template-columns:1fr}.command-item{flex-wrap:wrap}.command-item>label:last-child{flex:1 1 110px}}
+@media(max-width:760px){.main{width:100%;max-width:none;padding-inline:18px}}
+@media(max-width:560px){.main{padding-inline:12px}}
