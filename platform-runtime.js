@@ -191,7 +191,20 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
   function shutdown() {
     if (shutdownPromise) return shutdownPromise;
     closed = true;
-    const disconnects = [...connections.keys()].map(disconnect);
+    // Shutdown must bypass the public disconnect() closed guard: mark every
+    // active adapter as disconnecting and drain accepted sends before teardown.
+    // Reuse an already-running disconnect so adapter teardown remains single-flight.
+    const disconnects = [...connections.values()].map(record => {
+      if (record.pendingDisconnect) return record.pendingDisconnect;
+      const operation = performDisconnect(record.id);
+      record.pendingDisconnect = operation;
+      operation.then(() => {
+        if (record.pendingDisconnect === operation) record.pendingDisconnect = null;
+      }, () => {
+        if (record.pendingDisconnect === operation) record.pendingDisconnect = null;
+      });
+      return operation;
+    });
     shutdownPromise = Promise.allSettled([...disconnects, ...pendingConnects]).then(() => undefined);
     return shutdownPromise;
   }
