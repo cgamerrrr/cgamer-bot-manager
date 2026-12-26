@@ -1157,203 +1157,233 @@ function isOnCooldown(username, command, cooldown = COMMAND_COOLDOWN) {
 // ОБРАБОТКА СООБЩЕНИЙ
 // ==================================================
 
-client.on('message', async (channel, tags, message, self) => {
-  if (self || isShuttingDown) return;
+// Командный движок принимает нормализованные сообщения; Twitch остаётся транспортным адаптером.
+const { createChatCommandEngine } = require('./chat-command-engine');
 
-  const username = String(tags.username || '').toLowerCase();
-
-  if (!username || username===BOT_USERNAME || IGNORED_USERS.has(username)) return;
-
-  const text = cleanText(message);
-
-  if (!text || text.length > 500) return;
-
-  if (String(channel).toLowerCase() !== TWITCH_CHANNEL.toLowerCase()) {
-    return;
-  }
-
-  // Apply local moderation before metrics, chat forwarding, XP and translation.
-  if(!automation.chat(username,text,tags))return;
-  metric('messages');
-  if(!participantNames.has(username)){participantNames.add(username);if(participantNames.size>50000)participantNames.delete(participantNames.values().next().value);stats.participants=participantNames.size;}
-  if(process.connected)process.send({type:'chat',entry:{username,text,channel:String(channel).replace(/^#/,'')}},()=>{});
-  // Опыт начисляется только за обычные сообщения, не чаще одного раза в минуту.
-  if (!text.startsWith('!')) {
-    awardChatXP(username);
-    translator.auto({ username, text, tags, self }).catch(error => {
-      console.error('Ошибка автоперевода.');
-    });
-
-    return;
-  }
-
-  const parts = text.split(/\s+/);
-  const command = parts[0].toLowerCase();
-  const args = parts.slice(1);
-
-  if(automation.command(command,username,tags,args))return;
-  const policy=commandPolicy(command,runtime);
-  if (!policy?.enabled || !automation.permits(policy.key,tags,username) || isOnCooldown(username, policy.key, policy.cooldown)) return;
-  metric('commands');
-
-  try {
-    switch (command) {
-      case '!помощь':
-      case '!help':
-        helpCommand();
-        break;
-
-      case '!профиль':
-      case '!profile':
-        profileCommand(username);
-        break;
-
-      case '!баланс':
-      case '!balance':
-        balanceCommand(username);
-        break;
-
-      case '!перевести':
-      case '!pay':
-        if (args.length < 2) {
-          say(`@${username}, пример: !перевести viewer 100`);
-        } else {
-          transferCommand(username, args[0], args[1]);
-        }
-        break;
-
-      case '!история':
-      case '!history':
-        economyHistoryCommand(username);
-        break;
-
-      case '!рыбалка':
-      case '!рыба':
-      case '!fish':
-        fishCommand(username);
-        break;
-
-      case '!ежедневно':
-      case '!daily':
-        dailyCommand(username);
-        break;
-
-      case '!магазин':
-      case '!shop':
-        shopCommand();
-        break;
-
-      case '!награды':
-      case '!rewards':
-        rewardListCommand(username);
-        break;
-
-      case '!добавитьнаграду':
-      case '!addreward':
-        addRewardCommand(username, tags, args);
-        break;
-
-      case '!удалитьнаграду':
-      case '!delreward':
-        removeRewardCommand(username, tags, args[0]);
-        break;
-
-      case '!заказать':
-      case '!redeem':
-        redeemRewardCommand(username, args[0]);
-        break;
-
-      case '!моинаграды':
-      case '!myrewards':
-        myRewardsCommand(username);
-        break;
-
-      case '!купить':
-      case '!buy':
-        if (!args[0]) {
-          say(`@${username}, напиши !купить улучшенная или !купить золотая.`);
-        } else {
-          buyRodCommand(username, args.join(' '));
-        }
-        break;
-
-      case '!топ':
-      case '!top':
-        topCommand();
-        break;
-
-      case '!топуровней':
-      case '!leveltop':
-        levelTopCommand();
-        break;
-
-      case '!топрыбаки':
-      case '!fishtop':
-        fishTopCommand();
-        break;
-
-      case '!погода':
-      case '!weather':
-        await weatherCommand(username, args.join(' '));
-        break;
-
-      case '!время':
-      case '!time':
-        timeCommand(username, args.join(' '));
-        break;
-
-      case '!курс':
-      case '!rate':
-        if (!args[0]) {
-          say(`@${username}, пример: !курс USD`);
-        } else {
-          await currencyCommand(username, args[0]);
-        }
-        break;
-
-      case '!конверт':
-      case '!money':
-        if (args.length < 2) {
-          say(`@${username}, пример: !конверт 100 USD`);
-        } else {
-          await convertCommand(username, args[0], args[1]);
-        }
-        break;
-
-      case '!перевод':
-      case '!translate':
-        if (!args.length) {
-          say(`@${username}, пример: !перевод Hello, how are you?`);
-        } else {
-          await manualTranslateCommand(username, args.join(' '));
-        }
-        break;
-
-      case '!на':
-        if (args.length < 2) {
-          say(`@${username}, пример: !на английский Привет, как дела?`);
-        } else {
-          const parsed = parseLanguageAndText(args);
-
-          if (!parsed || !parsed.message) {
-            say(`@${username}, пример: !на английский язык Привет, как дела?`);
-          } else {
-            await translateFromRussianCommand(
-              username,
-              parsed.language,
-              parsed.message
-            );
-          }
-        }
-        break;
-
-      default:
-        break;
+function twitchTags(message) {
+  return {
+    username: message.username,
+    mod: message.roles.moderator,
+    badges: {
+      moderator: message.roles.moderator ? '1' : undefined,
+      broadcaster: message.roles.broadcaster ? '1' : undefined
     }
+  };
+}
+
+async function dispatchTwitchCommand({ username, command, args, roles }) {
+  const tags = twitchTags({ username, roles });
+  try {
+  switch (command) {
+    case '!помощь':
+    case '!help':
+      helpCommand();
+      break;
+
+    case '!профиль':
+    case '!profile':
+      profileCommand(username);
+      break;
+
+    case '!баланс':
+    case '!balance':
+      balanceCommand(username);
+      break;
+
+    case '!перевести':
+    case '!pay':
+      if (args.length < 2) {
+        say(`@${username}, пример: !перевести viewer 100`);
+      } else {
+        transferCommand(username, args[0], args[1]);
+      }
+      break;
+
+    case '!история':
+    case '!history':
+      economyHistoryCommand(username);
+      break;
+
+    case '!рыбалка':
+    case '!рыба':
+    case '!fish':
+      fishCommand(username);
+      break;
+
+    case '!ежедневно':
+    case '!daily':
+      dailyCommand(username);
+      break;
+
+    case '!магазин':
+    case '!shop':
+      shopCommand();
+      break;
+
+    case '!награды':
+    case '!rewards':
+      rewardListCommand(username);
+      break;
+
+    case '!добавитьнаграду':
+    case '!addreward':
+      addRewardCommand(username, tags, args);
+      break;
+
+    case '!удалитьнаграду':
+    case '!delreward':
+      removeRewardCommand(username, tags, args[0]);
+      break;
+
+    case '!заказать':
+    case '!redeem':
+      redeemRewardCommand(username, args[0]);
+      break;
+
+    case '!моинаграды':
+    case '!myrewards':
+      myRewardsCommand(username);
+      break;
+
+    case '!купить':
+    case '!buy':
+      if (!args[0]) {
+        say(`@${username}, напиши !купить улучшенная или !купить золотая.`);
+      } else {
+        buyRodCommand(username, args.join(' '));
+      }
+      break;
+
+    case '!топ':
+    case '!top':
+      topCommand();
+      break;
+
+    case '!топуровней':
+    case '!leveltop':
+      levelTopCommand();
+      break;
+
+    case '!топрыбаки':
+    case '!fishtop':
+      fishTopCommand();
+      break;
+
+    case '!погода':
+    case '!weather':
+      await weatherCommand(username, args.join(' '));
+      break;
+
+    case '!время':
+    case '!time':
+      timeCommand(username, args.join(' '));
+      break;
+
+    case '!курс':
+    case '!rate':
+      if (!args[0]) {
+        say(`@${username}, пример: !курс USD`);
+      } else {
+        await currencyCommand(username, args[0]);
+      }
+      break;
+
+    case '!конверт':
+    case '!money':
+      if (args.length < 2) {
+        say(`@${username}, пример: !конверт 100 USD`);
+      } else {
+        await convertCommand(username, args[0], args[1]);
+      }
+      break;
+
+    case '!перевод':
+    case '!translate':
+      if (!args.length) {
+        say(`@${username}, пример: !перевод Hello, how are you?`);
+      } else {
+        await manualTranslateCommand(username, args.join(' '));
+      }
+      break;
+
+    case '!на':
+      if (args.length < 2) {
+        say(`@${username}, пример: !на английский Привет, как дела?`);
+      } else {
+        const parsed = parseLanguageAndText(args);
+
+        if (!parsed || !parsed.message) {
+          say(`@${username}, пример: !на английский язык Привет, как дела?`);
+        } else {
+          await translateFromRussianCommand(
+            username,
+            parsed.language,
+            parsed.message
+          );
+        }
+      }
+      break;
+
+    default:
+      break;
+  }
 
   } catch (error) {
     console.error("Не удалось выполнить команду.");
   }
+}
+
+const chatCommandEngine = createChatCommandEngine({
+  ignoredUsers: [...IGNORED_USERS, BOT_USERNAME],
+  moderate: message => automation.chat(message.username, message.text, twitchTags(message)),
+  onChat: message => {
+    metric('messages');
+    if (!participantNames.has(message.username)) {
+      participantNames.add(message.username);
+      if (participantNames.size > 50000) participantNames.delete(participantNames.values().next().value);
+      stats.participants = participantNames.size;
+    }
+    if (process.connected) process.send({
+      type: 'chat',
+      entry: { username: message.username, text: message.text, channel: message.channel }
+    }, () => {});
+  },
+  onOrdinaryMessage: message => {
+    awardChatXP(message.username);
+    translator.auto({
+      username: message.username,
+      text: message.text,
+      tags: twitchTags(message),
+      self: false
+    }).catch(() => console.error('Ошибка автоперевода.'));
+  },
+  beforeCommand: (message, command, args) =>
+    automation.command(command, message.username, twitchTags(message), args),
+  policyFor: command => commandPolicy(command, runtime),
+  permits: (key, message) => automation.permits(key, twitchTags(message), message.username),
+  isOnCooldown,
+  onMetric: metric,
+  onCommand: dispatchTwitchCommand
+});
+
+client.on('message', (channel, tags, message, self) => {
+  if (self || isShuttingDown) return;
+  const username = String(tags.username || '').toLowerCase();
+  const text = cleanText(message);
+  if (!username || !text || text.length > 500) return;
+  if (String(channel).toLowerCase() !== TWITCH_CHANNEL.toLowerCase()) return;
+
+  void chatCommandEngine.handle({
+    platform: 'twitch',
+    connectionId: 'twitch:primary',
+    username,
+    text,
+    channel: String(channel).replace(/^#/, ''),
+    roles: {
+      moderator: tags.mod === true || tags.badges?.moderator === '1',
+      broadcaster: tags.badges?.broadcaster === '1'
+    }
+  }).catch(() => console.error('Ошибка обработки сообщения Twitch.'));
 });
 
 // ==================================================
