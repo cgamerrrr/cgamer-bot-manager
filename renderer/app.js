@@ -424,10 +424,11 @@ function renderLinkedChannels(channels){
 }
 function applyPlatformState(state){
  if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();
- const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
+ const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},vkBot=vk.botAccount||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('kickAccountStatus').textContent=kick.hasToken?'Привязан: '+kick.username+' · ID '+kick.targetId:'Аккаунт не подключён';
- $('vkAccountStatus').textContent=vk.hasToken?'API-токен сохранён · '+vk.channel:'Токен не сохранён';
+ $('vkAccountStatus').textContent=vk.hasToken?'Владелец канала: токен сохранён · '+vk.channel:'Токен владельца канала не сохранён';
+ $('vkBotAccountStatus').textContent=vkBot.hasToken?'Аккаунт-бот: токен сохранён · '+vkBot.channel:'Токен аккаунта-бота не сохранён';
  $('goodgameStatus').textContent=({connecting:'Подключение к серверу GoodGame…',joining:'Входим в публичный чат…',receiving:'Получение сообщений активно (только чтение).',reconnecting:'Связь потеряна. Автоматическое переподключение…',error:goodgame.lastError||'Ошибка подключения GoodGame.',stopped:'Чат не подключён.'})[goodgame.status]||'Чат не подключён.';
  $('goodgameStop').disabled=platformBusy||!goodgame.status||goodgame.status==='stopped';
  $('goodgameStart').disabled=platformBusy||['connecting','joining','receiving','reconnecting'].includes(goodgame.status);
@@ -441,6 +442,8 @@ function applyPlatformState(state){
  for(const id of ['twitchLogout','twitchLogoutSettings'])$(id).disabled=platformBusy||!tw.hasToken;
  $('kickConnect').disabled=platformBusy||['waiting','receiving'].includes(kick.listenerStatus);
  $('vkConnect').disabled=platformBusy;
+ $('vkBotConnect').disabled=platformBusy;
+ $('vkBotLogout').disabled=platformBusy||!vkBot.hasToken;
  $('youtubeConnect').disabled=platformBusy||youtube.hasToken||youtube.authStatus==='pending';
  $('youtubeLogout').disabled=platformBusy||!youtube.hasToken;
  $('youtubeChatStart').disabled=platformBusy||!youtube.hasToken||['waiting','receiving'].includes(youtube.chatStatus);
@@ -513,6 +516,8 @@ $('youtubeChatStop').onclick=()=>platformAction(()=>window.cgamer.youtubeChatSto
 $('youtubeChatSend').onclick=()=>platformAction(()=>window.cgamer.youtubeChatSend($('youtubeOutgoing').value),()=>{$('youtubeOutgoing').value='';});
 $('youtubeDocs').onclick=()=>platformAction(()=>window.cgamer.platformOpen('youtubeDocs'));
 $('vkLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('vk'),()=>{$('vkToken').value='';});
+ $('vkBotConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'vk-bot',token:$('vkBotToken').value.trim(),channel:$('vkBotChannel').value.trim()}),()=>{$('vkBotToken').value='';});
+ $('vkBotLogout').onclick=()=>platformAction(()=>window.cgamer.platformLogout('vk-bot'),()=>{$('vkBotToken').value='';});
 $('kickConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'kick',token:$('kickToken').value.trim()}),()=>{$('kickToken').value='';});
 $('vkConnect').onclick=()=>platformAction(()=>window.cgamer.platformConnect({platform:'vk',token:$('vkToken').value.trim(),channel:$('vkChannel').value.trim()}),()=>{$('vkToken').value='';});
 for(const [id,platform] of [['kickDocs','kickDocs'],['vkDocs','vkDocs'],['kickOpen','kick'],['vkOpen','vk']])$(id).onclick=()=>platformAction(()=>window.cgamer.platformOpen(platform));
