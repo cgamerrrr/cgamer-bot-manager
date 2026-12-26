@@ -31,7 +31,8 @@ function normalizeMessage(platform, connectionId, input) {
     roles: {
       moderator: input.roles?.moderator === true,
       broadcaster: input.roles?.broadcaster === true,
-      owner: input.roles?.owner === true
+      owner: input.roles?.owner === true,
+      subscriber: input.roles?.subscriber === true
     },
   };
 }
