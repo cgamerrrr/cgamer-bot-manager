@@ -17,7 +17,7 @@ function verifyKick(headers,body,key,now=Date.now()){
  try{return crypto.verify('RSA-SHA256',Buffer.concat([Buffer.from(eventId+'.'+timestamp+'.'),body]),key,Buffer.from(sig,'base64'));}catch{return false;}
 }
 function parseKick(body,target){if(!target||id(body?.broadcaster?.user_id)!==target)return null;return normalChat('kick',{username:body.sender?.username,text:body.content,channel:body.broadcaster?.channel_slug||String(target),roles:{moderator:body.sender?.is_moderator===true,broadcaster:body.sender?.is_broadcaster===true,owner:body.sender?.is_broadcaster===true,subscriber:body.sender?.is_subscriber===true}});}
-function videoIdFromCurrentUser(response,channel){const wanted=channelName(channel).toLowerCase();if(!wanted)return '';for(const item of Array.isArray(response?.data?.channels)?response.data.channels:[]){const owner=item?.channel||item;if(channelName(owner?.nick).toLowerCase()!==wanted)continue;const streams=[item?.stream,...(Array.isArray(item?.streams)?item.streams:[]),owner?.stream].filter(Boolean);for(const stream of streams){const value=String(stream?.video_id||'');if(/^\d{1,30}$/.test(value))return value;}}return '';}
+function videoIdFromOnlineChannels(response,channel){const wanted=channelName(channel).toLowerCase();if(!wanted)return '';for(const item of Array.isArray(response?.data?.channels)?response.data.channels:[]){const owner=item?.channel||item;if(channelName(owner?.nick).toLowerCase()!==wanted)continue;const streams=[item?.stream,...(Array.isArray(item?.streams)?item.streams:[]),owner?.stream].filter(Boolean);for(const stream of streams){const value=String(stream?.video_id||'');if(/^\d{1,30}$/.test(value))return value;}}return '';}
 function publicAccount(account){return {hasToken:!!account?.encrypted,username:clean(account?.username,70),channel:clean(account?.channel,80),targetId:id(account?.targetId),videoId:clean(account?.videoId,30)};}
 function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=()=>{},onSecret=()=>{},port=WEBHOOK_PORT,now=Date.now}){
  let records={};let server=null,active=false,busy=false,closed=false,lastSend=-Infinity,listenerStatus='stopped';const seen=new Map();
@@ -45,7 +45,7 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
     const info=response.data?.data;
     if(!info||typeof info.type!=='string'||!Number.isFinite(Number(info.expired_at))||Number(info.expired_at)<=now()/1000)return {ok:false,message:'VK не подтвердил действующий API-токен.'};
     username='API: '+clean(info.type,30);
-    try{const current=await axios.get(VK+'/current_user',requestOptions(token));videoId=videoIdFromCurrentUser(current.data,channel);}catch{/* Current-user metadata is optional; token validation remains authoritative. */}
+    try{const current=await axios.get(VK+'/catalog/online_channels?limit=200&offset=0',requestOptions(token));videoId=videoIdFromOnlineChannels(current.data,channel);}catch{/* Current-user metadata is optional; token validation remains authoritative. */}
    }
    if(closed)return {ok:false,message:'Менеджер завершает работу.'};
    const encrypted=safeStorage.encryptString(token).toString('base64');
@@ -123,4 +123,4 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
  function shutdown(){closed=true;stop();}
  load();return {snapshot,connect,logout,start,stop,send,subscribe,shutdown};
 }
-module.exports={createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromCurrentUser,WEBHOOK_PORT,WEBHOOK_PATH,channelName};
+module.exports={createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromOnlineChannels,WEBHOOK_PORT,WEBHOOK_PATH,channelName};
