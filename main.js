@@ -703,7 +703,9 @@ app.whenReady().then(() => {
   goodGameChat=createGoodGameChat({onChat:publishIncomingChat,onChange:publishPlatforms});
   platformRuntime=createPlatformRuntime({
     onMessage:entry=>{
-       if(entry.platform!=='twitch')publishChat(entry.platform,entry);
+       // Every platform, including Twitch, must enter the same unified chat
+       // store before the message is forwarded to the shared command engine.
+       publishChat(entry.platform,entry);
        if(bot?.connected)bot.send({type:'platform-chat-message',entry},()=>{});
      },
     onChange:()=>publishPlatforms()
