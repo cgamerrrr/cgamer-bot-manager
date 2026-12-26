@@ -7,7 +7,7 @@ const MAX_CHANNEL_LENGTH = 100;
 
 function clean(value, max) {
   return typeof value === 'string'
-    ? value.replace(/[\\x00-\\x1f\\x7f]/g, ' ').trim().slice(0, max)
+    ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max)
     : '';
 }
 
@@ -64,7 +64,7 @@ function createChatCommandEngine(options = {}) {
       return { status: 'message', message };
     }
 
-    const [rawCommand, ...args] = message.text.split(/\\s+/);
+    const [rawCommand, ...args] = message.text.split(/\s+/);
     const command = rawCommand.toLowerCase();
     if (await callbacks.beforeCommand(message, command, args)) return { status: 'handled', message, command };
 
