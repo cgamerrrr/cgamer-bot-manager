@@ -19,7 +19,7 @@ test('normalizes platform identity and trusted role flags', () => {
   assert.equal(message.username, 'viewer');
   assert.equal(message.platform, 'kick');
   assert.equal(message.connectionId, 'kick:primary');
-  assert.deepEqual(message.roles, { moderator: true, broadcaster: false, owner: false });
+  assert.deepEqual(message.roles, { moderator: true, broadcaster: false, owner: false, subscriber: false });
   assert.equal(Object.isFrozen(message), true);
 });
 
