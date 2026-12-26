@@ -116,6 +116,13 @@ test('VK online channel lookup paginates the official catalog with a bounded sca
  assert.equal(await findVideoIdInOnlineChannels(axios,'test-token','TARGET-CHANNEL'),'987654321');
  assert.deepEqual(offsets,[0,200]);
 });
+test('VK online channel lookup respects the official is_last pagination marker',async()=>{
+ const offsets=[];
+ const fullPage=Array.from({length:200},(_,i)=>({channel:{nick:'channel-'+i},stream:{video_id:String(i+1)}}));
+ const axios={get:async url=>{offsets.push(Number(new URL(url).searchParams.get('offset')));return {data:{data:{channels:fullPage,extra:{is_last:true,offset:0}}}};}};
+ assert.equal(await findVideoIdInOnlineChannels(axios,'test-token','missing'),'');
+ assert.deepEqual(offsets,[0]);
+});
 test('VK online channel lookup stops on a short page when no channel matches',async()=>{
  const offsets=[];
  const axios={get:async url=>{offsets.push(Number(new URL(url).searchParams.get('offset')));return {data:{data:{channels:[{channel:{nick:'other'},stream:{video_id:'123'}}]}}};}};
