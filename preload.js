@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   kickStop: ()=>ipcRenderer.invoke('kick-stop'),
   kickSubscribe: ()=>ipcRenderer.invoke('kick-subscribe'),
   kickSend: text=>ipcRenderer.invoke('kick-send',text),
+  platformChatSend: input=>ipcRenderer.invoke('platform-chat-send',input),
   onPlatformState: cb=>ipcRenderer.on('platform-state',(_e,v)=>cb(v)),
   onPlatformChat: cb=>ipcRenderer.on('platform-chat',(_e,v)=>cb(v)),
   onPlatformChatClear: cb=>ipcRenderer.on('platform-chat-clear',(_e,v)=>cb(v)),
