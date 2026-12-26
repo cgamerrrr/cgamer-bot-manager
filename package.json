@@ -79,7 +79,8 @@
       "chat-game-reward-commands.js",
       "chat-ranking-commands.js",
       "chat-utility-commands.js",
-      "chat-translation-commands.js"
+      "chat-translation-commands.js",
+      "twitch-chat-adapter.js"
     ],
     "win": {
       "target": [
