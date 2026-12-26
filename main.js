@@ -277,7 +277,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
   if (!isAutomaticRestart) restartAttempt = 0;
   twitchConnected = false;
   connectionState='connecting';roomJoined=false;metrics={};lastMetricSample=null;sendMetrics();refreshSecrets();
-  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, TWITCH_EVENTSUB_OAUTH: eventSubToken, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1',
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TWITCH_OAUTH: token, TWITCH_EVENTSUB_OAUTH: eventSubToken, TWITCH_EVENTSUB_USERNAME: settings.activeEventSubUsername||settings.twitchChannel, DATA_FILE: profilesPath, PORT: '0', HOST: '127.0.0.1',
     CGAMER_AUTO_TRANSLATE: String(settings.translationEnabled),
     CGAMER_TRANSLATION_TARGET: settings.translationTarget,
     CGAMER_PLATFORM_RUNTIME_BRIDGE:'true',
@@ -627,7 +627,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
     const required=['channel:read:subscriptions','bits:read','moderator:read:followers'];
     const missing=required.filter(scope=>!valid.scopes?.includes(scope));
     if(missing.length)return {ok:false,message:'Twitch не выдал необходимые разрешения: '+missing.join(', ')+'. Повтори подключение и подтверди все разрешения.'};
-    const previous=settings;const username=String(valid.login).toLowerCase();const accessEncrypted=encryptSecret(access),refreshEncrypted=encryptSecret(a.refresh_token);const accounts=(settings.eventsubAccounts||[]).filter(x=>String(x.username).toLowerCase()!==username);accounts.push({username,accessEncrypted,refreshEncrypted});settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:username,twitchChannel:username,eventsubOAuthEncrypted:accessEncrypted,eventsubOAuthRefreshEncrypted:refreshEncrypted};
+    const previous=settings;const username=String(valid.login).toLowerCase();const accessEncrypted=encryptSecret(access),refreshEncrypted=encryptSecret(a.refresh_token);const accounts=(settings.eventsubAccounts||[]).filter(x=>String(x.username).toLowerCase()!==username);accounts.push({username,accessEncrypted,refreshEncrypted});settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:username,eventsubOAuthEncrypted:accessEncrypted,eventsubOAuthRefreshEncrypted:refreshEncrypted};
     try{saveSettings();refreshSecrets();publishPlatforms();}catch(e){settings=previous;throw e;}
     if(win&&!win.isDestroyed())win.webContents.send('twitch-eventsub-device-code',{complete:true});
     log('info','OAuth EventSub сохранён для '+username+'. Аккаунт добавлен в список; чат-бот не изменён.');
@@ -642,7 +642,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
 safeHandle('twitch-eventsub-select',async(_e,username)=>{
  const selected=String(username||'').trim().toLowerCase();if(!/^[a-z0-9_]{1,25}$/.test(selected))return {ok:false,message:'Некорректный логин Twitch.'};
  const account=(settings.eventsubAccounts||[]).find(x=>String(x.username).toLowerCase()===selected);if(!account)return {ok:false,message:'Этот Twitch-аккаунт ещё не подключён.'};
- const previous=settings;settings={...settings,activeEventSubUsername:selected,twitchChannel:selected,eventsubOAuthEncrypted:account.accessEncrypted,eventsubOAuthRefreshEncrypted:account.refreshEncrypted||''};
+ const previous=settings;settings={...settings,activeEventSubUsername:selected,eventsubOAuthEncrypted:account.accessEncrypted,eventsubOAuthRefreshEncrypted:account.refreshEncrypted||''};
  try{saveSettings();refreshSecrets();publishPlatforms();}catch{settings=previous;return {ok:false,message:'Не удалось сохранить выбранный аккаунт.'};}
  if(bot?.connected)log('info','Выбран EventSub-аккаунт '+selected+'. Перезапусти бота для применения.');
  return {ok:true,username:selected,message:'Активный аккаунт EventSub: '+selected+'. Перезапусти бота для применения.'};
@@ -650,7 +650,7 @@ safeHandle('twitch-eventsub-select',async(_e,username)=>{
 safeHandle('twitch-eventsub-logout',async()=>{
  const selected=String(settings.activeEventSubUsername||'').toLowerCase();if(!selected)return {ok:true,message:'Нет выбранного аккаунта EventSub.'};
  const previous=settings;const accounts=(settings.eventsubAccounts||[]).filter(x=>String(x.username).toLowerCase()!==selected);const next=accounts[0]||null;
- settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:next?.username||'',twitchChannel:next?.username||settings.twitchChannel,eventsubOAuthEncrypted:next?.accessEncrypted||'',eventsubOAuthRefreshEncrypted:next?.refreshEncrypted||''};
+ settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:next?.username||'',eventsubOAuthEncrypted:next?.accessEncrypted||'',eventsubOAuthRefreshEncrypted:next?.refreshEncrypted||''};
  try{saveSettings();refreshSecrets();publishPlatforms();}catch{settings=previous;return {ok:false,message:'Не удалось удалить аккаунт EventSub.'};}
  log('info','Удалён EventSub-аккаунт '+selected+'. Остальные аккаунты сохранены.');
  return {ok:true,username:settings.activeEventSubUsername,message:next?'Аккаунт '+selected+' удалён. Выбран '+next.username+'. Перезапусти бота.':'Аккаунт '+selected+' удалён. Других аккаунтов EventSub нет.'};
