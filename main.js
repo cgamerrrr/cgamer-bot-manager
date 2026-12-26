@@ -289,8 +289,12 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
       if(child!==bot)return;
       if(message?.type==='chat'){if(!stoppingByUser&&!twitchSigningOut)publishChat('twitch',message.entry);return;}
        if(message?.type==='platform-chat-send'){
+        const requestId=String(message.requestId||'').slice(0,40);
         const connectionId=String(message.connectionId||'').slice(0,120),text=String(message.text||'').slice(0,500);
-        if(platformRuntime&&connectionId&&text)void platformRuntime.send(connectionId,text);
+        if(!/^[0-9]{1,40}$/.test(requestId))return;
+        Promise.resolve(platformRuntime&&connectionId&&text?platformRuntime.send(connectionId,text):{ok:false})
+         .then(result=>{if(child===bot&&child.connected)child.send({type:'platform-chat-send-result',requestId,ok:result?.ok===true},()=>{});})
+         .catch(()=>{if(child===bot&&child.connected)child.send({type:'platform-chat-send-result',requestId,ok:false},()=>{});});
         return;
        }
       if(message?.type==='twitch-event'){const event=normalizeTwitchEvent(message.event?.type,message.event?.payload);if(event){try{const totals=recordTwitchEvent(path.join(dataDir,'stream-statistics.json'),event);if(totals)emitManagerEvent('twitch.analytics.updated',totals);}catch{log('warn','Не удалось сохранить статистику событий Twitch.');}emitManagerEvent(event.type,event.payload);}return;}
