@@ -721,10 +721,7 @@ app.whenReady().then(() => {
 app.on('before-quit', e => {
  if(quitReady){app.quit();return;}
  e.preventDefault();
- if(quitting){
-  try{flushJournal();flushManagerEvents();}finally{quitReady=true;app.quit();}
-  return;
- }
+ if(quitting)return;
  quitting=true;
  let shutdownFinished=false;
  const finishShutdown=()=>{
@@ -735,12 +732,18 @@ app.on('before-quit', e => {
   quitReady=true;app.quit();
  };
  const shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},8000);
- try{platformRuntime?.shutdown();}catch{}
- try{platformAccounts?.shutdown();}catch{}
- try{youtubeAccounts?.shutdown();}catch{}
- try{goodGameChat?.shutdown();}catch{}
+ const shutdownTasks=[];
+ for(const shutdown of [
+  ()=>platformRuntime?.shutdown(),
+  ()=>platformAccounts?.shutdown(),
+  ()=>youtubeAccounts?.shutdown(),
+  ()=>goodGameChat?.shutdown()
+ ]){
+  try{shutdownTasks.push(Promise.resolve(shutdown()));}catch{}
+ }
  stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);
  try{updates.stop();}catch{}
- stopAndWait().catch(()=>{try{bot?.kill();}catch{}}).finally(finishShutdown);
+ const botShutdown=stopAndWait().catch(()=>{try{bot?.kill();}catch{}});
+ Promise.allSettled([...shutdownTasks,botShutdown]).finally(finishShutdown);
 });}
 app.on('window-all-closed', () => {});
