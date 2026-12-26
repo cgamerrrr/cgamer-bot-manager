@@ -288,6 +288,11 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     child.on('message', message => {
       if(child!==bot)return;
       if(message?.type==='chat'){if(!stoppingByUser&&!twitchSigningOut)publishChat('twitch',message.entry);return;}
+       if(message?.type==='platform-chat-send'){
+        const connectionId=String(message.connectionId||'').slice(0,120),text=String(message.text||'').slice(0,500);
+        if(platformRuntime&&connectionId&&text)void platformRuntime.send(connectionId,text);
+        return;
+       }
       if(message?.type==='twitch-event'){const event=normalizeTwitchEvent(message.event?.type,message.event?.payload);if(event){try{const totals=recordTwitchEvent(path.join(dataDir,'stream-statistics.json'),event);if(totals)emitManagerEvent('twitch.analytics.updated',totals);}catch{log('warn','Не удалось сохранить статистику событий Twitch.');}emitManagerEvent(event.type,event.payload);}return;}
       if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;try{recordMetricSample(path.join(dataDir,'stream-statistics.json'),metrics,lastMetricSample||{});lastMetricSample={...metrics};}catch{log('warn','Не удалось сохранить дневную статистику.');}sendMetrics();return;}
       if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
@@ -660,7 +665,10 @@ app.whenReady().then(() => {
   youtubeAccounts=createYouTubeAccounts({axios,safeStorage,file:path.join(dataDir,'youtube-account.json'),onChat:publishIncomingChat,onChange:publishPlatforms,openExternal:url=>shell.openExternal(url)});
   goodGameChat=createGoodGameChat({onChat:publishIncomingChat,onChange:publishPlatforms});
   platformRuntime=createPlatformRuntime({
-    onMessage:entry=>publishChat(entry.platform,entry),
+    onMessage:entry=>{
+       publishChat(entry.platform,entry);
+       if(bot?.connected)bot.send({type:'platform-chat-message',entry},()=>{});
+     },
     onChange:()=>publishPlatforms()
   });
   platformRuntime.register({id:'kick:primary',platform:'kick',adapter:{connect:()=>platformAccounts.start(),disconnect:()=>platformAccounts.stop(),send:text=>platformAccounts.send(text)},capabilities:{chatRead:true,chatWrite:true}});
