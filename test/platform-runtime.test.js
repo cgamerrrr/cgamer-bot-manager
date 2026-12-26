@@ -330,3 +330,34 @@ test('recovers a connection after adapter disconnect fails', async () => {
   assert.equal(disconnectAttempts, 2);
   assert.equal(runtime.snapshot()[0].status, 'disconnected');
 });
+
+
+test('recovers a connection after adapter connect throws', async () => {
+  const runtime = createPlatformRuntime();
+  let connectAttempts = 0;
+  let disconnectAttempts = 0;
+  const flaky = {
+    connect: async () => {
+      connectAttempts += 1;
+      if (connectAttempts === 1) throw new Error('temporary connection failure');
+      return { ok: true, channel: 'recovered-channel' };
+    },
+    disconnect: async () => { disconnectAttempts += 1; },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'twitch:connect-retry', platform: 'twitch', adapter: flaky, capabilities: { chatRead: true, chatWrite: true } });
+
+  assert.equal((await runtime.connect('twitch:connect-retry')).ok, false);
+  assert.equal(runtime.snapshot()[0].status, 'error');
+  assert.equal((await runtime.send('twitch:connect-retry', 'must stay offline')).ok, false);
+
+  const recovered = await runtime.connect('twitch:connect-retry');
+  assert.equal(recovered.ok, true);
+  assert.equal(runtime.snapshot()[0].status, 'connected');
+  assert.equal(runtime.snapshot()[0].channel, 'recovered-channel');
+  assert.equal(connectAttempts, 2);
+  assert.equal((await runtime.send('twitch:connect-retry', 'back online')).ok, true);
+  assert.equal((await runtime.disconnect('twitch:connect-retry')).ok, true);
+  assert.equal(disconnectAttempts, 1);
+  assert.equal(runtime.snapshot()[0].status, 'disconnected');
+});
