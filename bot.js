@@ -516,7 +516,8 @@ if (process.connected) {
 
 const { createTranslationCommands } = require('./chat-translation-commands');
 const { manualTranslateCommand, translateFromRussianCommand } = createTranslationCommands({
-  translator, say, validText, MAX_TRANSLATE_LENGTH, languageCode
+  translator, say, validText, MAX_TRANSLATE_LENGTH, languageCode,
+  getScope: currentProfileScope
 });
 
 // ==================================================
