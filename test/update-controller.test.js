@@ -54,6 +54,25 @@ test('auto at start+6h, duplicate check blocked, download progress then install'
   assert.equal(f.stats().canceled,7);
   await nextTick();
 });
+test('switches between stable and beta channels without allowing downgrade',async()=>{
+  const f=fake();
+  f.controller.start();
+  assert.equal(f.updater.channel,'latest');
+  assert.equal(f.updater.allowPrerelease,false);
+  const beta=f.controller.setChannel('beta');
+  assert.equal(beta.ok,true);
+  assert.equal(f.updater.channel,'beta');
+  assert.equal(f.updater.allowPrerelease,true);
+  assert.equal(f.controller.getState().channel,'beta');
+  const stable=f.controller.setChannel('latest');
+  assert.equal(stable.ok,true);
+  assert.equal(f.updater.channel,'latest');
+  assert.equal(f.updater.allowPrerelease,false);
+  f.updater.emit('update-available',{version:'1.2.2'});
+  assert.equal(f.controller.setChannel('beta').ok,false);
+  f.controller.stop();
+});
+
 test('no update: reports installed version and does not offer downgrade',async()=>{
   const f=fake();f.controller.start();
   f.updater.emit('update-not-available',{version:'1.2.0'});
