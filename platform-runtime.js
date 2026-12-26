@@ -41,6 +41,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
   const connections = new Map();
   const pendingConnects = new Set();
   let closed = false;
+  let shutdownPromise = null;
 
   function publicState(record) {
     return {
@@ -185,10 +186,12 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     return [...connections.values()].map(publicState);
   }
 
-  async function shutdown() {
+  function shutdown() {
+    if (shutdownPromise) return shutdownPromise;
     closed = true;
     const disconnects = [...connections.keys()].map(disconnect);
-    await Promise.allSettled([...disconnects, ...pendingConnects]);
+    shutdownPromise = Promise.allSettled([...disconnects, ...pendingConnects]).then(() => undefined);
+    return shutdownPromise;
   }
 
   return Object.freeze({ register, connect, disconnect, send, publish, snapshot, shutdown });
