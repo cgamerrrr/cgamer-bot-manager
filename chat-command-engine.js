@@ -31,7 +31,8 @@ function normalizeChatMessage(input) {
     roles: Object.freeze({
       moderator: roles.moderator === true,
       broadcaster: roles.broadcaster === true,
-      owner: roles.owner === true
+      owner: roles.owner === true,
+      subscriber: roles.subscriber === true
     }),
     canReply: input.canReply !== false
   });
