@@ -227,7 +227,7 @@ test('runs four platform connections independently through messages, replies, di
     assert.equal(runtime.register({
       ...item,
       adapter: instance,
-      capabilities: { chatRead: true, chatWrite: true }
+      capabilities: { chatRead: true, chatWrite: item.platform !== 'goodgame' }
     }).ok, true);
   }
 
@@ -243,16 +243,16 @@ test('runs four platform connections independently through messages, replies, di
     });
     assert.equal(message.platform, item.platform);
     assert.equal(message.connectionId, item.id);
-    assert.equal(message.canReply, true);
-    assert.equal((await runtime.send(item.id, 'reply to ' + item.platform)).ok, true);
+    assert.equal(message.canReply, item.platform !== 'goodgame');
+    const sent = await runtime.send(item.id, 'reply to ' + item.platform);
+    assert.equal(sent.ok, item.platform !== 'goodgame');
   }
 
   assert.equal(received.length, 4);
   assert.deepEqual(received.map(message => message.connectionId), platforms.map(item => item.id));
   for (const item of platforms) {
-    assert.deepEqual(adapters.get(item.id).calls.filter(call => call[0] === 'send'), [
-      ['send', 'reply to ' + item.platform]
-    ]);
+    const expected = item.platform === 'goodgame' ? [] : [['send', 'reply to ' + item.platform]];
+    assert.deepEqual(adapters.get(item.id).calls.filter(call => call[0] === 'send'), expected);
   }
 
   assert.equal((await runtime.disconnect('kick:primary')).ok, true);
@@ -260,7 +260,7 @@ test('runs four platform connections independently through messages, replies, di
   assert.equal(afterDisconnect.find(state => state.id === 'kick:primary').status, 'disconnected');
   for (const id of ['twitch:primary', 'youtube:creator', 'goodgame:primary']) {
     assert.equal(afterDisconnect.find(state => state.id === id).connected, true);
-    assert.equal((await runtime.send(id, 'still online')).ok, true);
+    assert.equal((await runtime.send(id, 'still online')).ok, id !== 'goodgame:primary');
   }
   assert.equal((await runtime.send('kick:primary', 'must not send')).ok, false);
   assert.equal(runtime.publish('kick:primary', { username: 'viewer', text: 'offline' }), null);
