@@ -292,7 +292,7 @@ function loadProfiles() {
         if (!Object.prototype.hasOwnProperty.call(profiles, twitchKey)) profiles[twitchKey] = { ...profiles[username] };
       }
     }
-    if (process.env.CGAMER_PLATFORM_RUNTIME_BRIDGE === 'true' && !saveProfiles()) throw new Error('Не удалось сохранить миграцию профилей Twitch.');
+    if (process.env.CGAMER_PLATFORM_RUNTIME_BRIDGE === 'true' && !saveProfiles()) console.error('Не удалось сохранить миграцию профилей Twitch; исходные профили оставлены в памяти.');
     console.log(`Загружено профилей: ${Object.keys(profiles).length}`);
 
   } catch (error) {
