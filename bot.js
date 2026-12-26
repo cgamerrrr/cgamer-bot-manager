@@ -1175,30 +1175,9 @@ function helpCommand() {
 // ЗАЩИТА ОТ СПАМА
 // ==================================================
 
-const commandCooldowns = new Map();
-
-function isOnCooldown(username, command, cooldown = COMMAND_COOLDOWN) {
-  const key = `${username}:${command}`;
-  const now = Date.now();
-  const last = commandCooldowns.get(key) || 0;
-
-  if (now - last < cooldown) {
-    return true;
-  }
-
-  commandCooldowns.set(key, now);
-
-  if (commandCooldowns.size > 5000) {
-    for (const [oldKey, timestamp] of commandCooldowns) {
-      if (now - timestamp > 60 * 60 * 1000) {
-        commandCooldowns.delete(oldKey);
-      }
-    }
-  }
-
-  while(commandCooldowns.size>5000)commandCooldowns.delete(commandCooldowns.keys().next().value);
-  return false;
-}
+const { createCommandCooldowns } = require('./chat-command-cooldowns');
+const commandCooldowns = createCommandCooldowns({ cooldown: COMMAND_COOLDOWN });
+const isOnCooldown = commandCooldowns.isOnCooldown;
 
 // ==================================================
 // ОБРАБОТКА СООБЩЕНИЙ
