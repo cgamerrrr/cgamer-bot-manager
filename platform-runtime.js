@@ -71,7 +71,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
         chatWrite: capabilities.chatWrite === true,
         events: capabilities.events === true
       },
-      channel: clean(channel, 100), pendingConnect: null
+      channel: clean(channel, 100), pendingConnect: null, pendingDisconnect: null
     };
     connections.set(key, record);
     changed(record);
@@ -83,6 +83,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     if (closed || !record) return { ok: false, message: 'Подключение не найдено.' };
     if (record.status === 'connected') return { ok: true, message: 'Подключение уже активно.' };
     if (record.status === 'connecting') return { ok: false, message: 'Подключение уже выполняется.' };
+    if (record.status === 'disconnecting') return { ok: false, message: 'Отключение ещё выполняется.' };
     const generation = ++record.generation;
     record.status = 'connecting'; changed(record);
     try {
@@ -127,10 +128,11 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     return operation;
   }
 
-  async function disconnect(id) {
-    const key = normalizeConnectionId(id), record = connections.get(key);
+  async function performDisconnect(id) {
+    const record = connections.get(id);
     if (!record) return { ok: false, message: 'Подключение не найдено.' };
     ++record.generation;
+    record.status = 'disconnecting'; changed(record);
     try {
       await record.adapter.disconnect();
       record.status = 'disconnected'; changed(record);
@@ -139,6 +141,20 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
       record.status = 'error'; changed(record);
       return { ok: false, message: 'Не удалось отключить платформу.' };
     }
+  }
+
+  function disconnect(id) {
+    const key = normalizeConnectionId(id), record = connections.get(key);
+    if (!record) return Promise.resolve({ ok: false, message: 'Подключение не найдено.' });
+    if (record.pendingDisconnect) return record.pendingDisconnect;
+    const operation = performDisconnect(key);
+    record.pendingDisconnect = operation;
+    operation.then(() => {
+      if (record.pendingDisconnect === operation) record.pendingDisconnect = null;
+    }, () => {
+      if (record.pendingDisconnect === operation) record.pendingDisconnect = null;
+    });
+    return operation;
   }
 
   async function send(id, text) {
