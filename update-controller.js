@@ -8,7 +8,7 @@ function isNewerStable(current, candidate) {
   return !!(semver.valid(current) && semver.valid(candidate) && semver.gt(candidate, current));
 }
 
-function createUpdateController({ app, updater, onState = () => {}, onReady = () => {}, beforeInstall = () => {},
+function createUpdateController({ app, updater, onState = () => {}, onReady = () => {}, beforeInstall = () => {}, getChannel = () => 'latest',
   schedule = setInterval, unschedule = clearInterval, sanitizeError=e=>e?.message||String(e) }) {
   let state = { status: 'idle', message: 'Проверка обновлений ещё не выполнялась.', version: null, percent: 0 };
   let timer = null, checking = false, installing = false, setup = false;
@@ -62,6 +62,21 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
       return { ok: false, message: state.message };
     }
   }
+  function applyChannel(value) {
+    const channel = value === 'beta' ? 'beta' : 'latest';
+    updater.channel = channel;
+    updater.allowPrerelease = channel === 'beta';
+    return channel;
+  }
+  function setChannel(value) {
+    if (['checking', 'available', 'downloading', 'downloaded'].includes(state.status)) {
+      return { ok: false, message: 'Сначала дождись завершения текущего обновления.' };
+    }
+    const channel = applyChannel(value);
+    update('idle', channel === 'beta' ? 'Выбран канал тестовых обновлений.' : 'Выбран стабильный канал обновлений.', { channel });
+    if (setup) check();
+    return { ok: true, message: channel === 'beta' ? 'Включены тестовые обновления.' : 'Включены стабильные обновления.', channel };
+  }
   function start() {
     if (setup) return;
     setup = true;
@@ -73,6 +88,7 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
     // which can resolve an unsuitable release and produce broken asset URLs.
     updater.allowDowngrade = false;
     updater.disableWebInstaller = true;
+    applyChannel(getChannel());
     const baseSupports = updater.isUpdateSupported;
     updater.isUpdateSupported = info => isNew(info?.version) &&
       (typeof baseSupports === 'function' ? baseSupports.call(updater, info) : true);
@@ -99,6 +115,6 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
     timer?.unref?.();
   }
   function stop() { if (timer !== null) unschedule(timer); timer = null; }
-  return { start, check, install, stop, getState: () => ({ ...state }) };
+  return { start, check, install, stop, setChannel, getState: () => ({ ...state, channel: updater.channel || 'latest' }) };
 }
 module.exports = { createUpdateController, isNewerStable, CHECK_INTERVAL_MS };
