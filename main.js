@@ -39,6 +39,7 @@ let backupTimer = null;
 let twitchWasDisconnected = false;
 let twitchConnected = false;
 let connectionState='stopped';
+let eventSubStatus='stopped';
 let connectionDetail={};
 let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
 let metrics={}, lastMetricSample=null, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
@@ -108,7 +109,7 @@ function requestTwitchPlatformSend(text){
   child.send({type:'twitch-platform-send',requestId,text:message},error=>{if(error){const finish=pendingTwitchPlatformSends.get(requestId);if(finish){pendingTwitchPlatformSends.delete(requestId);finish(false);}}});
  });
 }
-function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames()},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),connections:platformRuntime?.snapshot()||[],channels:channelRegistry.list()};}
+function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames(),eventSubStatus},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),connections:platformRuntime?.snapshot()||[],channels:channelRegistry.list()};}
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
 function publishIncomingChat(entry){
  const id=entry?.platform+':primary';
@@ -273,6 +274,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
   const file = botFile();
   if (!fs.existsSync(file)) return { ok: false, message: `Не найден файл бота: ${file}. Сначала собери приложение.` };
   stoppingByUser = false;
+  eventSubStatus=eventSubToken?'connecting':'stopped';publishPlatforms();
   clearTimeout(restartTimer);restartTimer=null;
   if (!isAutomaticRestart) restartAttempt = 0;
   twitchConnected = false;
@@ -329,6 +331,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
        }
       if(message?.type==='twitch-event'){const event=normalizeTwitchEvent(message.event?.type,message.event?.payload);if(event){try{const totals=recordTwitchEvent(path.join(dataDir,'stream-statistics.json'),event);if(totals)emitManagerEvent('twitch.analytics.updated',totals);}catch{log('warn','Не удалось сохранить статистику событий Twitch.');}emitManagerEvent(event.type,event.payload);}return;}
       if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;try{recordMetricSample(path.join(dataDir,'stream-statistics.json'),metrics,lastMetricSample||{});lastMetricSample={...metrics};}catch{log('warn','Не удалось сохранить дневную статистику.');}sendMetrics();return;}
+      if(message?.type==='eventsub-status'){eventSubStatus=['ready','connecting','error','stopped'].includes(message.status)?message.status:'connecting';publishPlatforms();return;}
       if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
       if(message?.type==='connection'){if(!stoppingByUser)handleConnection(message.state,message.detail);return;}
       if(message?.type !== 'translation' || !message.entry) return;
@@ -372,7 +375,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
   } catch (e) { log('error', `Не удалось запустить бота: ${e.message}`); return { ok: false, message: 'Не удалось запустить бота. Проверь журнал.' }; }
 }
 function stopBot() {
-  stoppingByUser = true;clearTimeout(oauthRotationTimer);oauthRotationTimer=null;
+  stoppingByUser = true;eventSubStatus='stopped';publishPlatforms();clearTimeout(oauthRotationTimer);oauthRotationTimer=null;
   clearTimeout(restartTimer);restartTimer=null;
   if (!bot) return { ok: true, message: 'Бот уже остановлен.' };
   const current = bot;
