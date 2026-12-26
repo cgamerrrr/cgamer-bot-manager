@@ -13,6 +13,15 @@ const SUBSCRIPTIONS = [
 function clean(value, max = 100) {
   return String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, max);
 }
+async function messageText(data) {
+  if (typeof data === 'string') return data;
+  if (data && typeof data.text === 'function') return data.text();
+  if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
+  if (ArrayBuffer.isView(data)) return new TextDecoder().decode(data);
+  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(data)) return data.toString('utf8');
+  return String(data ?? '');
+}
+
 function count(value, max = 1000000) {
   const n = Number(value);
   return Number.isSafeInteger(n) && n >= 0 && n <= max ? n : 0;
@@ -115,9 +124,16 @@ function createEventSubClient({
     current.addEventListener('open', () => onStatus('connecting'));
     current.addEventListener('message', async event => {
       let message;
-      try { message = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data)); }
-      catch { return; }
+      try {
+        const raw = await messageText(event.data);
+        if (socket !== current || stopped) return;
+        message = JSON.parse(raw);
+      } catch (error) {
+        if (socket === current && !stopped) onError(new Error('EventSub received an unreadable WebSocket message: ' + clean(error?.message || error, 160)));
+        return;
+      }
       const metadata = message.metadata || {}, payload = message.payload || {};
+      if (socket !== current || stopped) return;
       switch (metadata.message_type) {
         case 'session_welcome': {
           if (socket !== current) break;
