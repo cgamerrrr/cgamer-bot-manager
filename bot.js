@@ -668,6 +668,7 @@ async function connectTwitch(){
      onEvent:publishTwitchEvent,
      onStatus:status=>{
       eventSubActive=status==='ready';
+      if(process.connected&&!isShuttingDown){const normalized=status==='ready'?'ready':['subscription-error','unavailable','revoked'].includes(status)||String(status).startsWith('socket-closed:')?'error':status==='stopped'?'stopped':'connecting';process.send({type:'eventsub-status',status:normalized},()=>{});}
       if(status==='ready')console.log('Twitch EventSub подключён от имени владельца канала.');
       else if(status==='keepalive')console.log('Twitch EventSub: keepalive получен.');
       else if(status.startsWith('welcome:'))console.log('Twitch EventSub: WebSocket session welcome получен.');
