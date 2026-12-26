@@ -666,7 +666,15 @@ async function connectTwitch(){
    if(!missing.length){
     eventSubClient=createEventSubClient({axios,token:EVENTSUB_OAUTH,clientId:TWITCH_CLIENT_ID,broadcasterId:eventValidation.userId,
      onEvent:publishTwitchEvent,
-     onStatus:status=>{eventSubActive=status==='ready';if(status==='ready')console.log('Twitch EventSub подключён от имени владельца канала.');},
+     onStatus:status=>{
+      eventSubActive=status==='ready';
+      if(status==='ready')console.log('Twitch EventSub подключён от имени владельца канала.');
+      else if(status==='keepalive')console.log('Twitch EventSub: keepalive получен.');
+      else if(status.startsWith('welcome:'))console.log('Twitch EventSub: WebSocket session welcome получен.');
+      else if(status.startsWith('subscription-ok:'))console.log('Twitch EventSub: подписка подтверждена ('+status.slice(16)+').');
+      else if(status==='server-reconnect')console.log('Twitch EventSub: сервер запросил перенос WebSocket-сессии.');
+      else if(status.startsWith('socket-closed:'))console.error('Twitch EventSub: WebSocket закрыт ('+status.slice(13)+').');
+     },
      onError:error=>console.error('Twitch EventSub:',error.message)});
     eventSubClient.start();
    }else console.log('EventSub не запущен: у аккаунта владельца канала отсутствуют разрешения '+missing.join(', ')+'.');
