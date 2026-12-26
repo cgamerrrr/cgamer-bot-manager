@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
-const {createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromCurrentUser}=require('../platform-accounts');
+const {createPlatformAccounts,verifyKick,parseKick,normalChat,videoIdFromOnlineChannels}=require('../platform-accounts');
 const {safePreferences}=require('../manager-resilience');
 function fixture(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-platform-'));
@@ -9,7 +9,7 @@ function fixture(t){
  const {publicKey,privateKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
  const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).map(b=>b^123),decryptString:b=>Buffer.from(b).map(x=>x^123).toString()};
  const api={get:async(url,options)=>{calls.push({url,options});if(url.endsWith('/users'))return {data:{data:[{user_id:123,name:'my_kick'}]}};
-  if(url.endsWith('/token'))return {data:{data:{type:'user',expired_at:Math.floor(Date.now()/1000)+1000}}};\n  if(url.endsWith('/current_user'))return {data:{data:{channels:[{channel:{nick:'my-vk'},stream:{video_id:'123456789'}}]}}};
+  if(url.endsWith('/token'))return {data:{data:{type:'user',expired_at:Math.floor(Date.now()/1000)+1000}}};\n  if(url.includes('/catalog/online_channels'))return {data:{data:{channels:[{channel:{nick:'my-vk'},stream:{video_id:'123456789'}}]}}};
   if(url.endsWith('/public-key'))return {data:{data:{public_key:publicKey.export({type:'spki',format:'pem'})}}};throw Error('unexpected');},
   post:async(url,input,options)=>{calls.push({url,input,options});return {data:{data:url.endsWith('/subscriptions')?[{subscription_id:'abc'}]:{is_sent:true}}};}};
  const options={axios:api,safeStorage:storage,file,onChat:e=>events.push(e),port:0};
@@ -96,12 +96,12 @@ test('invalid token is not stored and network errors do not reveal credentials',
  assert.equal((await manager.connect('vk',{token:'bad token',channel:'a'})).ok,false);
 });
 
-test('VK current_user resolves video_id only for the configured owned channel',()=>{
+test('VK online channel catalog resolves video_id only for the matching channel',()=>{
  const response={data:{channels:[
   {channel:{nick:'other'},stream:{video_id:'111'}},
   {channel:{nick:'my-channel'},stream:{video_id:'222'},streams:[{video_id:'333'}]}
  ]}};
- assert.equal(videoIdFromCurrentUser(response,'MY-CHANNEL'),'222');
- assert.equal(videoIdFromCurrentUser(response,'missing'),'');
- assert.equal(videoIdFromCurrentUser({data:{channels:[{channel:{nick:'my-channel'},stream:{video_id:'not-an-id'}}]}},'my-channel'),'');
+ assert.equal(videoIdFromOnlineChannels(response,'MY-CHANNEL'),'222');
+ assert.equal(videoIdFromOnlineChannels(response,'missing'),'');
+ assert.equal(videoIdFromOnlineChannels({data:{channels:[{channel:{nick:'my-channel'},stream:{video_id:'not-an-id'}}]}},'my-channel'),'');
 });
