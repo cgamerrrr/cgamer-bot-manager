@@ -413,3 +413,35 @@ test('shutdown is idempotent across repeated calls', async () => {
   assert.equal(disconnectAttempts, 1);
   assert.equal(runtime.snapshot()[0].status, 'disconnected');
 });
+
+
+test('retries connection after adapter returns a recoverable failure result', async () => {
+  const runtime = createPlatformRuntime();
+  let connectAttempts = 0;
+  let disconnectAttempts = 0;
+  const flaky = {
+    connect: async () => {
+      connectAttempts += 1;
+      if (connectAttempts === 1) return { ok: false, message: 'authorization pending' };
+      return { ok: true, channel: 'authorized-channel' };
+    },
+    disconnect: async () => { disconnectAttempts += 1; },
+    send: async () => ({ ok: true })
+  };
+  runtime.register({ id: 'youtube:recover-result', platform: 'youtube', adapter: flaky, capabilities: { chatRead: true, chatWrite: true } });
+
+  const rejected = await runtime.connect('youtube:recover-result');
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.message, 'authorization pending');
+  assert.equal(runtime.snapshot()[0].status, 'disconnected');
+  assert.equal((await runtime.send('youtube:recover-result', 'must stay offline')).ok, false);
+
+  const recovered = await runtime.connect('youtube:recover-result');
+  assert.equal(recovered.ok, true);
+  assert.equal(runtime.snapshot()[0].status, 'connected');
+  assert.equal(runtime.snapshot()[0].channel, 'authorized-channel');
+  assert.equal(connectAttempts, 2);
+  assert.equal((await runtime.send('youtube:recover-result', 'back online')).ok, true);
+  assert.equal((await runtime.disconnect('youtube:recover-result')).ok, true);
+  assert.equal(disconnectAttempts, 1);
+});
