@@ -1199,27 +1199,30 @@ function chatTags(message) {
   };
 }
 
+const { resolveChatCommand } = require('./chat-command-registry');
+
 async function dispatchChatCommand({ username, command, args, roles }) {
   const tags = chatTags({ username, roles });
+  const commandKey = resolveChatCommand(command);
   try {
-  switch (command) {
-    case '!помощь':
-    case '!help':
+  switch (commandKey) {
+    case 'help':
+    case 'help':
       helpCommand();
       break;
 
-    case '!профиль':
-    case '!profile':
+    case 'profile':
+    case 'profile':
       profileCommand(username);
       break;
 
-    case '!баланс':
-    case '!balance':
+    case 'balance':
+    case 'balance':
       balanceCommand(username);
       break;
 
-    case '!перевести':
-    case '!pay':
+    case 'transfer':
+    case 'transfer':
       if (args.length < 2) {
         say(`@${username}, пример: !перевести viewer 100`);
       } else {
@@ -1227,54 +1230,54 @@ async function dispatchChatCommand({ username, command, args, roles }) {
       }
       break;
 
-    case '!история':
-    case '!history':
+    case 'history':
+    case 'history':
       economyHistoryCommand(username);
       break;
 
-    case '!рыбалка':
-    case '!рыба':
-    case '!fish':
+    case 'fish':
+    case 'fish':
+    case 'fish':
       fishCommand(username);
       break;
 
-    case '!ежедневно':
-    case '!daily':
+    case 'daily':
+    case 'daily':
       dailyCommand(username);
       break;
 
-    case '!магазин':
-    case '!shop':
+    case 'shop':
+    case 'shop':
       shopCommand();
       break;
 
-    case '!награды':
-    case '!rewards':
+    case 'rewards':
+    case 'rewards':
       rewardListCommand(username);
       break;
 
-    case '!добавитьнаграду':
-    case '!addreward':
+    case 'addreward':
+    case 'addreward':
       addRewardCommand(username, tags, args);
       break;
 
-    case '!удалитьнаграду':
-    case '!delreward':
+    case 'delreward':
+    case 'delreward':
       removeRewardCommand(username, tags, args[0]);
       break;
 
-    case '!заказать':
-    case '!redeem':
+    case 'redeem':
+    case 'redeem':
       redeemRewardCommand(username, args[0]);
       break;
 
-    case '!моинаграды':
-    case '!myrewards':
+    case 'myrewards':
+    case 'myrewards':
       myRewardsCommand(username);
       break;
 
-    case '!купить':
-    case '!buy':
+    case 'buy':
+    case 'buy':
       if (!args[0]) {
         say(`@${username}, напиши !купить улучшенная или !купить золотая.`);
       } else {
@@ -1282,33 +1285,33 @@ async function dispatchChatCommand({ username, command, args, roles }) {
       }
       break;
 
-    case '!топ':
-    case '!top':
+    case 'top':
+    case 'top':
       topCommand();
       break;
 
-    case '!топуровней':
-    case '!leveltop':
+    case 'leveltop':
+    case 'leveltop':
       levelTopCommand();
       break;
 
-    case '!топрыбаки':
-    case '!fishtop':
+    case 'fishtop':
+    case 'fishtop':
       fishTopCommand();
       break;
 
-    case '!погода':
-    case '!weather':
+    case 'weather':
+    case 'weather':
       await weatherCommand(username, args.join(' '));
       break;
 
-    case '!время':
-    case '!time':
+    case 'time':
+    case 'time':
       timeCommand(username, args.join(' '));
       break;
 
-    case '!курс':
-    case '!rate':
+    case 'rate':
+    case 'rate':
       if (!args[0]) {
         say(`@${username}, пример: !курс USD`);
       } else {
@@ -1316,8 +1319,8 @@ async function dispatchChatCommand({ username, command, args, roles }) {
       }
       break;
 
-    case '!конверт':
-    case '!money':
+    case 'convert':
+    case 'convert':
       if (args.length < 2) {
         say(`@${username}, пример: !конверт 100 USD`);
       } else {
@@ -1325,8 +1328,8 @@ async function dispatchChatCommand({ username, command, args, roles }) {
       }
       break;
 
-    case '!перевод':
-    case '!translate':
+    case 'translate':
+    case 'translate':
       if (!args.length) {
         say(`@${username}, пример: !перевод Hello, how are you?`);
       } else {
@@ -1334,7 +1337,7 @@ async function dispatchChatCommand({ username, command, args, roles }) {
       }
       break;
 
-    case '!на':
+    case 'translate-to':
       if (args.length < 2) {
         say(`@${username}, пример: !на английский Привет, как дела?`);
       } else {
