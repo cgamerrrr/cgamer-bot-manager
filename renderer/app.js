@@ -363,6 +363,8 @@ window.cgamer.initial().then(data => {
   const build = data.buildInfo || {};
   $('appVersion').textContent = `Версия ${data.version}` + (build.buildNumber ? ` (Build ${build.buildNumber})` : '');
   $('currentVersion').textContent = `Установленная версия: ${data.version}`;
+  $('updateChannel').value = data.settings.updateChannel === 'beta' ? 'beta' : 'latest';
+  $('updateChannelHint').textContent = $('updateChannel').value === 'beta' ? 'Тестовый канал: доступны предварительные сборки. Возможны ошибки.' : 'Стабильный канал получает только проверенные официальные версии.';
   $('currentBuild').textContent = build.buildNumber
     ? `Сборка GitHub Actions: #${build.buildNumber} · commit ${build.commit || '—'}`
     : 'Сборка: локальная или без метаданных';
@@ -411,6 +413,15 @@ $('installUpdateBtn').addEventListener('click', async () => {
   toast(r.message);
 });
 window.cgamer.onUpdateStatus(updateUpdateUI);
+$('updateChannel').addEventListener('change', async () => {
+  const channel = $('updateChannel').value;
+  $('updateChannel').disabled = true;
+  try {
+    const result = await window.cgamer.setUpdateChannel(channel);
+    if (!result.ok) { $('updateChannel').value = channel === 'beta' ? 'latest' : 'beta'; toast(result.message); }
+    else { $('updateChannelHint').textContent = channel === 'beta' ? 'Тестовый канал: доступны предварительные сборки. Возможны ошибки.' : 'Стабильный канал получает только проверенные официальные версии.'; toast(result.message); }
+  } finally { $('updateChannel').disabled = false; }
+});
 
 // Платформы: никакие сохранённые токены не передаются renderer.
 let platformState={},platformBusy=false,multiEntries=[],multiCursor=0;
