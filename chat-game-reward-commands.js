@@ -37,6 +37,7 @@ function getRandomFish(rod) {
 function createGameRewardCommands({
   getProfile, addXP, saveProfiles, rewardStore, say, channel,
   cleanText = value => String(value || '').trim(),
+  getScope = () => 'legacy',
   getFish = getRandomFish,
   now = Date.now,
   logger = console
@@ -158,7 +159,7 @@ function createGameRewardCommands({
       return;
     }
     try {
-      const entry = rewardStore.recordRedemption(username, reward.id);
+      const entry = rewardStore.recordRedemption(username, reward.id, getScope());
       say(`🎉 @${username}, заказ «${entry.rewardName}» принят! Списано ${entry.price} монет. Баланс: ${profile.coins}. Номер заказа #${entry.id}. Стример увидит заказ в журнале.`);
     } catch {
       profile.coins = oldCoins;
@@ -169,7 +170,7 @@ function createGameRewardCommands({
 
   function myRewardsCommand(username) {
     try {
-      const entries = rewardStore.getRedemptions(username, 5);
+      const entries = rewardStore.getRedemptions(username, 5, getScope());
       if (!entries.length) { say(`@${username}, у тебя пока нет заказов наград.`); return; }
       const rows = entries.map(item => `#${item.id} ${item.rewardName} — ${item.price} монет`);
       say(`📦 @${username}, последние заказы: ${rows.join(' | ')}`);
