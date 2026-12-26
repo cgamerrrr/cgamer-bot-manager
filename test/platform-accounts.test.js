@@ -25,7 +25,8 @@ const payload={broadcaster:{user_id:123,channel_slug:'my_kick'},sender:{user_id:
 test('account verification, encryption, independent logout and backup isolation',async t=>{
  const {manager,file,calls,options}=fixture(t);
  assert.equal((await manager.connect('kick',{token:'kick-secret-test'})).ok,true);
- assert.equal((await manager.connect('vk',{token:'vk-secret-test',channel:'my-vk'})).ok,true);\n assert.equal(manager.snapshot().vk.videoId,'123456789');
+ assert.equal((await manager.connect('vk',{token:'vk-secret-test',channel:'my-vk'})).ok,true);
+ assert.equal(manager.snapshot().vk.videoId,'123456789');
  assert.doesNotMatch(fs.readFileSync(file,'utf8'),/kick-secret-test|vk-secret-test/);
  assert.doesNotMatch(JSON.stringify(manager.snapshot()),/encrypted|secret-test/);
  assert.doesNotMatch(JSON.stringify(safePreferences({platformAccounts:JSON.parse(fs.readFileSync(file))})),/encrypted|secret-test|platformAccounts/);
