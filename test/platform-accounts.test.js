@@ -158,3 +158,28 @@ test('VK online channel lookup stops on a short page when no channel matches',as
  assert.equal(await findVideoIdInOnlineChannels(axios,'test-token','missing'),'');
  assert.deepEqual(offsets,[0]);
 });
+
+
+test('Kick send failures stay safe and the sender recovers after the cooldown',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-kick-send-'));
+ const file=path.join(dir,'accounts.json');
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ let clock=10000,attempts=0;
+ const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>Buffer.from(b).toString()};
+ const axios={
+  get:async url=>{if(url.endsWith('/users'))return {data:{data:[{user_id:123,name:'my_kick'}]}};throw Error('unexpected');},
+  post:async url=>{if(url.endsWith('/chat')){attempts++;if(attempts===1)throw Error('private token must not leak');return {data:{data:{is_sent:true}}};}throw Error('unexpected');}
+ };
+ const manager=createPlatformAccounts({axios,safeStorage:storage,file,now:()=>clock});
+ t.after(()=>manager.shutdown());
+ assert.equal((await manager.connect('kick',{token:'kick-secret-test'})).ok,true);
+ const failed=await manager.send('hello');
+ assert.equal(failed.ok,false);
+ assert.equal(failed.message,'Не удалось отправить: проверь разрешение chat:write и токен.');
+ assert.doesNotMatch(failed.message,/private token|kick-secret/);
+ assert.equal((await manager.send('too soon')).ok,false);
+ assert.equal(attempts,1);
+ clock+=2000;
+ assert.equal((await manager.send('retry')).ok,true);
+ assert.equal(attempts,2);
+});
