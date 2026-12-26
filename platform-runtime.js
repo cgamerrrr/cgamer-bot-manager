@@ -71,7 +71,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
         chatWrite: capabilities.chatWrite === true,
         events: capabilities.events === true
       },
-      channel: clean(channel, 100), pendingConnect: null, pendingDisconnect: null
+      channel: clean(channel, 100), pendingConnect: null, pendingDisconnect: null, pendingSends: new Set()
     };
     connections.set(key, record);
     changed(record);
@@ -134,6 +134,8 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     ++record.generation;
     record.status = 'disconnecting'; changed(record);
     try {
+      // Stop accepting new sends first, then let already accepted messages settle.
+      await Promise.allSettled([...record.pendingSends]);
       await record.adapter.disconnect();
       record.status = 'disconnected'; changed(record);
       return { ok: true, message: 'Платформа отключена.' };
@@ -162,8 +164,11 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     const message = clean(text, MAX_MESSAGE);
     if (!record || record.status !== 'connected') return { ok: false, message: 'Сначала подключи этот канал.' };
     if (!record.capabilities.chatWrite || !message) return { ok: false, message: 'Отправка сообщений недоступна для этого подключения.' };
-    try { return await record.adapter.send(message); }
+    const operation = Promise.resolve().then(() => record.adapter.send(message));
+    record.pendingSends.add(operation);
+    try { return await operation; }
     catch { return { ok: false, message: 'Не удалось отправить сообщение.' }; }
+    finally { record.pendingSends.delete(operation); }
   }
 
   function publish(id, input) {
