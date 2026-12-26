@@ -233,3 +233,41 @@ test('reward shop supports moderator catalogue management and viewer redemptions
  assert.equal(final.rewards.length,0);
  assert.equal(final.redemptions.length,1,'past orders survive catalogue deletion');
 });
+
+
+test('viewer profiles and rankings are isolated by platform connection and legacy balances migrate to Twitch', {timeout:15000}, async(t)=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-profile-scope-'));
+ const dataFile=path.join(dir,'fish_data.json');
+ fs.writeFileSync(dataFile,JSON.stringify({sameviewer:{coins:275,xp:40,level:2,fish:3,rareFish:1,legendaryFish:0,totalCatches:3,rod:'Улучшенная',lastFish:0,lastDaily:''}}),'utf8');
+ const child=fork(path.resolve(__dirname,'../bot.js'),[],{
+  execArgv:['-r',path.resolve(__dirname,'fixtures/mock-bot-deps.cjs')],
+  env:{...process.env,TWITCH_OAUTH:'oauth:test',TWITCH_CHANNEL:'cgamer__',DATA_FILE:dataFile,PORT:'0',HOST:'127.0.0.1',CGAMER_AUTO_TRANSLATE:'false',CGAMER_TRANSLATION_TARGET:'ru',CGAMER_PLATFORM_RUNTIME_BRIDGE:'true'},
+  stdio:['ignore','pipe','pipe','ipc']
+ });
+ const sends=[];let logs='';
+ child.on('message',msg=>{if(msg?.type==='platform-chat-send')sends.push(msg);});
+ child.stdout.on('data',d=>{logs+=d;});child.stderr.on('data',d=>{logs+=d;});
+ const until=async predicate=>{for(let i=0;i<300;i++){const value=predicate();if(value)return value;await new Promise(r=>setTimeout(r,40));}throw Error('Timed out. Child output: '+logs);};
+ const send=msg=>new Promise((resolve,reject)=>child.send(msg,err=>err?reject(err):resolve()));
+ t.after(async()=>{if(child.exitCode===null&&child.signalCode===null){const exiting=once(child,'exit');child.kill('SIGTERM');await exiting;}fs.rmSync(dir,{recursive:true,force:true});});
+ await until(()=>logs.includes('Подключено к Twitch'));
+ const chat=(platform,connectionId,text)=>send({type:'platform-chat-message',entry:{platform,connectionId,username:'sameviewer',text,channel:'test',canReply:true,roles:{}}});
+ await chat('twitch','twitch:primary','!profile');
+ await chat('kick','kick:primary','!profile');
+ await until(()=>sends.filter(x=>x.text.includes('@sameviewer:')).length>=2);
+ const twitch=sends.find(x=>x.connectionId==='twitch:primary'&&x.text.includes('@sameviewer:'));
+ const kick=sends.find(x=>x.connectionId==='kick:primary'&&x.text.includes('@sameviewer:'));
+ assert.match(twitch.text,/монеты 275/);
+ assert.match(twitch.text,/удочка Улучшенная/);
+ assert.match(kick.text,/монеты 100/);
+ assert.match(kick.text,/удочка Обычная/);
+ await chat('kick','kick:primary','!leveltop');
+ await until(()=>sends.some(x=>x.connectionId==='kick:primary'&&x.text.includes('ТОП УРОВНЕЙ')));
+ const kickRanking=sends.find(x=>x.connectionId==='kick:primary'&&x.text.includes('ТОП УРОВНЕЙ'));
+ assert.match(kickRanking.text,/sameviewer — 1 ур\. \(0\/100 XP\)/);
+ assert.doesNotMatch(kickRanking.text,/2 ур\./);
+ const saved=JSON.parse(fs.readFileSync(dataFile,'utf8'));
+ assert.equal(saved.sameviewer.coins,275,'legacy record is preserved');
+ assert.equal(saved['@v1:twitch:twitch:primary:sameviewer'].coins,275,'legacy Twitch profile is migrated');
+ assert.equal(saved['@v1:kick:kick:primary:sameviewer'].coins,100,'Kick gets a separate profile');
+});
