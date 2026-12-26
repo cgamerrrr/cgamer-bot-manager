@@ -1,6 +1,6 @@
 'use strict';
 
-const ENDPOINT = 'wss://eventsub.wss.twitch.tv/ws';
+const ENDPOINT = 'wss://eventsub.wss.twitch.tv/ws?keepalive_timeout_seconds=30';
 const SUBSCRIPTIONS = [
   { type: 'channel.subscribe', version: '1', scope: 'channel:read:subscriptions' },
   { type: 'channel.subscription.message', version: '1', scope: 'channel:read:subscriptions' },
@@ -80,20 +80,26 @@ function createEventSubClient({
     keepaliveTimer.unref?.();
   }
   async function subscribe(sessionId) {
-    let succeeded = 0;
-    for (const item of SUBSCRIPTIONS) {
-      if (stopped) return;
+    // Twitch's default welcome window is only 10 seconds. Create all
+    // subscriptions concurrently so slow sequential HTTP requests cannot
+    // outlive the WebSocket session before the remaining subscriptions arrive.
+    const results = await Promise.all(SUBSCRIPTIONS.map(async item => {
+      if (stopped) return false;
       const body = { type: item.type, version: item.version, condition: item.type === 'channel.raid' ? { to_broadcaster_user_id: String(broadcasterId) } : item.type === 'channel.follow' ? { broadcaster_user_id: String(broadcasterId), moderator_user_id: String(broadcasterId) } : { broadcaster_user_id: String(broadcasterId) }, transport: { method: 'websocket', session_id: sessionId } };
       try {
         await axios.post('https://api.twitch.tv/helix/eventsub/subscriptions', body, { headers, timeout: 15000, maxRedirects: 0 });
-        succeeded++;
+        return true;
       } catch (error) {
-        if (Number(error.response?.status) === 409) { succeeded++; continue; }
-        onError(new Error('EventSub subscription failed: ' + item.type + ' (' + (error.response?.status || 'network') + ')'));
+        if (Number(error.response?.status) === 409) return true;
+        const status = error.response?.status || 'network';
+        const detail = clean(error.response?.data?.message || error.response?.data?.error || error.message, 180);
+        onError(new Error('EventSub subscription failed: ' + item.type + ' (' + status + ')' + (detail ? ': ' + detail : '')));
+        return false;
       }
-    }
-    if (!stopped && succeeded === SUBSCRIPTIONS.length) onStatus('ready');
-    else if (!stopped) onStatus('subscription-error');
+    }));
+    if (stopped) return;
+    if (results.every(Boolean)) onStatus('ready');
+    else onStatus('subscription-error');
   }
   function open(url, reconnecting, previous = null) {
     if (stopped) return;
@@ -132,6 +138,7 @@ function createEventSubClient({
           if (socket === current && payload.session?.reconnect_url) open(payload.session.reconnect_url, true, current);
           break;
         case 'notification': {
+          if (socket === current) armKeepalive(keepaliveSeconds, current);
           const id = clean(metadata.message_id, 128);
           if (id && seen.has(id)) return;
           if (id) {
