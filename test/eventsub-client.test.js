@@ -92,10 +92,10 @@ test('does not let an expired old-session keepalive close the migrated socket', 
   const newSocket = FakeSocket.instances[1];
   assert.ok(newSocket, 'migration should create a new socket');
   oldKeepalive.callback();
-  assert.equal(oldSocket.closed, true, 'expired old socket should be closed');
+  assert.equal(oldSocket.closed, false, 'stale old-session timer must not close the old socket during migration');
   assert.equal(newSocket.closed, false, 'new migration socket must remain open');
   newSocket.emit('message', { data: JSON.stringify({ metadata: { message_type: 'session_welcome' }, payload: { session: { id: 'new-session', keepalive_timeout_seconds: 10 } } }) });
   await new Promise(resolve => setImmediate(resolve));
   client.stop();
-  assert.ok(errors.includes('EventSub keepalive timeout'));
+  assert.deepEqual(errors, [], 'stale old-session timeout must not be reported as a current connection failure');
 });
