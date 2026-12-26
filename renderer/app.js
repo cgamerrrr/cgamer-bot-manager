@@ -358,9 +358,9 @@ window.cgamer.initial().then(data => {
   renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
   renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderDailyStats(data.dailyStats||{});renderViewerAnalytics(data.viewerAnalytics||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
-  $('appVersion').textContent = `Версия ${data.version}`;
-  $('currentVersion').textContent = `Установленная версия: ${data.version}`;
   const build = data.buildInfo || {};
+  $('appVersion').textContent = `Версия ${data.version}` + (build.buildNumber ? ` (Build ${build.buildNumber})` : '');
+  $('currentVersion').textContent = `Установленная версия: ${data.version}`;
   $('currentBuild').textContent = build.buildNumber
     ? `Сборка GitHub Actions: #${build.buildNumber} · commit ${build.commit || '—'}`
     : 'Сборка: локальная или без метаданных';
