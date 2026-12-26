@@ -65,7 +65,7 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
   }catch(e){return {ok:false,message:[401,403].includes(e.response?.status)?'Сервис отклонил токен или разрешения.':'Не удалось проверить API: сеть или сервис недоступны.'};}
   finally{busy=false;}
  }
- function stop(){active=false;listenerStatus='stopped';seen.clear();if(server){const current=server;server=null;current.close();current.closeAllConnections?.();}changed();return {ok:true,message:'Приём Kick остановлен.'};}
+ function stop(){active=false;listenerStatus='stopped';seen.clear();if(server){const current=server;server=null;if(current.listening){current.close();current.closeAllConnections?.();}}changed();return {ok:true,message:'Приём Kick остановлен.'};}
  function logout(platform){
   if(busy)return {ok:false,message:'Дождитесь завершения операции.'};
   if(!['kick','vk','vk-bot'].includes(platform))return {ok:false,message:'Неизвестная платформа.'};
