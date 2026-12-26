@@ -22,7 +22,14 @@ function normalizeYouTubeMessage(item) {
   const text = clean(snippet.displayMessage || snippet.textMessageDetails?.messageText, 500);
   const username = clean(author.displayName, 70);
   if (!text || !username || typeof item?.id !== 'string') return null;
-  return { username, text, channel: clean(author.channelId, 100) };
+  return {
+    username, text, channel: clean(author.channelId, 100),
+    roles: {
+      moderator: author.isChatModerator === true,
+      broadcaster: author.isChatOwner === true,
+      owner: author.isChatOwner === true
+    }
+  };
 }
 
 function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, onChange = () => {}, openExternal = () => Promise.resolve(), now = Date.now }) {
