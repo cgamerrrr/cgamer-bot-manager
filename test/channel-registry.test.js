@@ -21,6 +21,9 @@ test('recognizes channel links on all requested platforms', () => {
   assert.equal(parseChannelUrl('https://kick.com/creator').platform, 'kick');
   assert.equal(parseChannelUrl('https://live.vkvideo.ru/creator').platform, 'vk');
   assert.equal(parseChannelUrl('https://goodgame.ru/channel/creator/').platform, 'goodgame');
+  assert.equal(parseChannelUrl('https://goodgame.ru/cgamer__').platform, 'goodgame');
+  assert.equal(parseChannelUrl('https://www.goodgame.ru/cgamer__').handle, 'cgamer__');
+  assert.equal(parseChannelUrl('https://goodgame.ru/chat/123'), null);
   assert.equal(parseChannelUrl('https://youtube.com/@creator').platform, 'youtube');
   assert.equal(parseChannelUrl('https://www.youtube.com/@creator').platform, 'youtube');
   assert.equal(parseChannelUrl('https://m.youtube.com/@creator').platform, 'youtube');
