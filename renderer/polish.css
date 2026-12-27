@@ -856,3 +856,9 @@ button:disabled{cursor:not-allowed}
 .viewer-table-wrap th,.viewer-table-wrap td{padding:10px 12px;border-bottom:1px solid var(--ui-border-soft);text-align:left;white-space:nowrap;font-size:11px}
 .viewer-table-wrap th{color:var(--ui-muted);font-weight:750}
 .viewer-table-wrap td{color:var(--ui-text)}
+
+
+/* Unread notification marker in the event center. */
+.manager-event-unread{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;border:1px solid rgba(50,207,255,.28);background:rgba(50,207,255,.10);color:var(--ui-accent);font-size:10px;font-weight:700;letter-spacing:.02em}
+#managerEventUnreadCount{font-variant-numeric:tabular-nums}
+#managerEventMarkAllRead:disabled{opacity:.48;cursor:not-allowed}
