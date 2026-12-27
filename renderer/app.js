@@ -420,11 +420,13 @@ $('saveSettings').addEventListener('click', async () => {
   finally { saving=false;lockQuick(); }
 });
 let configProfiles=[];
-function renderConfigProfiles(rows){
- configProfiles=Array.isArray(rows)?rows:[];
+function renderConfigProfiles(value){
+ const payload=Array.isArray(value)?{profiles:value}:value||{};
+ configProfiles=Array.isArray(payload.profiles)?payload.profiles:[];
  const select=$('configProfileSelect'),selected=select.value;
  select.replaceChildren(new Option(configProfiles.length?'Выбери профиль':'Нет сохранённых профилей',''),...configProfiles.map(p=>new Option(p.name,p.id)));
- if(configProfiles.some(p=>p.id===selected))select.value=selected;
+ const active=payload.activeId||selected;
+ if(configProfiles.some(p=>p.id===active))select.value=active;
  $('applyConfigProfile').disabled=!select.value;
  $('deleteConfigProfile').disabled=!select.value;
 }
@@ -452,7 +454,7 @@ $('deleteConfigProfile').addEventListener('click',async()=>{
 $('backupBtn').addEventListener('click',async()=>{const r=await window.cgamer.backup();toast(r.message)});$('folderBtn').addEventListener('click',()=>window.cgamer.openDataFolder());$('openFolder').addEventListener('click',()=>window.cgamer.openDataFolder());$('clearLogs').addEventListener('click',()=>{clearedLogId=logEntries.at(-1)?.id||0;renderLogs();});
 window.cgamer.onLog(addLog);window.cgamer.onStatus(updateStatus);window.cgamer.onManagerEvent(addManagerEvent);
 window.cgamer.initial().then(data => {
-  updateStatus(data.status); updateUpdateUI(data.update);renderConfigProfiles(data.configProfiles?.profiles||[]);
+  updateStatus(data.status); updateUpdateUI(data.update);renderConfigProfiles(data.configProfiles||{});
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
   renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
