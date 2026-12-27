@@ -838,7 +838,7 @@ safeHandle('diagnostic-report-save',async(description)=>{
  const text=String(description||'').trim().slice(0,3000);
  if(!text)return {ok:false,message:'Добавь краткое описание проблемы.'};
  const folder=path.dirname(lastDiagnosticScreenshotPath);
- const reportPath=lastDiagnosticScreenshotPath.replace(/\.png$/i,'.md');
+ const reportPath=path.join(folder,path.parse(lastDiagnosticScreenshotPath).name+'.md');
  const safeDescription=redact(text,secretValues);
  const report=[
   '# Диагностика интерфейса CGamer Bot Manager','',
