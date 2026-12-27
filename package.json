@@ -82,7 +82,8 @@
       "chat-ranking-commands.js",
       "chat-utility-commands.js",
       "chat-translation-commands.js",
-      "twitch-chat-adapter.js"
+      "twitch-chat-adapter.js",
+      "diagnostic-github.js"
     ],
     "win": {
       "target": [
