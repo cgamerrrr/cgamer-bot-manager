@@ -644,9 +644,19 @@ safeHandle('settings-rollback',()=>{
  if(!fs.existsSync(file))return {ok:false,message:'Нет копии настроек, созданной перед обновлением.'};
  if(!automaticSettingsBackup())return {ok:false,message:'Не удалось сохранить текущие настройки перед откатом.'};
  let restored;try{restored=importPreferences(readJson(file,2*1024*1024));}catch{return {ok:false,message:'Копия настроек повреждена или имеет неверный формат.'};}
- const previous=settings;
+ const updateState=updates.getState();
+ if(['checking','available','downloading','downloaded'].includes(updateState.status))return {ok:false,message:'Дождись завершения текущего обновления перед восстановлением настроек.'};
+ const previous=settings,previousChannel=updateState.channel||'latest',nextChannel=restored.updateChannel||'latest';
  settings={...settings,...restored};
- try{saveSettings();refreshSecrets();}catch{settings=previous;return {ok:false,message:'Не удалось восстановить настройки. Текущая конфигурация сохранена.'};}
+ try{
+  saveSettings();refreshSecrets();
+  const channelResult=updates.setChannel(nextChannel);
+  if(!channelResult.ok)throw Error(channelResult.message);
+ }catch{
+  settings=previous;
+  try{saveSettings();refreshSecrets();updates.setChannel(previousChannel);}catch{}
+  return {ok:false,message:'Не удалось восстановить настройки. Текущая конфигурация сохранена.'};
+ }
  emitManagerEvent('settings.rollback',{source:'settings-before-update.json'});
  log('warn','Настройки восстановлены из копии перед обновлением. Версия приложения не изменялась.');
  return {ok:true,message:'Настройки восстановлены из копии перед обновлением. Версия приложения не изменялась.',settings:preferences(settings)};
