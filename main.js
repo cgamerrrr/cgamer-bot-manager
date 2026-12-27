@@ -819,6 +819,20 @@ safeHandle('diagnostic-screenshot',async()=>{
  log('info','Создан скриншот для диагностики интерфейса.');
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL()};
 });
+safeHandle('diagnostic-image-select',async()=>{
+ const result=await dialog.showOpenDialog(win,{title:'Выбери скриншот интерфейса',properties:['openFile'],filters:[{name:'Изображения',extensions:['png','jpg','jpeg','webp']}]});
+ if(result.canceled||!result.filePaths?.[0])return {ok:false,canceled:true};
+ const selected=path.resolve(result.filePaths[0]);
+ const image=require('electron').nativeImage.createFromPath(selected);
+ if(image.isEmpty())return {ok:false,message:'Не удалось прочитать выбранное изображение.'};
+ const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
+ const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+ const extension=path.extname(selected).toLowerCase()||'.png';
+ const filePath=path.join(folder,'cgamer-ui-'+stamp+extension);
+ fs.copyFileSync(selected,filePath);lastDiagnosticScreenshotPath=filePath;
+ log('info','Добавлено изображение для диагностики интерфейса.');
+ return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL()};
+});
 safeHandle('diagnostic-report-save',async(description)=>{
  if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот окна.'};
  const text=String(description||'').trim().slice(0,3000);
