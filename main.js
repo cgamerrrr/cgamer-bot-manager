@@ -212,8 +212,12 @@ function loadSettings() {
   catch{log('warn','Не удалось прочитать сохранённый журнал.');}
 }
 function saveSettings() {
-  if(fs.existsSync(configPath)){try{atomicJson(path.join(dataDir,'settings-previous.json'),safePreferences(readJson(configPath),secretValues));}catch{log('warn','Не удалось сохранить предыдущую конфигурацию.');}}
+  let previous={};
+  if(fs.existsSync(configPath)){try{previous=readJson(configPath);atomicJson(path.join(dataDir,'settings-previous.json'),safePreferences(previous,secretValues));}catch{log('warn','Не удалось сохранить предыдущую конфигурацию.');}}
   atomicJson(configPath,settings);
+  const sensitive=/(?:oauth|token|secret|password|providerKeys|credential)/i;
+  const keys=[...new Set([...Object.keys(previous||{}),...Object.keys(settings||{})])].filter(key=>!sensitive.test(key)&&JSON.stringify(previous?.[key])!==JSON.stringify(settings?.[key])).sort();
+  if(keys.length)emitManagerEvent('settings.changed',{keys,source:'settings-save'});
 }
 function getToken() {
   if (!settings.oauthEncrypted) return '';
