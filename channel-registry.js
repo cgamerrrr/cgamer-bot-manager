@@ -84,8 +84,18 @@ function createChannelRegistry({ file, now = () => new Date().toISOString() }) {
     try { atomicJson(file, next); records = next; return { ok: true, message: 'Канал удалён из списка.' }; }
     catch { return { ok: false, message: 'Не удалось сохранить список каналов.' }; }
   }
+  function move(id, direction) {
+    const key = clean(id, 180), index = records.findIndex(x => x.id === key);
+    if (index < 0) return { ok: false, message: 'Канал не найден.' };
+    if (!['up', 'down'].includes(direction)) return { ok: false, message: 'Неизвестное направление перемещения.' };
+    const target = index + (direction === 'up' ? -1 : 1);
+    if (target < 0 || target >= records.length) return { ok: true, unchanged: true, message: 'Канал уже находится на этом месте.' };
+    const next = [...records]; [next[index], next[target]] = [next[target], next[index]];
+    try { atomicJson(file, next); records = next; return { ok: true, message: 'Порядок каналов сохранён.' }; }
+    catch { return { ok: false, message: 'Не удалось сохранить порядок каналов.' }; }
+  }
   load();
-  return { list, add, remove };
+  return { list, add, remove, move };
 }
 
 module.exports = { PLATFORM_CATALOG, parseChannelUrl, createChannelRegistry };
