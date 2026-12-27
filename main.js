@@ -14,6 +14,7 @@ const path = require('path');
 const readline = require('node:readline');
 const { LANGUAGES, normalizeTranslationSettings } = require('./translation-config');
 const { normalizeRuntime, COMMAND_GROUPS }=require('./runtime-config');
+const { normalizeProfiles }=require('./manager-features');
 const { normalizeProvider, endpoint }=require('./translation-providers');
 const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
@@ -83,6 +84,7 @@ const managerEventPath=path.join(dataDir,'manager-events.json');
 let managerEventTimer=null,managerEventWriteWarned=false;
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
+const configProfilesPath = path.join(dataDir, 'configuration-profiles.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
 let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
 let twitchPlatformSendSequence=0;
@@ -461,8 +463,46 @@ safeHandle('get-initial', () => ({
   viewerAnalytics:readViewerActivity(path.join(dataDir,'viewer-analytics.json')),
   settings: {...preferences(settings),hasToken:!!settings.oauthEncrypted,hasEventSubToken:!!getEventSubToken(),eventSubAccounts:eventSubAccountNames(),activeEventSubUsername:settings.activeEventSubUsername,hasProviderKey:!!settings.providerKeys?.[settings.translationProvider]},
 
-  profileFile: profilesPath, commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
+  profileFile: profilesPath, configProfiles:readConfigProfiles(), commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
 }));
+function readConfigProfiles(){
+ try{return normalizeProfiles(readJson(configProfilesPath,2*1024*1024));}
+ catch{return normalizeProfiles({});}
+}
+safeHandle('config-profiles-list',()=>readConfigProfiles());
+safeHandle('config-profiles-save',(_e,input={})=>{
+ const name=String(input.name||'').trim().slice(0,40);
+ if(!name)return {ok:false,message:'Укажи название профиля.'};
+ const current=readConfigProfiles();
+ const id='profile-'+Date.now().toString(36);
+ const profiles=[...current.profiles,{id,name,settings:preferences(settings),channels:[]}].slice(-20);
+ const next=normalizeProfiles({profiles,activeId:id});
+ atomicJson(configProfilesPath,next);
+ emitManagerEvent('config.profile.saved',{id,name});
+ return {ok:true,message:'Профиль конфигурации сохранён без OAuth-токенов и API-ключей.',profiles:next};
+});
+safeHandle('config-profiles-apply',(_e,id)=>{
+ const current=readConfigProfiles(),profile=current.profiles.find(item=>item.id===String(id||''));
+ if(!profile)return {ok:false,message:'Профиль не найден.'};
+ const previous=settings;
+ const normalized=preferences({...settings,...profile.settings});
+ settings={...settings,...normalized};
+ try{saveSettings();setLoginStartup(settings.launchAtLogin);try{win?.webContents.setZoomFactor(settings.zoom/100);}catch{}}
+ catch{settings=previous;return {ok:false,message:'Не удалось применить профиль. Текущие настройки сохранены.'};}
+ const updated=normalizeProfiles({...current,activeId:profile.id});atomicJson(configProfilesPath,updated);
+ if(bot?.connected){sendLive('runtime-settings',normalizeRuntime(settings));sendLive('automation-settings',normalizeAutomation(settings));sendLive('translation-settings',normalizeTranslationSettings(settings));}
+ const restartRequired=['botUsername','twitchChannel','translationProvider','fallbackProvider','libreEndpoint','autoReconnect'].some(key=>previous[key]!==settings[key]);
+ emitManagerEvent('config.profile.applied',{id:profile.id,name:profile.name});
+ return {ok:true,message:restartRequired?'Профиль применён. Для обновления подключения перезапусти бота.':'Профиль применён. Перезагрузка интерфейса обновит отображаемые настройки.',profiles:updated,restartRequired};
+});
+safeHandle('config-profiles-delete',(_e,id)=>{
+ const current=readConfigProfiles(),profiles=current.profiles.filter(item=>item.id!==String(id||''));
+ if(profiles.length===current.profiles.length)return {ok:false,message:'Профиль не найден.'};
+ const next=normalizeProfiles({profiles,activeId:current.activeId===id?profiles[0]?.id:current.activeId});
+ atomicJson(configProfilesPath,next);
+ emitManagerEvent('config.profile.deleted',{id:String(id||'')});
+ return {ok:true,message:'Профиль удалён.',profiles:next};
+});
 safeHandle('stats-export',async()=>{const stats=readDailyStats(path.join(dataDir,'stream-statistics.json'));const result=await dialog.showSaveDialog(win,{title:'Экспорт статистики',defaultPath:'cgamer-stream-statistics.csv',filters:[{name:'CSV',extensions:['csv']}]});if(result.canceled||!result.filePath)return {ok:false,message:'Экспорт отменён.'};fs.writeFileSync(result.filePath,toCsv(stats),'utf8');return {ok:true,message:'Статистика экспортирована в CSV.'};});
 safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAccounts.connect(input.platform,input);if(result.ok)clearPlatformChat(input.platform);return result;});
 safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input);if(result.ok)publishPlatforms();return result;});
