@@ -29,6 +29,7 @@ const { createPlatformRuntime } = require('./platform-runtime');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
+let lastDiagnosticScreenshotPath = null;
 let win = null;
 let tray = null;
 let bot = null;
@@ -808,6 +809,42 @@ safeHandle('profiles-restore',async()=>{
 });
 safeHandle('release-history',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-bot-manager/releases'));
 safeHandle('open-data-folder', () => require('electron').shell.openPath(dataDir));
+safeHandle('diagnostic-screenshot',async()=>{
+ if(!win||win.isDestroyed())return {ok:false,message:'Окно приложения недоступно.'};
+ const image=await win.webContents.capturePage();
+ const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
+ const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+ const filePath=path.join(folder,'cgamer-ui-'+stamp+'.png');
+ fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;
+ log('info','Создан скриншот для диагностики интерфейса.');
+ return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL()};
+});
+safeHandle('diagnostic-report-save',async(_event,description)=>{
+ if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот окна.'};
+ const text=String(description||'').trim().slice(0,3000);
+ if(!text)return {ok:false,message:'Добавь краткое описание проблемы.'};
+ const folder=path.dirname(lastDiagnosticScreenshotPath);
+ const reportPath=lastDiagnosticScreenshotPath.replace(/\.png$/i,'.md');
+ const safeDescription=redact(text,secretValues);
+ const report=[
+  '# Диагностика интерфейса CGamer Bot Manager','',
+  '- Дата: '+new Date().toISOString(),
+  '- Версия: '+app.getVersion(),
+  '- Сборка: '+JSON.stringify(readBuildInfo()),
+  '- Скриншот: '+path.basename(lastDiagnosticScreenshotPath),
+  '',
+  '## Описание проблемы','',
+  safeDescription,'',
+  '## Важно',
+  'Отчёт сформирован локально. Перед публикацией проверь, что скриншот не содержит токенов, паролей или личных данных.'
+ ].join('\n');
+ fs.writeFileSync(reportPath,report,'utf8');
+ log('info','Сохранено диагностическое обращение интерфейса.');
+ return {ok:true,fileName:path.basename(reportPath),folder};
+});
+safeHandle('diagnostics-folder-open',()=>{
+ const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});return shell.openPath(folder);
+});
 
 const primary=app.requestSingleInstanceLock();
 if(!primary)app.quit();
