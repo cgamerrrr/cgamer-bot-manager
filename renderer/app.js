@@ -301,18 +301,57 @@ async function startRegionScreenshot(){
  const wait=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,130))));
  let dataUrl='';
  if(target){
-  const original=target.scrollTop,max=Math.max(0,target.scrollHeight-target.clientHeight),middle=Math.round(max/2),positions=[0,middle,max],frames=[];
+  const original=target.scrollTop,max=Math.max(0,target.scrollHeight-target.clientHeight);
+  const frames=[];
+  const captureAt=async position=>{
+   target.scrollTop=position;
+   if(target===root)window.scrollTo(0,position);
+   await wait();
+   const result=await window.cgamer.captureDiagnosticScreenshot({persist:false});
+   if(!result?.ok||!result.dataUrl)throw Error(result?.message||'Не удалось захватить часть страницы.');
+   const img=new Image();img.src=result.dataUrl;
+   await new Promise((ok,bad)=>{img.onload=ok;img.onerror=()=>bad(Error('Не удалось обработать кадр скриншота.'));});
+   return img;
+  };
   try{
-   for(let i=0;i<positions.length;i++){target.scrollTop=positions[i];if(target===root)window.scrollTo(0,positions[i]);await wait();const r=await window.cgamer.captureDiagnosticScreenshot({persist:false});if(!r?.ok||!r.dataUrl)throw Error(r?.message||'Не удалось захватить часть страницы.');const img=new Image();img.src=r.dataUrl;await new Promise((ok,bad)=>{img.onload=ok;img.onerror=bad;});frames.push(img);status.textContent='Собираю страницу без повторов: '+(i+1)+'/3…';}
-  }finally{target.scrollTop=original;if(target===root)window.scrollTo(0,original);await wait();}
-  const first=frames[0],scaleX=first.naturalWidth/window.innerWidth,scaleY=first.naturalHeight/window.innerHeight;
-  const mr=main.getBoundingClientRect(),tr=topbar?.getBoundingClientRect(),left=Math.max(0,Math.round(mr.left*scaleX)),top=Math.max(0,Math.round((tr?tr.bottom:mr.top)*scaleY)),width=Math.min(first.naturalWidth-left,Math.round(mr.width*scaleX)),viewH=Math.min(first.naturalHeight-top,Math.round((window.innerHeight-(tr?tr.bottom:mr.top))*scaleY));
-  const step1=Math.round(middle*scaleY),step2=Math.round((max-middle)*scaleY),totalH=Math.max(viewH,step1+step2+Math.max(0,viewH-step2));
-  const canvas=document.createElement('canvas');canvas.width=Math.max(1,width);canvas.height=Math.max(1,Math.min(16000,viewH+Math.round(max*scaleY)));
-  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось собрать снимок страницы.');
-  const segments=[{img:frames[0],srcY:0,destY:0,h:Math.min(viewH,step1)},{img:frames[1],srcY:0,destY:step1,h:Math.min(viewH,step2)},{img:frames[2],srcY:0,destY:step1+step2,h:viewH}];
-  for(const seg of segments)if(seg.h>0)ctx.drawImage(seg.img,left,top+seg.srcY,width,seg.h,0,seg.destY,width,seg.h);
-  dataUrl=canvas.toDataURL('image/png');
+   const first=await captureAt(0);
+   const scaleX=first.naturalWidth/window.innerWidth,scaleY=first.naturalHeight/window.innerHeight;
+   const mr=main.getBoundingClientRect(),tr=topbar?.getBoundingClientRect();
+   const left=Math.max(0,Math.round(mr.left*scaleX));
+   const top=Math.max(0,Math.round((tr?tr.bottom:mr.top)*scaleY));
+   const width=Math.min(first.naturalWidth-left,Math.round(mr.width*scaleX));
+   const viewH=Math.max(1,Math.min(first.naturalHeight-top,Math.round((window.innerHeight-(tr?tr.bottom:mr.top))*scaleY)));
+   frames.push({img:first,position:0});
+   const viewCss=Math.max(1,viewH/scaleY),step=Math.max(1,viewCss-48);
+   const positions=[];
+   for(let p=step;p<max;p+=step)positions.push(Math.round(p));
+   if(max>0&&(positions.length===0||positions[positions.length-1]!==max))positions.push(max);
+   for(let i=0;i<positions.length;i++){
+    frames.push({img:await captureAt(positions[i]),position:positions[i]});
+    status.textContent='Собираю страницу без чёрных промежутков: '+(i+2)+'/'+(positions.length+1)+'…';
+   }
+   const canvas=document.createElement('canvas');
+   canvas.width=Math.max(1,width);
+   canvas.height=Math.max(1,Math.min(16000,viewH+Math.round(max*scaleY)));
+   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось собрать снимок страницы.');
+   ctx.fillStyle=getComputedStyle(document.body).backgroundColor||'#0b1220';
+   ctx.fillRect(0,0,canvas.width,canvas.height);
+   let previousPosition=0,coveredTo=viewH;
+   for(let i=0;i<frames.length;i++){
+    const frame=frames[i],positionPx=Math.round(frame.position*scaleY);
+    if(i===0){ctx.drawImage(frame.img,left,top,width,viewH,0,0,width,viewH);continue;}
+    const overlap=Math.max(0,coveredTo-positionPx);
+    const sourceY=top+overlap,drawHeight=Math.max(0,viewH-overlap);
+    if(drawHeight>0)ctx.drawImage(frame.img,left,sourceY,width,drawHeight,0,coveredTo,width,drawHeight);
+    coveredTo+=drawHeight;
+    previousPosition=frame.position;
+   }
+   dataUrl=canvas.toDataURL('image/png');
+  }finally{
+   target.scrollTop=original;
+   if(target===root)window.scrollTo(0,original);
+   await wait();
+  }
  }else{
   const r=await window.cgamer.captureDiagnosticScreenshot({persist:false});if(!r?.ok||!r.dataUrl)throw Error(r?.message||'Не удалось сделать скриншот.');dataUrl=r.dataUrl;
  }
