@@ -968,18 +968,18 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else { win.show(); win.focus(); } });
 });
 app.on('before-quit', e => {
+ console.error('[shutdown-trace] before-quit', {quitReady,quitting,hasFinalizer:typeof completeShutdown==='function'});
  clearInterval(scheduleTimer);scheduleTimer=null;
- if(quitReady){app.quit();return;}
+ if(quitReady){console.error('[shutdown-trace] already ready; requesting quit');app.quit();return;}
  e.preventDefault();
  if(quitting){
-  // A repeated quit request is an unconditional escape hatch. Run the
-  // shared finalizer when available, then force Electron's quit path even
-  // if that finalizer was already entered or failed part-way through.
-  try{completeShutdown?.();}catch{}
-  if(!quitReady){quitReady=true;try{app.quit();}catch{}}
+  console.error('[shutdown-trace] repeated request; entering finalizer');
+  try{completeShutdown?.();}catch(error){console.error('[shutdown-trace] finalizer threw',error);}
+  if(!quitReady){quitReady=true;try{console.error('[shutdown-trace] repeated request fallback app.quit');app.quit();}catch(error){console.error('[shutdown-trace] app.quit threw',error);}}
   return;
  }
  quitting=true;
+ console.error('[shutdown-trace] starting shutdown');
  let shutdownFinished=false;
  let shutdownFallback=null;
  const finishShutdown=()=>{
@@ -994,12 +994,12 @@ app.on('before-quit', e => {
   }finally{
    completeShutdown=null;
    quitReady=true;
-   try{app.quit();}catch{}
+   try{console.error('[shutdown-trace] finalizer app.quit');app.quit();}catch(error){console.error('[shutdown-trace] finalizer app.quit threw',error);}
   }
  };
  completeShutdown=finishShutdown;
  // Independent hard deadline: never wait indefinitely for platform or bot shutdown.
- shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},4000);
+ shutdownFallback=setTimeout(()=>{console.error('[shutdown-trace] hard deadline fired');try{bot?.kill();}catch{}finishShutdown();},4000);
  const shutdownTasks=[];
  for(const shutdown of [
   ()=>platformRuntime?.shutdown(),
