@@ -254,7 +254,7 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
  window.latestDiagnosticScreenshot=true;window.latestDiagnosticMeta=result.metadata||null;
  const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
  const image=document.createElement('img');image.src=result.dataUrl;image.alt=altText;preview.append(image);
- const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='Создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px'+(m.captureMode==='selected-region'?' · Выделенная область':' · Всё окно');}
+ const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='Создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px'+(m.captureMode==='selected-region'?' · Выделенная область':m.captureMode==='scroll-sequence'?' · Верх / середина / низ':' · Всё окно');}
  $('saveDiagnosticReport').disabled=false;
 }
 async function startRegionScreenshot(){
@@ -301,7 +301,54 @@ $('captureDiagnosticScreenshot').addEventListener('click',async()=>{
   }catch(error){status.textContent=error.message||'Не удалось сделать скриншот.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
- async function captureLayoutDiagnostic(){
+ async function startScrolledScreenshot(){
+ const button=$('captureScrolledDiagnosticScreenshot'),status=$('diagnosticReportStatus');
+ if(button)button.disabled=true;
+ status.textContent='Определяю прокручиваемую область…';
+ const page=document.querySelector('.page.active');
+ const candidates=[document.querySelector('.main'),page,document.scrollingElement,document.documentElement]
+  .filter((el,index,list)=>el&&list.indexOf(el)===index&&el.scrollHeight>el.clientHeight+24);
+ const target=candidates.sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight))[0];
+ if(!target){if(button)button.disabled=false;throw Error('На текущем экране нет прокручиваемой области. Сделай обычный скриншот.');}
+ const original=target.scrollTop,max=Math.max(0,target.scrollHeight-target.clientHeight);
+ const positions=[0,Math.round(max/2),max],labels=['ВЕРХ','СЕРЕДИНА','НИЗ'],shots=[];
+ try{
+  for(let i=0;i<positions.length;i++){
+   target.scrollTop=positions[i];
+   await new Promise(resolve=>setTimeout(resolve,180));
+   const shot=await window.cgamer.captureDiagnosticScreenshot();
+   if(!shot?.ok||!shot.dataUrl)throw Error(shot?.message||'Не удалось захватить кадр '+labels[i].toLowerCase()+'.');
+   shots.push({dataUrl:shot.dataUrl,label:labels[i]});
+   status.textContent='Захват: '+labels[i].toLowerCase()+' ('+(i+1)+'/3)…';
+  }
+ }finally{
+  target.scrollTop=original;
+  await new Promise(resolve=>setTimeout(resolve,80));
+ }
+ try{
+  const images=await Promise.all(shots.map(({dataUrl})=>new Promise((resolve,reject)=>{
+   const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('Не удалось обработать один из кадров.'));image.src=dataUrl;
+  })));
+  const width=images[0].naturalWidth,height=images[0].naturalHeight;
+  if(images.some(image=>image.naturalWidth!==width||image.naturalHeight!==height))throw Error('Размеры кадров различаются. Повтори захват.');
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height*images.length;
+  const context=canvas.getContext('2d');
+  images.forEach((image,index)=>{
+   const y=index*height;context.drawImage(image,0,y,width,height);
+   context.fillStyle='rgba(15,23,42,.78)';context.fillRect(12,y+12,160,34);
+   context.fillStyle='#fff';context.font='bold 18px sans-serif';context.fillText(shots[index].label,24,y+35);
+  });
+  const result=await window.cgamer.saveDiagnosticScreenshotCrop(canvas.toDataURL('image/png'),'scroll-sequence');
+  if(!result?.ok)throw Error(result?.message||'Не удалось сохранить составной скриншот.');
+  displayDiagnosticScreenshot(result,'Составной скриншот: верх, середина и низ');
+  await captureLayoutDiagnostic();
+  status.textContent='Готово: три кадра объединены в один PNG без уменьшения исходного разрешения. Проверь предпросмотр.';
+ }finally{if(button)button.disabled=false;}
+}
+$('captureScrolledDiagnosticScreenshot').addEventListener('click',async()=>{
+ try{await startScrolledScreenshot();}catch(error){$('diagnosticReportStatus').textContent=error.message||'Не удалось сделать прокручиваемый скриншот.';toast($('diagnosticReportStatus').textContent);}
+});
+async function captureLayoutDiagnostic(){
   const button=$('saveLayoutDiagnostic'),status=$('diagnosticReportStatus');
   button.disabled=true;status.textContent='Собираю размеры и CSS интерфейса…';
   try{
@@ -418,6 +465,7 @@ $('topScreenshotFull').addEventListener('click',async()=>{topShotMenu.hidden=tru
  await captureLayoutDiagnostic();showPage('admin');displayDiagnosticScreenshot(result);$('diagnosticReportStatus').textContent='Скриншот всего приложения готов. Проверь предпросмотр и сведения.';
  }catch(error){toast(error.message||'Не удалось сделать скриншот.');}});
 $('topScreenshotRegion').addEventListener('click',async()=>{topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');try{await startRegionScreenshot();}catch(error){$('diagnosticReportStatus').textContent=error.message||'Не удалось сделать скриншот.';toast($('diagnosticReportStatus').textContent);}});
+$('topScreenshotScroll').addEventListener('click',async()=>{topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');showPage('admin');try{await startScrolledScreenshot();}catch(error){$('diagnosticReportStatus').textContent=error.message||'Не удалось сделать прокручиваемый скриншот.';toast($('diagnosticReportStatus').textContent);}});
 document.addEventListener('pointerdown',event=>{if(!topShotMenu.hidden&&!topShotMenu.contains(event.target)&&!topShotButton.contains(event.target)){topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');}});
 $('openDiagnosticsFolder').addEventListener('click',()=>window.cgamer.openDiagnosticsFolder());
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
