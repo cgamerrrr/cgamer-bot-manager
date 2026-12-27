@@ -289,7 +289,9 @@ $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
    if(!result?.ok)throw Error(result?.message||'Не удалось загрузить изображение.');
    const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
    const image=document.createElement('img');image.src=result.dataUrl;image.alt='Предварительный просмотр выбранного скриншота';preview.append(image);
-   $('saveDiagnosticReport').disabled=false;status.textContent='Изображение добавлено: '+result.fileName;
+   const meta=$('diagnosticScreenshotMeta');if(meta)meta.textContent='Выбран файл: '+result.fileName+' · Изменён: '+new Date(result.modifiedAt||Date.now()).toLocaleString('ru-RU')+' · Версия приложения: '+(result.metadata?.version||'текущая')+' · Билд: '+(result.metadata?.buildInfo?.buildNumber??'—');
+   await captureLayoutDiagnostic();
+   $('saveDiagnosticReport').disabled=false;status.textContent='Изображение и диагностика интерфейса готовы. Проверь предпросмотр.';
   }catch(error){status.textContent=error.message||'Не удалось загрузить изображение.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
