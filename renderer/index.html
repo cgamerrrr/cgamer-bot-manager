@@ -20,6 +20,21 @@
   <button class="platform-overview-card" type="button" data-goto="platforms" data-dashboard-platform="vk"><span class="platform-overview-top"><span class="platform-overview-mark vk">VK</span><span class="platform-overview-dot dot" id="dashboardVkDot"></span></span><b>VK Видео Live</b><span class="platform-overview-status" id="dashboardVkStatus">Проверка состояния…</span><small id="dashboardVkDetail">API-интеграция</small></button>
  </div>
 </section>
+<section class="dashboard-live" aria-labelledby="dashboardLiveTitle">
+ <div class="section-row row-between"><div><h3 id="dashboardLiveTitle">Активность сейчас</h3><p>Показатели текущего запуска бота. Значения обновляются вместе со статистикой процесса.</p></div><button class="text-btn" data-goto="bot">Подробная аналитика →</button></div>
+ <div class="dashboard-metrics">
+  <article class="dashboard-metric"><span>Сообщения</span><strong id="dashboardMessages">0</strong><small>текущий запуск</small></article>
+  <article class="dashboard-metric"><span>Участники</span><strong id="dashboardParticipants">0</strong><small>активные в чате</small></article>
+  <article class="dashboard-metric"><span>Команды</span><strong id="dashboardCommands">0</strong><small>вызовы команд</small></article>
+  <article class="dashboard-metric"><span>Задержка</span><strong id="dashboardLatency">—</strong><small>ответ Twitch</small></article>
+ </div>
+ <div class="dashboard-actions" aria-label="Быстрые действия">
+  <button class="btn primary" type="button" data-dashboard-action="startBtn">▶ Запустить бота</button>
+  <button class="btn secondary" type="button" data-dashboard-action="restartBtn">↻ Перезапустить</button>
+  <button class="btn secondary" type="button" data-dashboard-action="runDiagnostic">✓ Диагностика</button>
+  <button class="btn secondary" type="button" data-goto="events">✦ Центр событий</button>
+ </div>
+</section>
 </div>
 <div class="section-row"><div><h3>Последние события</h3><p>Свежие сообщения процесса.</p></div><button class="text-btn" data-goto="logs">Весь журнал →</button></div><div class="log-preview" id="recentLogs"><div class="empty">Пока нет событий. Запусти бота, чтобы увидеть журнал.</div></div></section>
 <section class="page" id="page-commands"><div class="page-intro"><h2>Команды Twitch</h2><p>Включай команды и задавай паузу между вызовами от одного зрителя.</p></div><div class="command-grid" id="commandGrid"></div><div class="form-actions"><button class="btn primary" id="saveCommands">Сохранить команды</button></div><div class="settings-card"><div class="setting-title"><div><b>Пользовательские команды</b><p>Переменные: {user}, {channel}, {args}, {arg1}–{arg9}, {uptime} (время подключения бота). Пауза общая для всех зрителей.</p></div><button class="btn secondary" id="addCustom">+ Команда</button></div><div id="customCommands" class="editor-list"></div><button class="btn primary" id="saveCustom">Сохранить команды</button></div><div class="note">Изменения применяются после сохранения настроек. Псевдонимы одной команды используют общую паузу.</div></section>
