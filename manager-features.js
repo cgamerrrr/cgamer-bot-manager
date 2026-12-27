@@ -27,7 +27,7 @@ function sanitizeSettings(s,depth=0){
   else if(Array.isArray(v)&&v.length<=100){
    const safe=v.map(item=>{
     if(['string','number','boolean'].includes(typeof item))return typeof item==='string'?item.slice(0,200):item;
-    if(item&&typeof item==='object'&&!Array.isArray(item)&&depth<3)return sanitizeSettings(item,depth+1);
+    if(item&&typeof item==='object'&&!Array.isArray(item)&&depth<3){const clean=sanitizeSettings(item,depth+1);return Object.keys(clean).length?clean:null;}
     return null;
    }).filter(item=>item!==null);
    if(safe.length===v.length)out[k]=safe;
