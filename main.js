@@ -26,7 +26,7 @@ const { createChannelRegistry } = require('./channel-registry');
 const { createChannelConnections } = require('./channel-connections');
 const { createYouTubeAccounts } = require('./youtube-accounts');
 const { createGoodGameChat } = require('./goodgame-chat');
-const normalizeGoodGameChannelId = value => /^[1-9]\\d{0,11}$/.test(String(value ?? '').trim()) ? String(value).trim() : '';
+const normalizeGoodGameChannelId = value => /^[1-9]\d{0,11}$/.test(String(value ?? '').trim()) ? String(value).trim() : '';
 const { createUnifiedChatStore } = require('./unified-chat');
 const { createPlatformRuntime } = require('./platform-runtime');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
