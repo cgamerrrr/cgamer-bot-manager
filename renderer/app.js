@@ -261,7 +261,23 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
   }catch(error){status.textContent=error.message||'Не удалось сделать скриншот.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
- $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
+ $('saveLayoutDiagnostic').addEventListener('click',async()=>{
+  const button=$('saveLayoutDiagnostic'),status=$('diagnosticReportStatus');
+  button.disabled=true;status.textContent='Собираю размеры и CSS интерфейса…';
+  try{
+   const measure=selector=>{
+    const element=document.querySelector(selector);if(!element)return null;
+    const rect=element.getBoundingClientRect(),style=getComputedStyle(element);
+    return {rect:{x:Math.round(rect.x),y:Math.round(rect.y),width:Math.round(rect.width),height:Math.round(rect.height)},size:{clientWidth:element.clientWidth,clientHeight:element.clientHeight,scrollWidth:element.scrollWidth,scrollHeight:element.scrollHeight},style:{display:style.display,position:style.position,width:style.width,minWidth:style.minWidth,maxWidth:style.maxWidth,gridTemplateColumns:style.gridTemplateColumns,gridColumn:style.gridColumn,gridRow:style.gridRow,flex:style.flex,overflow:style.overflow,overflowX:style.overflowX,overflowY:style.overflowY,transform:style.transform}};
+   };
+   const data={capturedAt:new Date().toISOString(),viewport:{innerWidth:window.innerWidth,innerHeight:window.innerHeight,devicePixelRatio:window.devicePixelRatio,visualViewport:window.visualViewport?{width:Math.round(window.visualViewport.width),height:Math.round(window.visualViewport.height),scale:window.visualViewport.scale}:null},activePage:document.querySelector('.page.active')?.id||null,activeNavigation:Array.from(document.querySelectorAll('.nav.active')).map(x=>x.dataset.page),layout:{shell:measure('.app-shell'),sidebar:measure('.sidebar'),main:measure('.main'),activePage:measure('.page.active')},stylesheets:Array.from(document.styleSheets).map(sheet=>({href:sheet.href?new URL(sheet.href,location.href).pathname:'inline',disabled:sheet.disabled}))};
+   const result=await window.cgamer.saveLayoutDiagnostic(data);
+   if(!result?.ok)throw Error(result?.message||'Не удалось сохранить диагностику интерфейса.');
+   status.textContent='Диагностика интерфейса сохранена: '+result.fileName;toast('Диагностика интерфейса скопирована и сохранена.');
+  }catch(error){status.textContent=error.message||'Ошибка диагностики интерфейса.';toast(status.textContent);}
+  finally{button.disabled=false;}
+ });
+$('selectDiagnosticScreenshot').addEventListener('click',async()=>{
   const button=$('selectDiagnosticScreenshot'),status=$('diagnosticReportStatus');
   button.disabled=true;status.textContent='Выбираю изображение…';
   try{
