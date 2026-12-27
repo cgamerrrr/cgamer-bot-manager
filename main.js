@@ -498,11 +498,20 @@ safeHandle('config-profiles-save',(_e,input={})=>{
 safeHandle('config-profiles-apply',(_e,id)=>{
  const current=readConfigProfiles(),profile=current.profiles.find(item=>item.id===String(id||''));
  if(!profile)return {ok:false,message:'Профиль не найден.'};
- const previous=settings;
- const normalized=preferences({...settings,...profile.settings});
+ const previous=settings,previousChannel=updates.getState().channel||'latest';
+ const normalized=preferences({...settings,...profile.settings}),nextChannel=normalized.updateChannel||'latest';
+ const updateState=updates.getState();
+ if(nextChannel!==previousChannel&&['checking','available','downloading','downloaded'].includes(updateState.status))return {ok:false,message:'Дождись завершения текущего обновления перед переключением профиля.'};
  settings={...settings,...normalized};
- try{saveSettings();setLoginStartup(settings.launchAtLogin);try{win?.webContents.setZoomFactor(settings.zoom/100);}catch{}}
- catch{settings=previous;return {ok:false,message:'Не удалось применить профиль. Текущие настройки сохранены.'};}
+ try{
+  saveSettings();setLoginStartup(settings.launchAtLogin);try{win?.webContents.setZoomFactor(settings.zoom/100);}catch{}
+  if(nextChannel!==previousChannel){const channelResult=updates.setChannel(nextChannel);if(!channelResult.ok)throw Error(channelResult.message);}
+ }
+ catch{
+  settings=previous;
+  try{saveSettings();updates.setChannel(previousChannel);}catch{}
+  return {ok:false,message:'Не удалось применить профиль. Текущие настройки сохранены.'};
+ }
  const updated=normalizeProfiles({...current,activeId:profile.id},{allowEmpty:true});atomicJson(configProfilesPath,updated);
  if(bot?.connected){sendLive('runtime-settings',normalizeRuntime(settings));sendLive('automation-settings',normalizeAutomation(settings));sendLive('translation-settings',normalizeTranslationSettings(settings));}
  const restartRequired=['botUsername','twitchChannel','translationProvider','fallbackProvider','libreEndpoint','autoReconnect'].some(key=>previous[key]!==settings[key]);
