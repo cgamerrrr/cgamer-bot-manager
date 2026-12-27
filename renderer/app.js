@@ -258,11 +258,12 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
    const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
    const image=document.createElement('img');image.src=result.dataUrl;image.alt='Предварительный просмотр скриншота окна';preview.append(image);
    const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='Создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px';}
-   $('saveDiagnosticReport').disabled=false;status.textContent='Проверь скриншот и сведения перед подготовкой обращения.';
+   await captureLayoutDiagnostic();
+   $('saveDiagnosticReport').disabled=false;status.textContent='Скриншот и диагностика интерфейса готовы. Проверь изображение и сведения.';
   }catch(error){status.textContent=error.message||'Не удалось сделать скриншот.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
- $('saveLayoutDiagnostic').addEventListener('click',async()=>{
+ async function captureLayoutDiagnostic(){
   const button=$('saveLayoutDiagnostic'),status=$('diagnosticReportStatus');
   button.disabled=true;status.textContent='Собираю размеры и CSS интерфейса…';
   try{
@@ -277,7 +278,8 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
    status.textContent='Диагностика интерфейса сохранена: '+result.fileName;toast('Диагностика интерфейса скопирована и сохранена.');
   }catch(error){status.textContent=error.message||'Ошибка диагностики интерфейса.';toast(status.textContent);}
   finally{button.disabled=false;}
- });
+ }
+$('saveLayoutDiagnostic').addEventListener('click',()=>{window.latestLayoutDiagnosticPromise=captureLayoutDiagnostic();});
 $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
   const button=$('selectDiagnosticScreenshot'),status=$('diagnosticReportStatus');
   button.disabled=true;status.textContent='Выбираю изображение…';
@@ -297,11 +299,13 @@ $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
   try{
    const result=await window.cgamer.saveDiagnosticReport($('diagnosticDescription').value);
    if(!result?.ok)throw Error(result?.message||'Не удалось сохранить обращение.');
+   $('openDiagnosticIssue').disabled=false;
    status.textContent='Подготовлены файлы: '+result.fileName+', '+result.jsonFileName+' и PNG. Открой папку и приложи их в приватной форме GitHub.';
    toast('Диагностика подготовлена. Файлы готовы к прикреплению.');
   }catch(error){status.textContent=error.message||'Не удалось сохранить обращение.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
+ $('openDiagnosticIssue').addEventListener('click',async()=>{await window.cgamer.openDiagnosticsFolder();await window.cgamer.openDiagnosticIssue();});
  $('openDiagnosticsFolder').addEventListener('click',()=>window.cgamer.openDiagnosticsFolder());
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
 document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const target=$(button.dataset.dashboardAction);if(target)target.click();}));
