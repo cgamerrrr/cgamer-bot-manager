@@ -15,10 +15,15 @@ function fixture(t) {
 
 test('recognizes channel links on all requested platforms', () => {
   assert.equal(parseChannelUrl('https://twitch.tv/creator').platform, 'twitch');
+  assert.equal(parseChannelUrl('https://www.twitch.tv/creator').platform, 'twitch');
+  assert.equal(parseChannelUrl('https://m.twitch.tv/creator').platform, 'twitch');
+  assert.equal(parseChannelUrl('https://www.kick.com/creator').platform, 'kick');
   assert.equal(parseChannelUrl('https://kick.com/creator').platform, 'kick');
   assert.equal(parseChannelUrl('https://live.vkvideo.ru/creator').platform, 'vk');
   assert.equal(parseChannelUrl('https://goodgame.ru/channel/creator/').platform, 'goodgame');
   assert.equal(parseChannelUrl('https://youtube.com/@creator').platform, 'youtube');
+  assert.equal(parseChannelUrl('https://www.youtube.com/@creator').platform, 'youtube');
+  assert.equal(parseChannelUrl('https://m.youtube.com/@creator').platform, 'youtube');
   assert.equal(parseChannelUrl('https://www.youtube.com/channel/UC123456').handle, 'channel/UC123456');
 });
 
