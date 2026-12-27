@@ -103,7 +103,8 @@ test('stable channel never offers beta and beta channel only offers newer prerel
   assert.equal(f.controller.getState().version,'1.27.0-beta.647');
   f.controller.stop();
 });
-\ntest('no update: reports installed version and does not offer downgrade',async()=>{
+
+test('no update: reports installed version and does not offer downgrade',async()=>{
   const f=fake();f.controller.start();
   f.updater.emit('update-not-available',{version:'1.2.0'});
   assert.equal(f.controller.getState().version,'1.2.1');
