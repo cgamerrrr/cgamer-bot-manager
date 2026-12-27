@@ -340,8 +340,8 @@ action('runDiagnostic',async()=>{
   if(d.token?.ok)lines.push('Срок токена: '+(d.token.expiresIn>0?Math.floor(d.token.expiresIn/60)+' мин.':'Не указан'));
   lines.push(d.advice||'');
  }else lines.push('Twitch · активная проверка не выполнена: '+(r?.message||'нет ответа'));
- const eventSub=platforms.eventSubStatus||'stopped';
- lines.push('Twitch EventSub · '+(eventSub==='ready'?'подключён':eventSub==='connecting'?'подключается':eventSub==='error'?'ошибка — смотри журнал':(platforms.eventSubAccounts||[]).length?'аккаунт сохранён, соединение не подтверждено':'аккаунт владельца не подключён'));
+ const eventSub=platforms.eventSubStatus||'stopped',eventSubAccounts=data?.settings?.eventSubAccounts||platforms.eventSubAccounts||[];
+ lines.push('Twitch EventSub · '+(eventSub==='ready'?'подключён':eventSub==='connecting'?'подключается':eventSub==='error'?'ошибка — смотри журнал':eventSubAccounts.length?'аккаунт сохранён, соединение не подтверждено':'аккаунт владельца не подключён'));
  const yt=platforms.youtube||{},ytStatus={receiving:'чат активен',waiting:'ожидание сообщений',error:'ошибка чата',stopped:yt.hasToken?'аккаунт сохранён, чат остановлен':'не подключён'};
  lines.push('YouTube · '+(ytStatus[yt.chatStatus]|| (yt.hasToken?'аккаунт сохранён':'не подключён'))+' (статус подключения, без повторной OAuth-проверки)');
  const kick=platforms.kick||{},kickStatus={receiving:'приём событий активен',waiting:'ожидание событий',stopped:kick.hasToken?'аккаунт сохранён, приём остановлен':'не подключён',error:'ошибка приёма'};
