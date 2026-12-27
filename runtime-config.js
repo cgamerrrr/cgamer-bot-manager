@@ -3,7 +3,8 @@ const COMMAND_GROUPS = Object.freeze([
  ['!помощь','!help'],['!профиль','!profile'],['!баланс','!balance'],['!рыбалка','!рыба','!fish'],
  ['!ежедневно','!daily'],['!магазин','!shop'],['!купить','!buy'],['!награды','!rewards'],['!добавитьнаграду','!addreward'],['!удалитьнаграду','!delreward'],['!заказать','!redeem'],['!моинаграды','!myrewards'],['!перевести','!pay'],['!история','!history'],['!топ','!top'],
  ['!топуровней','!leveltop'],['!топрыбаки','!fishtop'],['!погода','!weather'],['!время','!time'],['!курс','!rate'],
- ['!конверт','!money'],['!перевод','!translate'],['!на']
+ ['!конверт','!money'],['!перевод','!translate'],['!на'],
+ ['!повезет','!повезёт'],['!рулетка'],['!удача'],['!дуэль']
 ]);
 const commandMap = new Map(COMMAND_GROUPS.flatMap(group=>group.map(alias=>[alias,group[0]])));
 const login = (value, fallback) => /^[a-z0-9_]{1,25}$/.test(String(value||'').trim().toLowerCase()) ? String(value).trim().toLowerCase() : fallback;
