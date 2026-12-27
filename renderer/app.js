@@ -702,17 +702,25 @@ async function platformAction(fn,onSuccess){
  catch{toast('Не удалось выполнить операцию платформы.');}
  finally{platformBusy=false;applyPlatformState(platformState);}
 }
+function renderMultiChatChannels(){
+ const select=$('multiChatChannelFilter');if(!select)return;
+ const previous=select.value,channels=new Map();
+ for(const entry of multiEntries)if(entry.channel){const key=entry.platform+'|'+entry.channel;channels.set(key,({twitch:'Twitch',kick:'Kick',youtube:'YouTube',goodgame:'GoodGame'})[entry.platform]+' · '+entry.channel);}
+ select.replaceChildren(new Option('Все каналы','all'),...Array.from(channels,([value,label])=>new Option(label,value)));
+ select.value=channels.has(previous)?previous:'all';
+}
 function addPlatformChat(entry){
  if(!entry||!Number.isSafeInteger(entry.id)||entry.id<=multiCursor||multiEntries.some(x=>x.id===entry.id)||!['twitch','kick','youtube','goodgame'].includes(entry.platform))return;
- multiEntries.push(entry);multiEntries.sort((a,b)=>a.id-b.id);multiEntries=multiEntries.slice(-300);renderPlatformChat();
+ multiEntries.push(entry);multiEntries.sort((a,b)=>a.id-b.id);multiEntries=multiEntries.slice(-300);renderMultiChatChannels();renderPlatformChat();
 }
 function renderPlatformChat(){
  const feed=$('multiChatFeed');
  const selected=$('platformFilter').value;
+ const selectedChannel=$('multiChatChannelFilter')?.value||'all';
  const authorQuery=$('multiChatAuthor').value.trim().toLocaleLowerCase('ru-RU');
  const textQuery=$('multiChatQuery').value.trim().toLocaleLowerCase('ru-RU');
  const sort=$('multiChatSort')?.value||'newest';
- const filtered=multiEntries.filter(entry=>(selected==='all'||entry.platform===selected)&&(!authorQuery||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(authorQuery))&&(!textQuery||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(textQuery)));
+ const filtered=multiEntries.filter(entry=>(selected==='all'||entry.platform===selected)&&(selectedChannel==='all'||entry.platform+'|'+entry.channel===selectedChannel)&&(!authorQuery||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(authorQuery))&&(!textQuery||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(textQuery)));
  const rows=filtered.slice().sort((x,y)=>sort==='newest'?y.id-x.id:x.id-y.id);
  const uniqueAuthors=new Set(multiEntries.map(entry=>String(entry.username||'').toLocaleLowerCase('ru-RU')).filter(Boolean)).size;
  $('multiChatTotal').textContent=multiEntries.length.toLocaleString('ru-RU');
@@ -735,10 +743,10 @@ function renderPlatformChat(){
  if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=multiEntries.length?'Нет сообщений по выбранным фильтрам. Сбрось фильтры или измени запрос.':'Нет сообщений. Запусти подключённый чат — новые сообщения появятся здесь.';feed.append(empty);}
 }
 function renderMultiChatStatus(){const s=platformState||{},tw=s.twitch||{},yt=s.youtube||{},gg=s.goodgame||{},kick=s.kick||{};const twitch=currentStatus?.twitchConnected?'подключён':tw.hasToken?'аккаунт сохранён':'не подключён';const youtube=yt.chatStatus&&yt.chatStatus!=='stopped'?yt.chatStatus:yt.hasToken?'аккаунт сохранён':'не подключён';const goodgame=gg.status&&gg.status!=='stopped'?gg.status:'не подключён';const kickStatus=kick.listenerStatus&&kick.listenerStatus!=='stopped'?kick.listenerStatus:kick.hasToken?'аккаунт сохранён':'не подключён';$('multiChatStatus').textContent='Состояние: Twitch — '+twitch+' · YouTube — '+youtube+' · GoodGame — '+goodgame+' · Kick — '+kickStatus+'. Управление: раздел «Платформы».';}
-$('platformFilter').onchange=renderPlatformChat;$('multiChatAuthor').oninput=renderPlatformChat;$('multiChatQuery').oninput=renderPlatformChat;$('multiChatSort').onchange=renderPlatformChat;
-$('resetMultiChatFilters').onclick=()=>{$('platformFilter').value='all';$('multiChatAuthor').value='';$('multiChatQuery').value='';$('multiChatSort').value='newest';renderPlatformChat();};
+$('platformFilter').onchange=renderPlatformChat;$('multiChatChannelFilter').onchange=renderPlatformChat;$('multiChatAuthor').oninput=renderPlatformChat;$('multiChatQuery').oninput=renderPlatformChat;$('multiChatSort').onchange=renderPlatformChat;
+$('resetMultiChatFilters').onclick=()=>{$('platformFilter').value='all';$('multiChatChannelFilter').value='all';$('multiChatAuthor').value='';$('multiChatQuery').value='';$('multiChatSort').value='newest';renderPlatformChat();};
 $('exportMultiChat').onclick=()=>{
- const rows=multiEntries.filter(entry=>{const platform=$('platformFilter').value,author=$('multiChatAuthor').value.trim().toLocaleLowerCase('ru-RU'),query=$('multiChatQuery').value.trim().toLocaleLowerCase('ru-RU');return(platform==='all'||entry.platform===platform)&&(!author||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(author))&&(!query||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(query));});
+ const rows=multiEntries.filter(entry=>{const platform=$('platformFilter').value,channel=$('multiChatChannelFilter').value,author=$('multiChatAuthor').value.trim().toLocaleLowerCase('ru-RU'),query=$('multiChatQuery').value.trim().toLocaleLowerCase('ru-RU');return(platform==='all'||entry.platform===platform)&&(channel==='all'||entry.platform+'|'+entry.channel===channel)&&(!author||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(author))&&(!query||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(query));});
  const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
  const csv=['Платформа,Автор,Время,Сообщение',...rows.map(entry=>[entry.platform,entry.username,entry.time,entry.text].map(quote).join(','))].join('\r\n');
  const blob=new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -746,7 +754,7 @@ $('exportMultiChat').onclick=()=>{
 };
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
 $('linkedChannels').addEventListener('click',event=>{const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));});
-$('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderPlatformChat();};
+$('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderMultiChatChannels();renderPlatformChat();};
  $('multiChatOutgoing').oninput=renderPlatformSendTargets;
  $('multiChatTarget').onchange=renderPlatformSendTargets;
  $('multiChatSend').onclick=()=>platformAction(()=>window.cgamer.platformChatSend({connectionId:$('multiChatTarget').value,text:$('multiChatOutgoing').value.trim()}),()=>{$('multiChatOutgoing').value='';renderPlatformSendTargets();});
@@ -774,7 +782,7 @@ $('kickSubscribe').onclick=()=>platformAction(()=>window.cgamer.kickSubscribe())
 $('kickSend').onclick=()=>platformAction(()=>window.cgamer.kickSend($('kickOutgoing').value),()=>{$('kickOutgoing').value='';});
 window.cgamer.onPlatformState(applyPlatformState);
 window.cgamer.onPlatformChat(addPlatformChat);
-window.cgamer.onPlatformChatClear(platform=>{multiEntries=multiEntries.filter(x=>x.platform!==platform);renderPlatformChat();});
+window.cgamer.onPlatformChatClear(platform=>{multiEntries=multiEntries.filter(x=>x.platform!==platform);renderMultiChatChannels();renderPlatformChat();});
 window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').click();});
 
 
