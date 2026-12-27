@@ -32,8 +32,14 @@ function parseChannelUrl(input) {
   } else if (['live.vkvideo.ru', 'vkvideo.ru'].includes(host)) {
     platform = 'vk';
     handle = host === 'live.vkvideo.ru' ? (path[0] || '') : (path[0]?.startsWith('@') ? path[0].slice(1) : '');
-  } else if (['goodgame.ru', 'www.goodgame.ru'].includes(host) && path.length >= 2 && path[0] === 'channel') {
-    platform = 'goodgame'; handle = path[1];
+  } else if (['goodgame.ru', 'www.goodgame.ru'].includes(host)) {
+    // GoodGame creator pages use both /channel/<name> and the short /<name> form.
+    const reserved = new Set(['chat', 'api', 'login', 'logout', 'register', 'settings', 'search', 'about']);
+    if (path[0] === 'channel' && path[1]) {
+      platform = 'goodgame'; handle = path[1];
+    } else if (path.length === 1 && !reserved.has(path[0].toLowerCase())) {
+      platform = 'goodgame'; handle = path[0];
+    }
   } else if (['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(host)) {
     platform = 'youtube';
     if (path[0]?.startsWith('@')) handle = path[0].slice(1);
