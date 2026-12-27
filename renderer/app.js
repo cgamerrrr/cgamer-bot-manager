@@ -258,32 +258,37 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
  $('saveDiagnosticReport').disabled=false;
 }
 async function startRegionScreenshot(){
- const status=$('diagnosticReportStatus'),overlay=$('screenshotRegionOverlay'),stage=$('screenshotRegionStage'),shot=$('screenshotRegionImage'),selection=$('screenshotRegionSelection'),confirm=$('confirmRegionScreenshot');
+ const status=$('diagnosticReportStatus'),overlay=$('screenshotRegionOverlay'),stage=$('screenshotRegionStage'),shot=$('screenshotRegionImage'),selection=$('screenshotRegionSelection'),confirm=$('confirmRegionScreenshot'),cancel=$('cancelRegionScreenshot');
  status.textContent='Снимаю всё окно для выбора области…';
  const full=await window.cgamer.captureDiagnosticScreenshot();
- if(!full?.ok)throw Error(full?.message||'Не удалось сделать скриншот.');
- await captureLayoutDiagnostic();showPage('admin');
- shot.src=full.dataUrl;await new Promise((resolve,reject)=>{if(shot.complete&&shot.naturalWidth)resolve();else{shot.onload=resolve;shot.onerror=reject;}});
+ if(!full?.ok||!full.dataUrl)throw Error(full?.message||'Не удалось сделать скриншот.');
+ await captureLayoutDiagnostic();
+ shot.onload=null;shot.onerror=null;shot.src=full.dataUrl;
+ await new Promise((resolve,reject)=>{if(shot.complete&&shot.naturalWidth)resolve();else{shot.onload=resolve;shot.onerror=()=>reject(new Error('Не удалось открыть снимок для выбора области.'));}});
  overlay.hidden=false;confirm.disabled=true;selection.hidden=true;
- let start=null,current=null;
+ let start=null,current=null,pointerId=null;
  const clamp=(v,max)=>Math.max(0,Math.min(max,v));
  const point=e=>{const r=stage.getBoundingClientRect();return{x:clamp(e.clientX-r.left,r.width),y:clamp(e.clientY-r.top,r.height)};};
- const draw=()=>{if(!start||!current)return;const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);Object.assign(selection.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});selection.hidden=false;confirm.disabled=w<12||h<12;};
- const down=e=>{if(e.button!==0)return;start=point(e);current=start;stage.setPointerCapture?.(e.pointerId);draw();};
- const move=e=>{if(!start)return;current=point(e);draw();};
- const up=e=>{if(!start)return;current=point(e);draw();};
- stage.onpointerdown=down;stage.onpointermove=move;stage.onpointerup=up;stage.onpointercancel=up;
- status.textContent='Выдели нужную область мышью. Нажми «Использовать область» для сохранения.';
- const cleanup=()=>{stage.onpointerdown=stage.onpointermove=stage.onpointerup=stage.onpointercancel=null;overlay.hidden=true;};
- $('cancelRegionScreenshot').onclick=()=>{cleanup();status.textContent='Выбор области отменён.';};
+ const draw=()=>{if(!start||!current)return;const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);Object.assign(selection.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});selection.hidden=false;confirm.disabled=w<8||h<8;};
+ const down=e=>{if(e.button!==0||overlay.hidden)return;e.preventDefault();pointerId=e.pointerId;start=point(e);current=start;draw();};
+ const move=e=>{if(pointerId===null||e.pointerId!==pointerId)return;current=point(e);draw();};
+ const up=e=>{if(pointerId===null||e.pointerId!==pointerId)return;current=point(e);draw();pointerId=null;};
+ const key=e=>{if(e.key==='Escape'){e.preventDefault();cleanup();status.textContent='Выбор области отменён.';}};
+ const cleanup=()=>{stage.removeEventListener('pointerdown',down);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);window.removeEventListener('keydown',key);cancel.onclick=null;confirm.onclick=null;overlay.hidden=true;};
+ stage.addEventListener('pointerdown',down);window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);window.addEventListener('keydown',key);
+ status.textContent='Выдели область мышью и нажми «Использовать область». Esc — отмена.';
+ cancel.onclick=()=>{cleanup();status.textContent='Выбор области отменён.';};
  confirm.onclick=async()=>{
   if(!start||!current||confirm.disabled)return;
   confirm.disabled=true;status.textContent='Обрезаю и сохраняю выделенную область…';
   try{
-   const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y),scaleX=shot.naturalWidth/stage.clientWidth,scaleY=shot.naturalHeight/stage.clientHeight;
-   const sx=Math.round(x*scaleX),sy=Math.round(y*scaleY),sw=Math.max(1,Math.round(w*scaleX)),sh=Math.max(1,Math.round(h*scaleY));
-   const canvas=document.createElement('canvas');canvas.width=Math.min(sw,shot.naturalWidth-sx);canvas.height=Math.min(sh,shot.naturalHeight-sy);
-   canvas.getContext('2d').drawImage(shot,sx,sy,canvas.width,canvas.height,0,0,canvas.width,canvas.height);
+   const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);
+   const scaleX=shot.naturalWidth/stage.clientWidth,scaleY=shot.naturalHeight/stage.clientHeight;
+   const sx=Math.max(0,Math.min(shot.naturalWidth-1,Math.floor(x*scaleX))),sy=Math.max(0,Math.min(shot.naturalHeight-1,Math.floor(y*scaleY)));
+   const sw=Math.max(1,Math.min(shot.naturalWidth-sx,Math.round(w*scaleX))),sh=Math.max(1,Math.min(shot.naturalHeight-sy,Math.round(h*scaleY)));
+   const canvas=document.createElement('canvas');canvas.width=sw;canvas.height=sh;
+   const context=canvas.getContext('2d');if(!context)throw Error('Не удалось создать область изображения.');
+   context.drawImage(shot,sx,sy,sw,sh,0,0,sw,sh);
    const result=await window.cgamer.saveDiagnosticScreenshotCrop(canvas.toDataURL('image/png'));
    if(!result?.ok)throw Error(result?.message||'Не удалось сохранить выделенную область.');
    cleanup();displayDiagnosticScreenshot(result,'Предварительный просмотр выделенной области');
