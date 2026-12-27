@@ -310,17 +310,21 @@ $('captureDiagnosticScreenshot').addEventListener('click',async()=>{
  const button=$('captureScrolledDiagnosticScreenshot'),status=$('diagnosticReportStatus');
  if(button)button.disabled=true;
  status.textContent='Определяю прокручиваемую область…';
+ const root=document.scrollingElement||document.documentElement;
  const page=document.querySelector('.page.active');
- const candidates=[document.querySelector('.main'),page,document.scrollingElement,document.documentElement]
-  .filter((el,index,list)=>el&&list.indexOf(el)===index&&el.scrollHeight>el.clientHeight+24);
- const target=candidates.sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight))[0];
- if(!target){if(button)button.disabled=false;throw Error('На текущем экране нет прокручиваемой области. Сделай обычный скриншот.');}
+ const scrollable=[...document.querySelectorAll('.main,.page.active,.page.active *')]
+  .filter(el=>{const s=getComputedStyle(el);return /(auto|scroll)/.test(s.overflowY)&&el.scrollHeight>el.clientHeight+24;})
+  .sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight))[0];
+ const target=root.scrollHeight>root.clientHeight+24?root:scrollable;
+ if(!target){if(button)button.disabled=false;throw Error('На текущем экране не найдена прокручиваемая область.');}
  const original=target.scrollTop,max=Math.max(0,target.scrollHeight-target.clientHeight);
  const positions=[0,Math.round(max/2),max],labels=['ВЕРХ','СЕРЕДИНА','НИЗ'],shots=[];
+ const waitForPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,120))));
  try{
   for(let i=0;i<positions.length;i++){
    target.scrollTop=positions[i];
-   await new Promise(resolve=>setTimeout(resolve,180));
+   if(target===root)window.scrollTo(0,positions[i]);
+   await waitForPaint();
    const shot=await window.cgamer.captureDiagnosticScreenshot();
    if(!shot?.ok||!shot.dataUrl)throw Error(shot?.message||'Не удалось захватить кадр '+labels[i].toLowerCase()+'.');
    shots.push({dataUrl:shot.dataUrl,label:labels[i]});
@@ -328,7 +332,8 @@ $('captureDiagnosticScreenshot').addEventListener('click',async()=>{
   }
  }finally{
   target.scrollTop=original;
-  await new Promise(resolve=>setTimeout(resolve,80));
+  if(target===root)window.scrollTo(0,original);
+  await waitForPaint();
  }
  try{
   const images=await Promise.all(shots.map(({dataUrl})=>new Promise((resolve,reject)=>{
