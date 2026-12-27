@@ -998,14 +998,26 @@ app.whenReady().then(() => {
         return '';
       };
       // Current public API v4 returns the numeric chat channel ID as "id".
+      const headers={'Accept':'application/json','User-Agent':'CGamer-Bot-Manager/1.27'};
+      // Official API v4 documents the stream lookup with a trailing slash.
       try{
-        const current=await axios.get('https://goodgame.ru/api/4/stream/'+encodeURIComponent(handle),{timeout:12000});
-        const id=extractId(current?.data);
+        const current=await axios.get('https://goodgame.ru/api/4/stream/'+encodeURIComponent(handle)+'/',{headers,timeout:15000});
+        const id=extractId(current?.data?.data??current?.data);
         if(id)return id;
       }catch{}
-      // Legacy public API remains a fallback and returns "stream_id".
-      const legacy=await axios.get('https://goodgame.ru/api/getchannelstatus',{params:{id:handle,fmt:'json'},timeout:12000});
-      return extractId(legacy?.data);
+      // Official legacy endpoint accepts the symbolic channel key and returns stream_id.
+      try{
+        const legacy=await axios.get('https://goodgame.ru/api/getchannelstatus',{params:{id:handle,fmt:'json'},headers,timeout:15000});
+        const id=extractId(legacy?.data?.data??legacy?.data);
+        if(id)return id;
+      }catch{}
+      // Last public fallback: player metadata exposes channel_id for a channel key.
+      try{
+        const player=await axios.get('https://goodgame.ru/api/player',{params:{channel_key:handle},headers,timeout:15000});
+        const id=extractId(player?.data?.data??player?.data);
+        if(id)return id;
+      }catch{}
+      return '';
     },onChat:entry=>platformRuntime.publish(connectionId,{...entry,connectionId}),onChange:publishPlatforms});
     return {adapter:{connect:config=>chat.start({...config,handle:channel.handle}),disconnect:()=>chat.stop(),send:async()=>({ok:false,message:'Публичный чат GoodGame доступен только для чтения.'})},capabilities:{chatRead:true,chatWrite:false},channel:channel.handle,getStatus:()=>chat.snapshot(),cleanup:()=>chat.shutdown()};
   }},onChange:publishPlatforms});
