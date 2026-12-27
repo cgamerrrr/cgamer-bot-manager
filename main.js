@@ -824,7 +824,7 @@ safeHandle('diagnostic-screenshot',async()=>{
  const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height}};
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),metadata};
 });
-safeHandle('diagnostic-screenshot-crop',async(_event,dataUrl)=>{
+safeHandle('diagnostic-screenshot-crop',async(_event,dataUrl,captureMode='selected-region')=>{
  try{
   if(typeof dataUrl!=='string'||dataUrl.length>24000000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(dataUrl))return {ok:false,message:'Некорректное изображение области.'};
   const buffer=Buffer.from(dataUrl.slice(dataUrl.indexOf(',')+1),'base64');
@@ -833,9 +833,10 @@ safeHandle('diagnostic-screenshot-crop',async(_event,dataUrl)=>{
   if(image.isEmpty())return {ok:false,message:'Не удалось обработать выделенную область.'};
   const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
   const stamp=new Date().toISOString().replace(/[:.]/g,'-');
-  const filePath=path.join(folder,'cgamer-ui-region-'+stamp+'.png');
+  const mode=['selected-region','scroll-sequence'].includes(captureMode)?captureMode:'selected-region';
+  const filePath=path.join(folder,'cgamer-ui-'+(mode==='scroll-sequence'?'scroll-':'region-')+stamp+'.png');
   fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;
-  const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height},captureMode:'selected-region'};
+  const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height},captureMode:mode};
   log('info','Создан скриншот выделенной области интерфейса.');
   return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),metadata};
  }catch(error){log('error','Не удалось сохранить выделенную область: '+error.message);return {ok:false,message:'Не удалось сохранить выделенную область.'};}
