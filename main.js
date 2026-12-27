@@ -14,7 +14,7 @@ const path = require('path');
 const readline = require('node:readline');
 const { LANGUAGES, normalizeTranslationSettings } = require('./translation-config');
 const { normalizeRuntime, COMMAND_GROUPS, COMMAND_MODULES }=require('./runtime-config');
-const { normalizeProfiles }=require('./manager-features');
+const { normalizeProfiles, normalizeSchedule, dueSchedules }=require('./manager-features');
 const { normalizeProvider, endpoint }=require('./translation-providers');
 const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
@@ -36,7 +36,7 @@ let restartTimer = null;
 let restartAttempt = 0;
 let quitting = false;
 let stoppingByUser = false;
-let backupTimer = null;
+let backupTimer = null, scheduleTimer = null;
 let twitchWasDisconnected = false;
 let twitchConnected = false;
 let connectionState='stopped';
@@ -194,6 +194,20 @@ function startBackupSchedule() {
   clearInterval(backupTimer);
   backupTimer = setInterval(()=>{automaticSettingsBackup();createAutomaticBackup();}, BACKUP_INTERVAL_MS);
   backupTimer.unref?.();
+}
+function runAutomationSchedules(now=new Date()){
+ const due=dueSchedules(settings.schedules,now);if(!due.length)return;
+ const dueById=new Map(due.map(row=>[row.id,row]));
+ const previous=settings;
+ settings={...settings,schedules:normalizeSchedule(settings.schedules).map(row=>dueById.has(row.id)?{...row,lastRun:dueById.get(row.id).lastRun}:row)};
+ try{saveSettings();}catch{settings=previous;log('warn','Не удалось сохранить состояние расписания; действия не запущены.');return;}
+ for(const row of due){
+  emitManagerEvent('automation.schedule.executed',{id:row.id,action:row.action});
+  const action=row.action==='stop'?'остановка':'запуск';
+  log('info','Выполняется расписание: '+action+' бота.');
+  const operation=row.action==='stop'?stopBot():startBot(true);
+  Promise.resolve(operation).then(result=>{if(result?.ok===false)log('warn','Расписание не выполнено: '+String(result.message||'операция отклонена.'));}).catch(()=>log('warn','Не удалось выполнить действие расписания.'));
+ }
 }
 function loadSettings() {
   try {
@@ -786,11 +800,13 @@ app.whenReady().then(() => {
   platformRuntime.register({id:'goodgame:primary',platform:'goodgame',adapter:{connect:config=>goodGameChat.start(config),disconnect:()=>goodGameChat.stop(),send:async()=>({ok:false,message:'Отправка недоступна: гостевой чат GoodGame работает только на чтение.'})},capabilities:{chatRead:true,chatWrite:false}});
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
   startBackupSchedule();
+  clearInterval(scheduleTimer);scheduleTimer=setInterval(()=>runAutomationSchedules(),15000);scheduleTimer.unref?.();runAutomationSchedules();
   updates.start();
   if (settings.autoStartBot && getToken()) startBot();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else { win.show(); win.focus(); } });
 });
 app.on('before-quit', e => {
+ clearInterval(scheduleTimer);scheduleTimer=null;
  if(quitReady){app.quit();return;}
  e.preventDefault();
  if(quitting)return;
