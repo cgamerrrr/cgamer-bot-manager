@@ -1,3 +1,10 @@
+## [1.27.0] - release candidate
+
+- Refreshed the application navigation, dashboard, page layout, and responsive two-column shell.
+- Added five appearance presets with configurable accent, density, and glow preferences.
+- Added in-app stable and beta update channel selection with downgrade protection.
+- Improved button consistency, focus states, and dark/light theme contrast.
+
 ## [1.26.2] - release candidate
 
 - Unified button styling with consistent sizing, spacing, rounded corners, hover, active, focus, and disabled states.
