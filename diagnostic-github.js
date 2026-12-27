@@ -71,11 +71,12 @@ function createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal = as
     if (!deviceSession) throw new Error('Сначала запроси код подключения GitHub.');
     if (Date.now() >= deviceSession.expiresAt) { deviceSession = null; throw new Error('Код авторизации истёк. Запроси новый.'); }
     if (Date.now() < deviceSession.nextPollAt) return { pending: true, message: 'Подтверди доступ на странице GitHub и повтори проверку через несколько секунд.' };
+    deviceSession.nextPollAt = Date.now() + deviceSession.interval * 1000;
     const response = await axios.post('https://github.com/login/oauth/access_token',
       new URLSearchParams({ client_id: deviceSession.clientId, device_code: deviceSession.deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }).toString(),
       { headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 15000, maxRedirects: 0 });
     const data = response.data || {};
-    if (data.error === 'authorization_pending') return { pending: true, message: 'Ожидаю подтверждения GitHub.' };
+    if (data.error === 'authorization_pending') return { pending: true, message: 'Ожидаю подтверждения GitHub. Повтори проверку через несколько секунд.' };
     if (data.error === 'slow_down') { deviceSession.interval += 5; deviceSession.nextPollAt = Date.now() + deviceSession.interval * 1000; return { pending: true, message: 'GitHub попросил подождать немного дольше.' }; }
     if (data.error === 'expired_token' || data.error === 'access_denied') { const reason = data.error; deviceSession = null; throw new Error(reason === 'expired_token' ? 'Код авторизации истёк. Запроси новый.' : 'Авторизация GitHub отменена.'); }
     if (!data.access_token) throw new Error('GitHub не выдал токен авторизации.');
