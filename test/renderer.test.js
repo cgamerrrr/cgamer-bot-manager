@@ -15,6 +15,8 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
  const wait=()=>new Promise(r=>setImmediate(r)), $=id=>w.document.getElementById(id);
  try{
   w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
+  // Wait for the initial() promise to render viewer analytics before checking its search control.
+  await wait();
   // Let the mocked initial() promise finish rendering analytics before querying its controls.
   await wait();
   metricsCb({messages:123,participants:17,commands:9,latency:54});
