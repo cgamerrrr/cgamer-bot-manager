@@ -24,6 +24,7 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
     onState(state);
   }
   function noUpdate(info) {
+    checking = false;
     const candidate = info?.version;
     if (channel() === 'latest' && semver.valid(current()) && semver.prerelease(current())) {
       const available = semver.valid(candidate) && !semver.prerelease(candidate) ? candidate : null;
