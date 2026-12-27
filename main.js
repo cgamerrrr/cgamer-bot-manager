@@ -880,9 +880,10 @@ safeHandle('diagnostic-image-select',async()=>{
  log('info','Добавлено изображение для диагностики интерфейса.');
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),modifiedAt:fs.statSync(filePath).mtime.toISOString(),metadata:{version:app.getVersion(),buildInfo:readBuildInfo()}};
 });
-safeHandle('diagnostic-report-save',async(description)=>{
+safeHandle('diagnostic-report-save',async(_event,description)=>{
  if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот окна.'};
- const text=String(description||'').trim().slice(0,3000);
+ const descriptionText=typeof description==='string'?description:description&&typeof description==='object'?String(description.description||description.message||JSON.stringify(description)):String(description||'');
+ const text=descriptionText.trim().slice(0,3000);
  if(!text)return {ok:false,message:'Добавь краткое описание проблемы.'};
  const folder=path.dirname(lastDiagnosticScreenshotPath);
  const reportPath=path.join(folder,path.parse(lastDiagnosticScreenshotPath).name+'.md');
