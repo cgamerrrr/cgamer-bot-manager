@@ -819,7 +819,7 @@ safeHandle('diagnostic-screenshot',async()=>{
  log('info','Создан скриншот для диагностики интерфейса.');
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL()};
 });
-safeHandle('diagnostic-report-save',async(_event,description)=>{
+safeHandle('diagnostic-report-save',async(description)=>{
  if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот окна.'};
  const text=String(description||'').trim().slice(0,3000);
  if(!text)return {ok:false,message:'Добавь краткое описание проблемы.'};
