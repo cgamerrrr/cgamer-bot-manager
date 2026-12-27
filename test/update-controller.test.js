@@ -86,10 +86,11 @@ test('switches between stable and beta channels without allowing downgrade',asyn
   f.controller.stop();
 });
 
-test('stable channel never offers beta and beta channel only offers newer prereleases',()=>{
+test('stable channel never offers beta and beta channel only offers newer prereleases',async()=>{
   const f=fake();
   f.app.getVersion=()=> '1.27.0-beta.646';
   f.controller.start();
+  await nextTick();
   assert.equal(f.updater.isUpdateSupported({version:'1.27.0-beta.647'}),false);
   assert.equal(f.updater.isUpdateSupported({version:'1.24.0'}),false);
   assert.match(f.controller.getState().message,/стабильные версии/);
