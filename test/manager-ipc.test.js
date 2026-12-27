@@ -13,6 +13,12 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
  const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(k,v)=>handlers.set(k,v)},nativeImage:{createFromDataURL:()=>({})},safeStorage:{isEncryptionAvailable:()=>true,decryptString:x=>x.toString(),encryptString:x=>Buffer.from(x)},Notification:{isSupported:()=>false},dialog:{showMessageBox:async()=>({response:1})},shell:{},clipboard:{}};
  const initialBeforeQuitListeners=app.listenerCount('before-quit');
  const load=Module._load;
+ // main.js registers Electron lifecycle listeners at module evaluation time.
+ // Ensure this test evaluates it against its own isolated Electron mock rather than
+ // reusing a cached module bound to a different app instance.
+ const mainPath=require.resolve('../main');
+ const cachedMain=require.cache[mainPath];
+ delete require.cache[mainPath];
  const token='oauth:secret123456';
  fs.writeFileSync(path.join(dir,'settings.json'),JSON.stringify({autoStartBot:false,oauthEncrypted:Buffer.from(token).toString('base64'),botUsername:'demo_bot',providerKeys:{deepl:Buffer.from('provider-secret').toString('base64')}}));
  fs.writeFileSync(path.join(dir,'events.json'),JSON.stringify([{time:'2026-12-23T10:00:00Z',level:'info',message:'Previous '+token}]));
@@ -79,7 +85,10 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
    assert.equal(quitCalled,true,`application should complete its asynchronous shutdown (quitCalls=${quitCalls}, handler=${Boolean(mainShutdownHandler)}, listenerCount=${app.listenerCount('before-quit')}, handlerSource=${String(mainShutdownHandler).slice(0,900)}, invocationErrors=${JSON.stringify(shutdownInvocationErrors)}, quitCallStacks=${JSON.stringify(quitCallStacks)})`);
    const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
   }finally{
-   Module._load=load;fs.rmSync(dir,{recursive:true,force:true});
+   Module._load=load;
+   delete require.cache[mainPath];
+   if(cachedMain)require.cache[mainPath]=cachedMain;
+   fs.rmSync(dir,{recursive:true,force:true});
   }
  }
 });
