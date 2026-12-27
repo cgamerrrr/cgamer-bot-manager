@@ -8,12 +8,16 @@ const dir=path.resolve(__dirname,'../renderer');
 test('renderer initializes, quick toggles synchronize, diagnostics and backup work with mocked IPC',async()=>{
  const dom=new JSDOM(fs.readFileSync(path.join(dir,'index.html'),'utf8'),{runScripts:'outside-only'}),w=dom.window;
  const settings=preferences({botUsername:'demo_bot',twitchChannel:'demo',timers:[{text:'Example',minutes:2,minMessages:3,activityWindow:5,enabled:true}]});
- let patches=[],backups=0,managerEventCb;const data={managerEvents:[{id:1,type:'connection.changed',time:'2026-12-25T08:00:00.000Z',payload:{state:'connected'}}],version:require('../package.json').version,status:{running:false,twitchChannel:'demo',botUsername:'demo_bot',connectionState:'stopped'},update:{status:'dev'},settings,metrics:{},faults:[],languages:[{code:'ru',name:'Русский'}],logs:[{id:1,time:'2026-12-23T10:00:00Z',level:'info',message:'Сохранённое событие'}],translations:[]};
- const mock={initial:async()=>data,onManagerEvent:cb=>managerEventCb=cb,quickSettings:async v=>{patches.push(v);return {ok:true,value:Object.values(v)[0],message:'OK'};},twitchDiagnostic:async()=>({ok:true,result:{token:{ok:true,message:'Токен действителен.',expiresIn:3600},state:'connected',joined:true,latency:42,advice:'OK',checkedAt:new Date().toISOString()}}),settingsBackup:async()=>{backups++;return {ok:true,message:'OK'};}};
+ let patches=[],backups=0,managerEventCb,metricsCb;const data={managerEvents:[{id:1,type:'connection.changed',time:'2026-12-25T08:00:00.000Z',payload:{state:'connected'}}],version:require('../package.json').version,status:{running:false,twitchChannel:'demo',botUsername:'demo_bot',connectionState:'stopped'},update:{status:'dev'},settings,metrics:{},faults:[],languages:[{code:'ru',name:'Русский'}],logs:[{id:1,time:'2026-12-23T10:00:00Z',level:'info',message:'Сохранённое событие'}],translations:[]};
+ const mock={initial:async()=>data,onManagerEvent:cb=>managerEventCb=cb,onMetrics:cb=>metricsCb=cb,quickSettings:async v=>{patches.push(v);return {ok:true,value:Object.values(v)[0],message:'OK'};},twitchDiagnostic:async()=>({ok:true,result:{token:{ok:true,message:'Токен действителен.',expiresIn:3600},state:'connected',joined:true,latency:42,advice:'OK',checkedAt:new Date().toISOString()}}),settingsBackup:async()=>{backups++;return {ok:true,message:'OK'};}};
  w.cgamer=new Proxy(mock,{get:(o,k)=>o[k]||(()=>{})});
  const wait=()=>new Promise(r=>setImmediate(r)), $=id=>w.document.getElementById(id);
  try{
   w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
+  metricsCb({messages:123,participants:17,commands:9,latency:54});
+  assert.equal($('dashboardMessages').textContent,'123');assert.equal($('dashboardParticipants').textContent,'17');assert.equal($('dashboardCommands').textContent,'9');assert.equal($('dashboardLatency').textContent,'54 мс');
+  $('openQuickActions').click();$('quickActionsQuery').value='oauth';$('quickActionsQuery').dispatchEvent(new w.Event('input'));
+  assert.match($('quickActionsList').textContent,/OAuth-токен вручную/i);$('closeQuickActions').click();
   assert.equal($('appVersion').textContent,'Версия '+require('../package.json').version);assert.equal($('quickTranslationEnabled').disabled,false);
   const commandGrid=$('commandGrid');for(const command of ['!повезет','!рулетка','!удача','!дуэль'])assert.ok(commandGrid.querySelector(`[data-command="${command}"]`),`missing ${command} in Commands UI`);
   assert.match($('managerEventFeed').textContent,/connected/);
