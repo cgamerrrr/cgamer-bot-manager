@@ -205,7 +205,7 @@ function renderDashboardPlatforms(){
  setDashboardPlatform('Vk',vk.hasToken?'API-токен сохранён':'Не подключён',vk.hasToken?(vk.channel||'Канал задан'):'Добавь API-токен в настройках',vk.hasToken?'blue':'');
 }
 function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5'}
-function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p===target));document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Панель управления',commands:'Команды бота',translations:'Переводы чата',automation:'Автоматизация',logs:'Журнал событий',events:'Центр событий',settings:'Настройки',bot:'CGamer Bot',platforms:'Платформы',multichat:'Мультичат'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
+function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p===target));document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'Бот и аналитика',platforms:'Интеграции',multichat:'Мультичат'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
 function roleSelect(value='all'){const el=document.createElement('select');for(const [v,t] of [['all','Все'],['subscriber','Подписчики'],['moderator','Модераторы'],['owner','Владелец']])el.add(new Option(t,v));el.value=value||'all';return el;}
 function field(label,control){const el=document.createElement('label');el.append(document.createTextNode(label),control);return el;}
@@ -580,14 +580,14 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
  const overlay=$('quickActions'),query=$('quickActionsQuery'),list=$('quickActionsList');
  if(!overlay||!query||!list)return;
  const entries=[
-  {label:'Обзор',hint:'Главная панель и состояние бота',keywords:'главная панель dashboard',page:'overview',icon:'◈'},
+  {label:'Главная',hint:'Состояние стрима и подключённые платформы',keywords:'главная панель dashboard обзор',page:'overview',icon:'⌂'},
   {label:'Команды',hint:'Список и настройка команд',keywords:'команды чат',page:'commands',icon:'⌘'},
   {label:'Автоматизация',hint:'Таймеры, расписания и автодействия',keywords:'таймер расписание автоматизация',page:'automation',icon:'◷'},
-  {label:'Переводы',hint:'История и настройки переводчика',keywords:'перевод переводчик язык',page:'translations',icon:'文'},
-  {label:'Журнал событий',hint:'Логи и ошибки приложения',keywords:'логи журнал ошибки',page:'logs',icon:'▤'},
-  {label:'Центр событий',hint:'Подписки, Follows, Bits и события бота',keywords:'события eventsub follows bits',page:'events',icon:'◉'},
-  {label:'CGamer Bot',hint:'Подключение основного аккаунта чат-бота',keywords:'cgamer bot twitch oauth чат-бот',page:'bot',icon:'🤖'},
-  {label:'Платформы',hint:'Подключение Twitch, YouTube и других платформ',keywords:'аккаунты twitch youtube kick goodgame vk',page:'platforms',icon:'◎'},
+  {label:'Переводчик',hint:'История и настройки перевода чата',keywords:'перевод переводчик язык',page:'translations',icon:'文'},
+  {label:'Журнал',hint:'Технические сообщения и ошибки',keywords:'логи журнал ошибки',page:'logs',icon:'▤'},
+  {label:'События',hint:'Подписки, Follows, Bits и события платформ',keywords:'события eventsub follows bits',page:'events',icon:'✦'},
+  {label:'Бот и аналитика',hint:'Управление ботом, активность чата и статистика',keywords:'cgamer bot twitch oauth чат-бот аналитика',page:'bot',icon:'◉'},
+  {label:'Интеграции',hint:'Подключение Twitch, YouTube и других платформ',keywords:'аккаунты twitch youtube kick goodgame vk платформы',page:'platforms',icon:'▦'},
   {label:'Мультичат',hint:'Сообщения из подключённых платформ',keywords:'чат сообщения мульти чат',page:'multichat',icon:'☷'},
   {label:'Настройки',hint:'Конфигурация, тема, безопасность и обновления',keywords:'параметры конфигурация тема oauth обновление',page:'settings',icon:'⚙'},
   {label:'Запустить бота',hint:'Запустить процесс бота',keywords:'старт запуск start',action:'startBtn',icon:'▶'},
