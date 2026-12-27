@@ -857,7 +857,7 @@ safeHandle('diagnostic-image-select',async()=>{
  const filePath=path.join(folder,'cgamer-ui-'+stamp+extension);
  fs.copyFileSync(selected,filePath);lastDiagnosticScreenshotPath=filePath;
  log('info','Добавлено изображение для диагностики интерфейса.');
- return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL()};
+ return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),modifiedAt:fs.statSync(filePath).mtime.toISOString(),metadata:{version:app.getVersion(),buildInfo:readBuildInfo()}};
 });
 safeHandle('diagnostic-report-save',async(description)=>{
  if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот окна.'};
