@@ -23,6 +23,7 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   assert.equal($('appVersion').textContent,'Версия '+require('../package.json').version);assert.equal($('quickTranslationEnabled').disabled,false);
   const commandGrid=$('commandGrid');for(const command of ['!повезет','!рулетка','!удача','!дуэль'])assert.ok(commandGrid.querySelector(`[data-command="${command}"]`),`missing ${command} in Commands UI`);
   assert.match($('managerEventFeed').textContent,/connected/);
+  assert.match($('managerEventFeed').textContent,/Изменены настройки/);
   managerEventCb({id:2,type:'chat.message',time:'2026-12-25T08:01:00.000Z',payload:{username:'viewer',text:'hello'}});
   assert.match($('managerEventFeed').textContent,/viewer: hello/);
   $('managerEventFilter').value='chat.message';$('managerEventFilter').dispatchEvent(new w.Event('change'));
