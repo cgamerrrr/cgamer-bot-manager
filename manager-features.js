@@ -9,16 +9,22 @@ function normalizeChannels(rows=[]){
 }
 function normalizeProfiles(input={}){
  const rows=Array.isArray(input.profiles)?input.profiles.slice(0,20):[];
- const profiles=rows.map((p,i)=>({id:String(p?.id||`profile-${i+1}`).slice(0,50),name:safeName(p?.name),settings:sanitizeSettings(p?.settings||{}),channels:normalizeChannels(p?.channels)}));
+ const used=new Set();
+ const profiles=rows.map((p,i)=>{
+  const requested=String(p?.id||`profile-${i+1}`).replace(/[^a-z0-9_-]/gi,'').slice(0,50)||`profile-${i+1}`;
+  let id=requested,suffix=2;while(used.has(id)){const tail='-'+suffix++;id=requested.slice(0,50-tail.length)+tail;}used.add(id);
+  return {id,name:safeName(p?.name),settings:sanitizeSettings(p?.settings||{}),channels:normalizeChannels(p?.channels)};
+ });
  if(!profiles.length)profiles.push({id:'default',name:'Основной',settings:{},channels:[]});
  const activeId=profiles.some(p=>p.id===input.activeId)?input.activeId:profiles[0].id;
  return {profiles,activeId};
 }
 function sanitizeSettings(s){
- const out={};for(const [k,v] of Object.entries(s||{})){
-  if(/token|oauth|secret|password|api.?key|providerKeys/i.test(k))continue;
+ const out={};if(!s||typeof s!=='object'||Array.isArray(s))return out;
+ for(const [k,v] of Object.entries(s)){
+  if(/token|oauth|secret|password|api.?key|providerKeys|credential|authorization|cookie|session/i.test(k))continue;
   if(['string','number','boolean'].includes(typeof v))out[k]=typeof v==='string'?v.slice(0,1000):v;
-  else if(Array.isArray(v)&&v.length<=100)out[k]=v.slice(0,100);
+  else if(Array.isArray(v)&&v.length<=100&&v.every(x=>['string','number','boolean'].includes(typeof x)))out[k]=v.map(x=>typeof x==='string'?x.slice(0,200):x);
  }
  return out;
 }
