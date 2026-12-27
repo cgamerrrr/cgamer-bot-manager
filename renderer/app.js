@@ -268,7 +268,7 @@ async function startRegionScreenshot(){
  overlay.hidden=false;confirm.disabled=true;selection.hidden=true;
  let start=null,current=null,pointerId=null;
  const clamp=(v,max)=>Math.max(0,Math.min(max,v));
- const point=e=>{const r=stage.getBoundingClientRect();return{x:clamp(e.clientX-r.left,r.width),y:clamp(e.clientY-r.top,r.height)};};
+ const point=e=>{const r=stage.getBoundingClientRect();return{x:clamp(e.clientX-r.left+stage.scrollLeft,shot.clientWidth),y:clamp(e.clientY-r.top+stage.scrollTop,shot.clientHeight)};};
  const draw=()=>{if(!start||!current)return;const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);Object.assign(selection.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});selection.hidden=false;confirm.disabled=w<8||h<8;};
  const down=e=>{if(e.button!==0||overlay.hidden)return;e.preventDefault();pointerId=e.pointerId;start=point(e);current=start;draw();};
  const move=e=>{if(pointerId===null||e.pointerId!==pointerId)return;current=point(e);draw();};
@@ -276,14 +276,14 @@ async function startRegionScreenshot(){
  const key=e=>{if(e.key==='Escape'){e.preventDefault();cleanup();status.textContent='Выбор области отменён.';}};
  const cleanup=()=>{stage.removeEventListener('pointerdown',down);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);window.removeEventListener('keydown',key);cancel.onclick=null;confirm.onclick=null;overlay.hidden=true;};
  stage.addEventListener('pointerdown',down);window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);window.addEventListener('keydown',key);
- status.textContent='Выдели область мышью и нажми «Использовать область». Esc — отмена.';
+ status.textContent='Прокручивай снимок колёсиком мыши до нужного места, затем выдели область. Esc — отмена.';
  cancel.onclick=()=>{cleanup();status.textContent='Выбор области отменён.';};
  confirm.onclick=async()=>{
   if(!start||!current||confirm.disabled)return;
   confirm.disabled=true;status.textContent='Обрезаю и сохраняю выделенную область…';
   try{
    const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);
-   const scaleX=shot.naturalWidth/stage.clientWidth,scaleY=shot.naturalHeight/stage.clientHeight;
+   const scaleX=shot.naturalWidth/shot.clientWidth,scaleY=shot.naturalHeight/shot.clientHeight;
    const sx=Math.max(0,Math.min(shot.naturalWidth-1,Math.floor(x*scaleX))),sy=Math.max(0,Math.min(shot.naturalHeight-1,Math.floor(y*scaleY)));
    const sw=Math.max(1,Math.min(shot.naturalWidth-sx,Math.round(w*scaleX))),sh=Math.max(1,Math.min(shot.naturalHeight-sy,Math.round(h*scaleY)));
    const canvas=document.createElement('canvas');canvas.width=sw;canvas.height=sh;
