@@ -15,7 +15,7 @@ const EVENT_DELTAS={
 function safeCount(value,max=100000000){const n=Number(value);return Number.isSafeInteger(n)&&n>=0&&n<=max?n:0;}
 function readDailyStats(file){try{const value=JSON.parse(fs.readFileSync(file,'utf8'));return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}
 function writeStats(file,all){
- const days=Object.keys(all).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort().slice(-90);
+ const days=Object.keys(all).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort().slice(-365);
  const output=Object.fromEntries(days.map(x=>[x,all[x]]));
  fs.mkdirSync(path.dirname(file),{recursive:true});
  const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(output,null,2));fs.renameSync(tmp,file);
