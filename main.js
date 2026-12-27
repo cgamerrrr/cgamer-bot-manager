@@ -466,8 +466,8 @@ safeHandle('get-initial', () => ({
   profileFile: profilesPath, configProfiles:readConfigProfiles(), commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
 }));
 function readConfigProfiles(){
- try{return normalizeProfiles(readJson(configProfilesPath,2*1024*1024));}
- catch{return normalizeProfiles({});}
+ try{return normalizeProfiles(readJson(configProfilesPath,2*1024*1024),{allowEmpty:true});}
+ catch{return normalizeProfiles({},{allowEmpty:true});}
 }
 safeHandle('config-profiles-list',()=>readConfigProfiles());
 safeHandle('config-profiles-save',(_e,input={})=>{
@@ -476,7 +476,7 @@ safeHandle('config-profiles-save',(_e,input={})=>{
  const current=readConfigProfiles();
  const id='profile-'+Date.now().toString(36);
  const profiles=[...current.profiles,{id,name,settings:preferences(settings),channels:[]}].slice(-20);
- const next=normalizeProfiles({profiles,activeId:id});
+ const next=normalizeProfiles({profiles,activeId:id},{allowEmpty:true});
  atomicJson(configProfilesPath,next);
  emitManagerEvent('config.profile.saved',{id,name});
  return {ok:true,message:'Профиль конфигурации сохранён без OAuth-токенов и API-ключей.',profiles:next};
@@ -489,7 +489,7 @@ safeHandle('config-profiles-apply',(_e,id)=>{
  settings={...settings,...normalized};
  try{saveSettings();setLoginStartup(settings.launchAtLogin);try{win?.webContents.setZoomFactor(settings.zoom/100);}catch{}}
  catch{settings=previous;return {ok:false,message:'Не удалось применить профиль. Текущие настройки сохранены.'};}
- const updated=normalizeProfiles({...current,activeId:profile.id});atomicJson(configProfilesPath,updated);
+ const updated=normalizeProfiles({...current,activeId:profile.id},{allowEmpty:true});atomicJson(configProfilesPath,updated);
  if(bot?.connected){sendLive('runtime-settings',normalizeRuntime(settings));sendLive('automation-settings',normalizeAutomation(settings));sendLive('translation-settings',normalizeTranslationSettings(settings));}
  const restartRequired=['botUsername','twitchChannel','translationProvider','fallbackProvider','libreEndpoint','autoReconnect'].some(key=>previous[key]!==settings[key]);
  emitManagerEvent('config.profile.applied',{id:profile.id,name:profile.name});
@@ -498,7 +498,7 @@ safeHandle('config-profiles-apply',(_e,id)=>{
 safeHandle('config-profiles-delete',(_e,id)=>{
  const current=readConfigProfiles(),profiles=current.profiles.filter(item=>item.id!==String(id||''));
  if(profiles.length===current.profiles.length)return {ok:false,message:'Профиль не найден.'};
- const next=normalizeProfiles({profiles,activeId:current.activeId===id?profiles[0]?.id:current.activeId});
+ const next=normalizeProfiles({profiles,activeId:current.activeId===id?profiles[0]?.id:current.activeId},{allowEmpty:true});
  atomicJson(configProfilesPath,next);
  emitManagerEvent('config.profile.deleted',{id:String(id||'')});
  return {ok:true,message:'Профиль удалён.',profiles:next};
