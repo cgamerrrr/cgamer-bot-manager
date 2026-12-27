@@ -78,6 +78,7 @@ function managerEventSummary(event){
   case 'twitch.raid':return 'Рейд от @'+String(p.username||'канал')+' · зрителей: '+Number(p.viewers||0);
   case 'twitch.follow':return 'Новый фолловер: @'+String(p.username||'зритель');
   case 'platforms.changed':return 'Обновлено состояние подключённых платформ';
+  case 'settings.changed':return 'Изменены настройки: '+(Array.isArray(p.keys)?p.keys.length:0)+' · '+(Array.isArray(p.keys)?p.keys.join(', '):'');
   case 'metrics.updated':return 'Сообщений: '+Number(p.messages||0)+' · участников: '+Number(p.participants||0)+' · команд: '+Number(p.commands||0);
   case 'log.created':return '['+String(p.level||'info')+'] '+String(p.message||'');
   default:return 'Событие получено';
@@ -111,6 +112,7 @@ function managerEventCategory(event){
  const type=String(event?.type||'');
  if(type.startsWith('twitch.'))return 'twitch';
  if(type.startsWith('chat.'))return 'chat';
+ if(type==='settings.changed')return 'settings';
  if(type.includes('connection')||type.includes('platform'))return 'connections';
  if(type.includes('analytics')||type==='metrics.updated')return 'analytics';
  if(type==='log.created')return 'logs';
