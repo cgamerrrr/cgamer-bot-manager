@@ -19,12 +19,19 @@ function normalizeProfiles(input={}){
  const activeId=profiles.some(p=>p.id===input.activeId)?input.activeId:profiles[0].id;
  return {profiles,activeId};
 }
-function sanitizeSettings(s){
- const out={};if(!s||typeof s!=='object'||Array.isArray(s))return out;
+function sanitizeSettings(s,depth=0){
+ const out={};if(!s||typeof s!=='object'||Array.isArray(s)||depth>4)return out;
  for(const [k,v] of Object.entries(s)){
   if(/token|oauth|secret|password|api.?key|providerKeys|credential|authorization|cookie|session/i.test(k))continue;
-  if(['string','number','boolean'].includes(typeof v))out[k]=typeof v==='string'?v.slice(0,1000):v;
-  else if(Array.isArray(v)&&v.length<=100&&v.every(x=>['string','number','boolean'].includes(typeof x)))out[k]=v.map(x=>typeof x==='string'?x.slice(0,200):x);
+  if(['string','number','boolean'].includes(typeof v)){if(typeof v!=='number'||Number.isFinite(v))out[k]=typeof v==='string'?v.slice(0,1000):v;}
+  else if(Array.isArray(v)&&v.length<=100){
+   const safe=v.map(item=>{
+    if(['string','number','boolean'].includes(typeof item))return typeof item==='string'?item.slice(0,200):item;
+    if(item&&typeof item==='object'&&!Array.isArray(item)&&depth<3)return sanitizeSettings(item,depth+1);
+    return null;
+   }).filter(item=>item!==null);
+   if(safe.length===v.length)out[k]=safe;
+  }else if(v&&typeof v==='object'&&!Array.isArray(v)&&depth<3)out[k]=sanitizeSettings(v,depth+1);
  }
  return out;
 }
