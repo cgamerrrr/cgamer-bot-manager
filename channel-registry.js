@@ -35,7 +35,7 @@ function parseChannelUrl(input) {
   } else if (['goodgame.ru', 'www.goodgame.ru'].includes(host)) {
     // GoodGame creator pages use both /channel/<name> and the short /<name> form.
     const reserved = new Set(['chat', 'api', 'login', 'logout', 'register', 'settings', 'search', 'about']);
-    if (path[0] === 'user' && path[1] && /^[1-9]\\d{0,11}$/.test(path[1])) {
+    if (path[0] === 'user' && path[1] && /^[1-9]\d{0,11}$/.test(path[1])) {
       // A GoodGame profile ID is not a chat ID; keep it explicit for API resolution.
       platform = 'goodgame'; handle = 'user:' + path[1];
     } else if (path[0] === 'channel' && path[1]) {
@@ -48,9 +48,9 @@ function parseChannelUrl(input) {
     if (path[0]?.startsWith('@')) handle = path[0].slice(1);
     else if (['channel', 'c', 'user'].includes(path[0]) && path[1]) handle = path[0] + '/' + path[1];
   }
-  const validHandle = platform === 'goodgame' && /^user:[1-9]\\d{0,11}$/.test(handle)
+  const validHandle = platform === 'goodgame' && /^user:[1-9]\d{0,11}$/.test(handle)
     ? true
-    : /^[\\p{L}\\p{N}._@/-]{1,120}$/u.test(handle);
+    : /^[\p{L}\p{N}._@/-]{1,120}$/u.test(handle);
   if (!platform || !PLATFORM_CATALOG[platform] || !validHandle) return null;
   url.search = ''; url.hash = '';
   return { platform, handle, url: url.toString().replace(/\/$/, '') };
