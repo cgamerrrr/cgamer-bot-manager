@@ -94,7 +94,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
   if(next)return startResolved(next);
   const handle=typeof input?.handle==='string'?input.handle.trim().replace(/^@/,'').slice(0,120):'';
   if(!handle||typeof resolveChannelId!=='function')return {ok:false,message:'Не удалось определить ID чата GoodGame по ссылке канала.'};
-  if(!/^[\p{L}\p{N}._-]{1,120}$/u.test(handle))return {ok:false,message:'Некорректное имя канала GoodGame.'};
+  if(!(/^[\\p{L}\\p{N}._-]{1,120}$/u.test(handle)||/^user:[1-9]\\d{0,11}$/.test(handle)))return {ok:false,message:'Некорректное имя канала GoodGame.'};
   if(channelId&&!manualStop&&['connecting','joining','receiving','reconnecting'].includes(status))return {ok:true,message:'Подключение GoodGame уже выполняется.'};
   stop();manualStop=false;status='resolving';lastError='';const generation=++startGeneration;changed();
   return Promise.resolve().then(()=>resolveChannelId(handle)).then(value=>{
