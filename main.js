@@ -800,7 +800,7 @@ app.whenReady().then(() => {
   platformRuntime.register({id:'goodgame:primary',platform:'goodgame',adapter:{connect:config=>goodGameChat.start(config),disconnect:()=>goodGameChat.stop(),send:async()=>({ok:false,message:'Отправка недоступна: гостевой чат GoodGame работает только на чтение.'})},capabilities:{chatRead:true,chatWrite:false}});
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
   startBackupSchedule();
-  clearInterval(scheduleTimer);scheduleTimer=setInterval(()=>runAutomationSchedules(),15000);scheduleTimer.unref?.();runAutomationSchedules();
+  clearInterval(scheduleTimer);scheduleTimer=setInterval(()=>runAutomationSchedules(),15000);scheduleTimer.unref?.();
   updates.start();
   if (settings.autoStartBot && getToken()) startBot();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else { win.show(); win.focus(); } });
