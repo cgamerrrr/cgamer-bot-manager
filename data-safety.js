@@ -8,7 +8,7 @@ const {normalizeProvider}=require('./translation-providers');
 const {normalizeSchedule}=require('./manager-features');
 function preferences(v={}){
  return {autoStartBot:v.autoStartBot!==false,autoRestartBot:v.autoRestartBot!==false,launchAtLogin:v.launchAtLogin===true,startMinimized:v.startMinimized===true,
- closeToTray:v.closeToTray!==false,theme:v.theme==='light'?'light':'dark',zoom:clamp(v.zoom,80,125,100),
+ closeToTray:v.closeToTray!==false,theme:v.theme==='light'?'light':'dark',zoom:clamp(v.zoom,80,125,100),updateChannel:v.updateChannel==='beta'?'beta':'latest',
  ...normalizeRuntime(v),...normalizeAutomation(v),schedules:normalizeSchedule(v.schedules),...normalizeTranslationSettings(v),...normalizeProvider(v)};
 }
 function redact(text,secrets=[]){
