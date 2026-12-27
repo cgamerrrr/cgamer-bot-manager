@@ -474,6 +474,17 @@ action('copyDiagnostic',()=>window.cgamer.copyDiagnostic());
 action('copyLogs',()=>window.cgamer.copyLogs({level:$('logLevel').value,query:$('logQuery').value}));
 action('exportSettings',()=>window.cgamer.exportSettings());action('importSettings',()=>window.cgamer.importSettings());
 action('restoreProfiles',()=>window.cgamer.restoreProfiles());action('releaseHistory',()=>window.cgamer.releaseHistory());
+$('rollbackSettingsBtn').onclick=async()=>{
+ if(!window.confirm('Восстановить настройки из копии перед последним обновлением? Текущие настройки будут сохранены в резервной копии.'))return;
+ const button=$('rollbackSettingsBtn');button.disabled=true;
+ try{
+  const result=await window.cgamer.settingsRollback();$('updateDetail').textContent=result.message||'';
+  if(result.ok&&result.settings){const s=result.settings;renderCommands(s);populateExtra(s);syncQuick(s);syncCommandModules(s);syncProviderFields();}
+  toast(result.message||'Откат настроек завершён.');
+ }catch{toast('Не удалось восстановить настройки.');}
+ finally{button.disabled=false;}
+};
+
 function renderCommands(settings){$('commandGrid').replaceChildren(...commandGroups.map(([cmd,desc])=>{
  const key=cmd.split(' ')[0];const item=document.createElement('div');item.className='command-item';
  const label=document.createElement('label');label.className='check';const box=document.createElement('input');box.type='checkbox';box.checked=!(settings.disabledCommands||[]).includes(key);box.dataset.command=key;
