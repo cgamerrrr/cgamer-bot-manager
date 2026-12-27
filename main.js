@@ -826,7 +826,7 @@ safeHandle('diagnostic-screenshot',async()=>{
 });
 safeHandle('diagnostic-screenshot-crop',async(_event,dataUrl)=>{
  try{
-  if(typeof dataUrl!=='string'||dataUrl.length>24000000||!/^data:image\\/png;base64,[A-Za-z0-9+/=]+$/.test(dataUrl))return {ok:false,message:'Некорректное изображение области.'};
+  if(typeof dataUrl!=='string'||dataUrl.length>24000000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(dataUrl))return {ok:false,message:'Некорректное изображение области.'};
   const buffer=Buffer.from(dataUrl.slice(dataUrl.indexOf(',')+1),'base64');
   if(!buffer.length||buffer.length>18000000)return {ok:false,message:'Размер выбранной области слишком велик.'};
   const image=require('electron').nativeImage.createFromBuffer(buffer);
