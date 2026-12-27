@@ -122,6 +122,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TEST_RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
           name: CGamer Bot Manager ${{ env.TEST_RELEASE_VERSION }} (тестовая сборка)
           prerelease: true
           generate_release_notes: true
