@@ -206,7 +206,8 @@ function renderDashboardPlatforms(){
 }
 function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5'}
 function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p===target));document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'Бот и аналитика',platforms:'Интеграции',multichat:'Мультичат'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
-document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
+document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const target=$(button.dataset.dashboardAction);if(!target)return;if(button.dataset.dashboardAction==='runDiagnostic')showPage('bot');target.click();}));
+
 function roleSelect(value='all'){const el=document.createElement('select');for(const [v,t] of [['all','Все'],['subscriber','Подписчики'],['moderator','Модераторы'],['owner','Владелец']])el.add(new Option(t,v));el.value=value||'all';return el;}
 function field(label,control){const el=document.createElement('label');el.append(document.createTextNode(label),control);return el;}
 function control(type,value,options={}){const el=document.createElement('input');el.type=type;if(type==='checkbox')el.checked=!!value;else el.value=value??'';Object.assign(el,options);return el;}
@@ -280,7 +281,10 @@ for(const key of quickKeys){
 let latestMetrics={};
 function renderMetrics(m){latestMetrics=m||{};
  for(const k of ['messages','participants','commands','translations','ignored','reconnects','requests','characters','cacheHits','fallbacks'])$('stat'+k[0].toUpperCase()+k.slice(1)).textContent=(m?.[k]||0).toLocaleString('ru-RU');
- $('statLatency').textContent=Number.isFinite(m?.latency)?m.latency+' мс':'—';renderUptime();}
+ $('statLatency').textContent=Number.isFinite(m?.latency)?m.latency+' мс':'—';
+ for(const [id,key] of [['dashboardMessages','messages'],['dashboardParticipants','participants'],['dashboardCommands','commands']]){const el=$(id);if(el)el.textContent=(m?.[key]||0).toLocaleString('ru-RU');}
+ const latency=$('dashboardLatency');if(latency)latency.textContent=Number.isFinite(m?.latency)?m.latency+' мс':'—';
+ renderUptime();}
 function renderUptime(){const n=latestMetrics.connectionSince?Math.floor(Math.max(0,Date.now()-latestMetrics.connectionSince)/1000):null;$('statUptime').textContent=n===null?'—':Math.floor(n/3600)+'ч '+Math.floor(n%3600/60)+'м';}
 setInterval(renderUptime,1000);window.cgamer.onMetrics(renderMetrics);
 function renderAnalyticsCharts(rows){
