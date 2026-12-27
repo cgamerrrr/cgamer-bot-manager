@@ -1097,6 +1097,22 @@ function addPlatformChat(entry){
  if(!entry||!Number.isSafeInteger(entry.id)||entry.id<=multiCursor||multiEntries.some(x=>x.id===entry.id)||!['twitch','kick','youtube','goodgame'].includes(entry.platform))return;
  multiEntries.push(entry);multiEntries.sort((a,b)=>a.id-b.id);multiEntries=multiEntries.slice(-300);renderMultiChatChannels();renderPlatformChat();
 }
+const multiChatEmotes=new Map();let multiChatEmotesLoaded=false;
+async function loadMultiChatEmotes(){
+ if(multiChatEmotesLoaded)return;multiChatEmotesLoaded=true;
+ const sources=[
+  {url:'https://7tv.io/v3/emote-sets/global',cdn:id=>'https://cdn.7tv.app/emote/'+encodeURIComponent(id)+'/2x.webp'},
+  {url:'https://api.betterttv.net/3/cached/emotes/global',cdn:id=>'https://cdn.betterttv.net/emote/'+encodeURIComponent(id)+'/2x'}
+ ];
+ await Promise.all(sources.map(async source=>{try{const response=await fetch(source.url,{headers:{Accept:'application/json'},cache:'force-cache'});if(!response.ok)return;const data=await response.json();const list=Array.isArray(data)?data:Array.isArray(data?.emotes)?data.emotes:[];for(const emote of list){const name=String(emote?.name||'').trim(),id=String(emote?.id||'').trim();if(name&&id&&!multiChatEmotes.has(name))multiChatEmotes.set(name,source.cdn(id));}}catch{}}));
+ if(multiChatEmotes.size)renderPlatformChat();
+}
+function renderMultiChatMessage(value){
+ const fragment=document.createDocumentFragment(),text=String(value||''),pattern=/([A-Za-z0-9_]{2,30})/g;let cursor=0,match;
+ while((match=pattern.exec(text))){const url=multiChatEmotes.get(match[1]);if(!url)continue;if(match.index>cursor)fragment.append(document.createTextNode(text.slice(cursor,match.index)));const image=document.createElement('img');image.className='multi-chat-emote';image.src=url;image.alt=match[1];image.title=match[1];image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';image.addEventListener('error',()=>image.replaceWith(document.createTextNode(match[1])),{once:true});fragment.append(image);cursor=match.index+match[1].length;}
+ if(cursor<text.length)fragment.append(document.createTextNode(text.slice(cursor)));return fragment;
+}
+function multiChatPlatformLabel(platform){return ({twitch:'🟣 Twitch',kick:'🟢 Kick',youtube:'▶ YouTube',goodgame:'🟠 GoodGame'})[platform]||platform;}
 function renderPlatformChat(){
  const feed=$('multiChatFeed');
  const selected=$('platformFilter').value;
@@ -1115,18 +1131,18 @@ function renderPlatformChat(){
  feed.replaceChildren(...rows.map(entry=>{
   const row=document.createElement('article');row.className='multi-chat-row';row.dataset.messageId=String(entry.id);
   const head=document.createElement('div');head.className='multi-chat-head';
-  const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;platform.textContent=({twitch:'Twitch',kick:'Kick',youtube:'YouTube',goodgame:'GoodGame'})[entry.platform]||entry.platform;
+  const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;platform.textContent=multiChatPlatformLabel(entry.platform);platform.setAttribute('aria-label',multiChatPlatformLabel(entry.platform));
   const author=document.createElement('b');author.className='multi-chat-author-name';author.textContent=String(entry.username||'Неизвестный автор');
   const time=document.createElement('time');const parsed=Date.parse(entry.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleTimeString('ru-RU'):'—';
   const copy=document.createElement('button');copy.type='button';copy.className='multi-chat-copy';copy.textContent='Копировать';copy.setAttribute('aria-label','Копировать сообщение');
   copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(String(entry.text||''));toast('Сообщение скопировано.');}catch{toast('Не удалось скопировать сообщение.');}});
   head.append(platform,author,time,copy);
-  const text=document.createElement('p');text.className='multi-chat-message';text.textContent=String(entry.text||'');
+  const text=document.createElement('p');text.className='multi-chat-message';text.append(renderMultiChatMessage(entry.text));
   row.append(head,text);return row;
  }));
  if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=multiEntries.length?'Нет сообщений по выбранным фильтрам. Сбрось фильтры или измени запрос.':'Нет сообщений. Запусти подключённый чат — новые сообщения появятся здесь.';feed.append(empty);}
 }
-function renderMultiChatStatus(){const s=platformState||{},tw=s.twitch||{},yt=s.youtube||{},gg=s.goodgame||{},kick=s.kick||{};const twitch=currentStatus?.twitchConnected?'подключён':tw.hasToken?'аккаунт сохранён':'не подключён';const youtube=yt.chatStatus&&yt.chatStatus!=='stopped'?yt.chatStatus:yt.hasToken?'аккаунт сохранён':'не подключён';const goodgame=gg.status&&gg.status!=='stopped'?gg.status:'не подключён';const kickStatus=kick.listenerStatus&&kick.listenerStatus!=='stopped'?kick.listenerStatus:kick.hasToken?'аккаунт сохранён':'не подключён';$('multiChatStatus').textContent='Состояние: Twitch — '+twitch+' · YouTube — '+youtube+' · GoodGame — '+goodgame+' · Kick — '+kickStatus+'. Управление: раздел «Платформы».';}
+function renderMultiChatStatus(){const s=platformState||{},tw=s.twitch||{},yt=s.youtube||{},gg=s.goodgame||{},kick=s.kick||{};const twitch=currentStatus?.twitchConnected?'подключён':tw.hasToken?'аккаунт сохранён':'не подключён';const youtube=yt.chatStatus&&yt.chatStatus!=='stopped'?yt.chatStatus:yt.hasToken?'аккаунт сохранён':'не подключён';const linkedGoodGame=(s.channels||[]).filter(item=>item.platform==='goodgame');const activeGoodGame=linkedGoodGame.some(item=>item.connected===true||item.status==='connected'||item.status==='receiving');const goodgame=activeGoodGame?'подключён'+(linkedGoodGame.length>1?' ('+linkedGoodGame.filter(item=>item.connected===true||item.status==='connected'||item.status==='receiving').length+' канала)':''):gg.status&&gg.status!=='stopped'?gg.status:'не подключён';const kickStatus=kick.listenerStatus&&kick.listenerStatus!=='stopped'?kick.listenerStatus:kick.hasToken?'аккаунт сохранён':'не подключён';$('multiChatStatus').textContent='Состояние: Twitch — '+twitch+' · YouTube — '+youtube+' · GoodGame — '+goodgame+' · Kick — '+kickStatus+'. Управление: раздел «Платформы».';}
 $('platformFilter').onchange=renderPlatformChat;$('multiChatChannelFilter').onchange=renderPlatformChat;$('multiChatAuthor').oninput=renderPlatformChat;$('multiChatQuery').oninput=renderPlatformChat;$('multiChatSort').onchange=renderPlatformChat;
 $('resetMultiChatFilters').onclick=()=>{$('platformFilter').value='all';$('multiChatChannelFilter').value='all';$('multiChatAuthor').value='';$('multiChatQuery').value='';$('multiChatSort').value='newest';renderPlatformChat();};
 $('exportMultiChat').onclick=()=>{
@@ -1174,6 +1190,7 @@ $('kickSubscribe').onclick=()=>platformAction(()=>window.cgamer.kickSubscribe())
 $('kickSend').onclick=()=>platformAction(()=>window.cgamer.kickSend($('kickOutgoing').value),()=>{$('kickOutgoing').value='';});
 window.cgamer.onPlatformState(applyPlatformState);
 window.cgamer.onPlatformChat(addPlatformChat);
+loadMultiChatEmotes();
 window.cgamer.onPlatformChatClear(platform=>{multiEntries=multiEntries.filter(x=>x.platform!==platform);renderMultiChatChannels();renderPlatformChat();});
 window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').click();});
 
