@@ -31,6 +31,7 @@ const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
 let lastDiagnosticScreenshotPath = null;
+const diagnosticScreenshotPaths = [];
 let lastDiagnosticLayoutPath = null;
 let win = null;
 let tray = null;
@@ -819,7 +820,7 @@ safeHandle('diagnostic-screenshot',async()=>{
  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
  const filePath=path.join(folder,'cgamer-ui-'+stamp+'.png');
- fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;
+ fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);diagnosticScreenshotPaths.push(filePath);
  log('info','Создан скриншот для диагностики интерфейса.');
  const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height}};
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),metadata};
@@ -876,19 +877,22 @@ safeHandle('diagnostic-image-select',async()=>{
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
  const extension=path.extname(selected).toLowerCase()||'.png';
  const filePath=path.join(folder,'cgamer-ui-'+stamp+extension);
- fs.copyFileSync(selected,filePath);lastDiagnosticScreenshotPath=filePath;
+ fs.copyFileSync(selected,filePath);lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);
  log('info','Добавлено изображение для диагностики интерфейса.');
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),modifiedAt:fs.statSync(filePath).mtime.toISOString(),metadata:{version:app.getVersion(),buildInfo:readBuildInfo()}};
 });
 safeHandle('diagnostic-report-save',async(_event,description)=>{
- if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот окна.'};
+ const screenshots=diagnosticScreenshotPaths.filter(file=>file&&fs.existsSync(file));
+ if(!screenshots.length)return {ok:false,message:'Сначала сделай хотя бы один скриншот.'};
  const descriptionText=typeof description==='string'?description:description&&typeof description==='object'?String(description.description||description.message||JSON.stringify(description)):String(description||'');
  const text=descriptionText.trim().slice(0,3000);
  if(!text)return {ok:false,message:'Добавь краткое описание проблемы.'};
- const folder=path.dirname(lastDiagnosticScreenshotPath);
- const reportPath=path.join(folder,path.parse(lastDiagnosticScreenshotPath).name+'.md');
+ const folder=path.dirname(screenshots[screenshots.length-1]);
+ const reportPath=path.join(folder,'cgamer-diagnostic-'+Date.now()+'.md');
+ const jsonPath=path.join(folder,'cgamer-diagnostic-'+Date.now()+'.json');
  const safeDescription=redact(text,secretValues);
  const capturedAt=new Date().toISOString(),buildInfo=readBuildInfo();
+ const screenshotNames=screenshots.map((file,index)=>({file,name:'screenshot-'+String(index+1).padStart(2,'0')+(path.extname(file).toLowerCase()||'.png')}));
  const report=[
   '# Диагностика интерфейса CGamer Bot Manager','',
   '- Дата и время: '+capturedAt,
@@ -898,18 +902,18 @@ safeHandle('diagnostic-report-save',async(_event,description)=>{
   '- Git commit: '+(buildInfo.commit||'—'),
   '- Ветка: '+(buildInfo.branch||'—'),
   '- Время сборки: '+(buildInfo.builtAt||'—'),
-  '- Скриншот: '+path.basename(lastDiagnosticScreenshotPath),
+  '- Количество скриншотов: '+screenshots.length,
+  ...screenshotNames.map(item=>'- Скриншот: '+item.name),
   '',
   '## Описание проблемы','',
   safeDescription,'',
   '## Безопасность',
-  'Проверь скриншот на наличие токенов, паролей и личных данных перед отправкой.'
- ].join('\n');
+  'Проверь все скриншоты на наличие токенов, паролей и личных данных перед отправкой.'
+ ].join('\\n');
  fs.writeFileSync(reportPath,report,'utf8');
- const jsonPath=path.join(folder,path.parse(lastDiagnosticScreenshotPath).name+'.json');
- fs.writeFileSync(jsonPath,JSON.stringify({format:'cgamer-ui-diagnostic',schema:1,capturedAt,app:{name:'CGamer Bot Manager',version:app.getVersion()},build:buildInfo,screenshot:path.basename(lastDiagnosticScreenshotPath),description:safeDescription},null,2),'utf8');
- log('info','Подготовлен пакет диагностического обращения.');
- return {ok:true,fileName:path.basename(reportPath),jsonFileName:path.basename(jsonPath),folder};
+ fs.writeFileSync(jsonPath,JSON.stringify({format:'cgamer-ui-diagnostic',schema:2,capturedAt,app:{name:'CGamer Bot Manager',version:app.getVersion()},build:buildInfo,screenshots:screenshotNames.map(item=>path.basename(item.file)),description:safeDescription},null,2),'utf8');
+ log('info','Подготовлен пакет диагностики интерфейса: '+screenshots.length+' скриншотов.');
+ return {ok:true,fileName:path.basename(reportPath),jsonFileName:path.basename(jsonPath),folder,screenshotCount:screenshots.length};
 });
 safeHandle('diagnostics-folder-open',()=>{
  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});return shell.openPath(folder);
@@ -932,11 +936,12 @@ safeHandle('diagnostic-github-poll',()=>diagnosticGitHubOperation(()=>diagnostic
 safeHandle('diagnostic-github-open-auth',()=>diagnosticGitHub.openAuthorizationPage('https://github.com/login/device'));
 safeHandle('diagnostic-github-disconnect',()=>diagnosticGitHub.disconnect());
 safeHandle('diagnostic-github-send',async(_event,description)=>diagnosticGitHubOperation(async()=>{
- if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот приложения.'};
- const base=path.join(path.dirname(lastDiagnosticScreenshotPath),path.parse(lastDiagnosticScreenshotPath).name);
- const reportPath=base+'.md',jsonPath=base+'.json';
+ const screenshots=diagnosticScreenshotPaths.filter(file=>file&&fs.existsSync(file));
+ if(!screenshots.length)return {ok:false,message:'Сначала сделай скриншот приложения.'};
+ const reportPath=path.join(path.dirname(screenshots[screenshots.length-1]),'cgamer-diagnostic-'+Date.now()+'.md');
+ const jsonPath=reportPath.replace(/\\.md$/,'.json');
  if(!fs.existsSync(reportPath)||!fs.existsSync(jsonPath))return {ok:false,message:'Сначала нажми «Подготовить обращение».'};
- const result=await diagnosticGitHub.sendDiagnostic({screenshotPath:lastDiagnosticScreenshotPath,reportPath,jsonPath,layoutPath:lastDiagnosticLayoutPath,description:String(description||''),appVersion:app.getVersion()});
+ const result=await diagnosticGitHub.sendDiagnostic({screenshotPath:lastDiagnosticScreenshotPath,screenshotPaths:screenshots,reportPath,jsonPath,layoutPath:lastDiagnosticLayoutPath,description:String(description||''),appVersion:app.getVersion()});
  log('info','Диагностика интерфейса отправлена в приватный GitHub-репозиторий. Обращение #'+result.issueNumber+'.');
  return result;
 }));
