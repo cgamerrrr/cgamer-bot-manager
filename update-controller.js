@@ -16,7 +16,8 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
   let state = { status: 'idle', message: 'Проверка обновлений ещё не выполнялась.', version: null, percent: 0 };
   let timer = null, checking = false, installing = false, setup = false;
   const current = () => app.getVersion();
-  const channel = () => getChannel() === 'beta' ? 'beta' : 'latest';
+  let selectedChannel = getChannel() === 'beta' ? 'beta' : 'latest';
+  const channel = () => selectedChannel;
   const isNew = version => isNewerForChannel(current(), version, channel());
   function update(status, message, extra = {}) {
     state = { status, message, version: null, percent: 0, ...extra };
@@ -75,6 +76,7 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
   }
   function applyChannel(value) {
     const selected = value === 'beta' ? 'beta' : 'latest';
+    selectedChannel = selected;
     updater.channel = selected;
     updater.allowPrerelease = selected === 'beta';
     updater.allowDowngrade = false;
