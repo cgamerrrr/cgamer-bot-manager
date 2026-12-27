@@ -153,7 +153,7 @@ function renderViewerAnalytics(data){
  function exportRows(){
   const visible=filteredRows();
   const lines=[['Зритель','Сообщения за 7 дней','Всего сообщений','Последняя активность'],...visible.map(viewer=>[viewer.username,Number(viewer.last7Days||0),Number(viewer.totalMessages||0),viewer.lastSeen?new Date(viewer.lastSeen).toISOString():''])];
-  const csv='\\ufeff'+lines.map(line=>line.map(csvEscape).join(',')).join('\\r\\n');
+  const csv='\ufeff'+lines.map(line=>line.map(csvEscape).join(',')).join('\r\n');
   try{const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='cgamer-viewer-analytics.csv';link.click();URL.revokeObjectURL(url);}
   catch{toast('Не удалось экспортировать рейтинг.');}
  }
