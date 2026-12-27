@@ -50,6 +50,12 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   const settingsAudit=(await call('get-initial')).managerEvents.filter(event=>event.type==='settings.changed');assert.ok(settingsAudit.length);assert.ok(settingsAudit.some(event=>event.payload.keys.includes('commandsEnabled')));assert.doesNotMatch(JSON.stringify(settingsAudit),/secret123456|provider-secret|oauthEncrypted|providerKeys/);
   for(const name of fs.readdirSync(path.join(dir,'backups'))){const raw=fs.readFileSync(path.join(dir,'backups',name),'utf8');assert.doesNotMatch(raw,/oauthEncrypted|providerKeys|secret123456|provider-secret/);}
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings-before-update.json'))).format,'cgamer-preferences');
+  const beforeRollback=JSON.parse(fs.readFileSync(path.join(dir,'settings.json'),'utf8'));
+  fs.writeFileSync(path.join(dir,'settings-before-update.json'),JSON.stringify({theme:'light',botUsername:'demo_bot',twitchChannel:'demo',disabledCommandModules:['economy']}));
+  const rollback=await call('settings-rollback');assert.equal(rollback.ok,true);assert.equal(rollback.settings.theme,'light');
+  const afterRollback=JSON.parse(fs.readFileSync(path.join(dir,'settings.json'),'utf8'));
+  assert.equal(afterRollback.oauthEncrypted,beforeRollback.oauthEncrypted);assert.equal(afterRollback.providerKeys.deepl,beforeRollback.providerKeys.deepl);assert.deepEqual(afterRollback.disabledCommandModules,['economy']);
+
   const diag=await call('twitch-diagnostic');
   assert.equal(diag.result.token.ok,true);assert.equal(diag.result.joined,false);assert.equal((await call('twitch-diagnostic')).ok,false);
   assert.equal((await call('platform-logout','twitch')).ok,true);
