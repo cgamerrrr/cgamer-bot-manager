@@ -696,6 +696,25 @@ function renderMonthlyStats(rows){
  const chartSpecs=[['messages','Сообщения за месяц'],['commands','Команды за месяц'],['bits','Bits за месяц'],['subscriptions','Подписки за месяц']];
  charts.replaceChildren(...chartSpecs.map(([key,label])=>{const card=document.createElement('section');card.className='analytics-card';const heading=document.createElement('h4');heading.textContent=label;const chart=document.createElement('div');chart.className='analytics-bars';const max=Math.max(1,...entries.map(([,v])=>Number(v[key])||0));for(const [month,values] of entries){const column=document.createElement('div');column.className='analytics-column';const value=Number(values[key])||0;const bar=document.createElement('div');bar.className='analytics-bar '+key;bar.style.height=Math.max(3,Math.round(value/max*100))+'%';bar.title=month+': '+value.toLocaleString('ru-RU');const number=document.createElement('small');number.textContent=value.toLocaleString('ru-RU');const date=document.createElement('span');date.textContent=month.slice(2);column.append(number,bar,date);chart.append(column);}card.append(heading,chart);return card;}));
 }
+function renderGroupedStatsTable(title,description,entries,columns,tableClass='stats-data-table'){
+ const card=document.createElement('section');card.className='stats-group-card';
+ const heading=document.createElement('div');heading.className='stats-group-heading';
+ const titleEl=document.createElement('h3');titleEl.textContent=title;
+ const descriptionEl=document.createElement('p');descriptionEl.textContent=description||'';
+ heading.append(titleEl,descriptionEl);
+ const wrap=document.createElement('div');wrap.className='stats-table-wrap';
+ const table=document.createElement('table');table.className='stats-data-table '+tableClass;
+ const thead=document.createElement('thead'),headRow=document.createElement('tr');
+ const periodHead=document.createElement('th');periodHead.scope='col';periodHead.textContent='Период';headRow.append(periodHead);
+ for(const [,label] of columns){const th=document.createElement('th');th.scope='col';th.textContent=label;headRow.append(th);}
+ thead.append(headRow);
+ const tbody=document.createElement('tbody');
+ for(const [period,values] of entries){const row=document.createElement('tr');const periodCell=document.createElement('th');periodCell.scope='row';periodCell.textContent=period;row.append(periodCell);
+  for(const [key] of columns){const cell=document.createElement('td');const value=Number(values?.[key]??0);cell.textContent=Number.isFinite(value)?value.toLocaleString('ru-RU'):'0';row.append(cell);}
+  tbody.append(row);
+ }
+ table.append(thead,tbody);wrap.append(table);card.append(heading,wrap);return card;
+}
 function renderDailyStats(rows){
  dailyStatsData=rows&&typeof rows==='object'?rows:{};renderAnalyticsCharts(dailyStatsData);renderMonthlyStats(dailyStatsData);
  const target=$('dailyStats');if(!target)return;const entries=Object.entries(dailyStatsData).sort(([a],[b])=>b.localeCompare(a));
