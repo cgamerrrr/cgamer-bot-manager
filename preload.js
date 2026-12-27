@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   installUpdate: () => ipcRenderer.invoke('update-install'),
   openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
   captureDiagnosticScreenshot: () => ipcRenderer.invoke('diagnostic-screenshot'),
+  saveDiagnosticScreenshotCrop: dataUrl => ipcRenderer.invoke('diagnostic-screenshot-crop',dataUrl),
   saveLayoutDiagnostic: data => ipcRenderer.invoke('diagnostic-layout-save',data),
   selectDiagnosticScreenshot: () => ipcRenderer.invoke('diagnostic-image-select'),
   saveDiagnosticReport: description => ipcRenderer.invoke('diagnostic-report-save',description),
