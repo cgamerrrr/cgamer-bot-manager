@@ -1014,6 +1014,9 @@ function renderLinkedChannels(channels){
   if(channel.connectable){
    const connect=document.createElement('button');connect.className='btn';connect.type='button';connect.textContent=['connected','receiving','connecting','joining','reconnecting'].includes(channel.status)?'Отключить':'Подключить';connect.dataset.channelAction=channel.id;connect.dataset.connected=['connected','receiving','connecting','joining','reconnecting'].includes(channel.status)?'true':'false';actions.append(connect);
   }
+  const up=document.createElement('button');up.className='btn secondary';up.type='button';up.textContent='↑';up.title='Переместить выше';up.setAttribute('aria-label','Переместить канал выше');up.dataset.moveChannel=channel.id;up.dataset.direction='up';
+  const down=document.createElement('button');down.className='btn secondary';down.type='button';down.textContent='↓';down.title='Переместить ниже';down.setAttribute('aria-label','Переместить канал ниже');down.dataset.moveChannel=channel.id;down.dataset.direction='down';
+  actions.append(up,down);
   const remove=document.createElement('button');remove.className='btn danger';remove.type='button';remove.textContent='Удалить';remove.dataset.removeChannel=channel.id;
   actions.append(remove);row.append(info,actions);return row;
  }));
@@ -1132,6 +1135,7 @@ $('linkedChannels').addEventListener('click',event=>{
   const channel=(platformState.channels||[]).find(item=>item.id===id);if(channel?.platform!=='goodgame'){toast('Для этой платформы независимое подключение ещё не реализовано.');return;}
   platformAction(()=>window.cgamer.channelConnect({id}));return;
  }
+ const move=event.target.closest('[data-move-channel]');if(move){platformAction(()=>window.cgamer.channelReorder({id:move.dataset.moveChannel,direction:move.dataset.direction}));return;}
  const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));
 });
 $('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderMultiChatChannels();renderPlatformChat();};
