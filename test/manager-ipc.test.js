@@ -36,6 +36,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal((await call('quick-settings',{commandsEnabled:false})).ok,true);
   assert.equal((await call('quick-settings',{oauth:'bad'})).ok,false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).commandsEnabled,false);
+  const modules=await call('command-modules-save',['economy','games']);assert.equal(modules.ok,true);assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).disabledCommandModules,['economy','games']);assert.match(modules.message,/запусти или перезапусти/);
   const savedProfile=await call('config-profiles-save',{name:'Стрим'});
   assert.equal(savedProfile.ok,true);assert.equal(savedProfile.profiles.profiles.length,1);
   const configProfiles=JSON.parse(fs.readFileSync(path.join(dir,'configuration-profiles.json'),'utf8'));
