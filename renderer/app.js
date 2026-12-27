@@ -1101,18 +1101,18 @@ const multiChatEmotes=new Map();let multiChatEmotesLoaded=false;
 async function loadMultiChatEmotes(){
  if(multiChatEmotesLoaded)return;multiChatEmotesLoaded=true;
  const sources=[
-  {url:'https://7tv.io/v3/emote-sets/global',cdn:id=>'https://cdn.7tv.app/emote/'+encodeURIComponent(id)+'/2x.webp'},
-  {url:'https://api.betterttv.net/3/cached/emotes/global',cdn:id=>'https://cdn.betterttv.net/emote/'+encodeURIComponent(id)+'/2x'}
+  {name:'7TV',url:'https://7tv.io/v3/emote-sets/global',cdn:id=>'https://cdn.7tv.app/emote/'+encodeURIComponent(id)+'/2x.webp'},
+  {name:'BetterTTV',url:'https://api.betterttv.net/3/cached/emotes/global',cdn:id=>'https://cdn.betterttv.net/emote/'+encodeURIComponent(id)+'/2x'}
  ];
- await Promise.all(sources.map(async source=>{try{const response=await fetch(source.url,{headers:{Accept:'application/json'},cache:'force-cache'});if(!response.ok)return;const data=await response.json();const list=Array.isArray(data)?data:Array.isArray(data?.emotes)?data.emotes:[];for(const emote of list){const name=String(emote?.name||'').trim(),id=String(emote?.id||'').trim();if(name&&id&&!multiChatEmotes.has(name))multiChatEmotes.set(name,source.cdn(id));}}catch{}}));
- if(multiChatEmotes.size)renderPlatformChat();
+ const results=await Promise.all(sources.map(async source=>{try{const response=await fetch(source.url,{headers:{Accept:'application/json'},cache:'no-store'});if(!response.ok)throw new Error(source.name+' HTTP '+response.status);const data=await response.json();const list=Array.isArray(data)?data:Array.isArray(data?.emotes)?data.emotes:[];let count=0;for(const emote of list){const rawName=String(emote?.name||emote?.code||'').trim(),name=rawName.replace(/^:+|:+$/g,''),id=String(emote?.id||'').trim();if(name&&id&&!multiChatEmotes.has(name)){multiChatEmotes.set(name,source.cdn(id));count++;}}return source.name+': '+count;}catch(error){return source.name+': ошибка загрузки';}}));
+ console.info('[MultiChat emotes]',results.join(' · '));renderPlatformChat();
 }
 function renderMultiChatMessage(value){
- const fragment=document.createDocumentFragment(),text=String(value||''),pattern=/([A-Za-z0-9_]{2,30})/g;let cursor=0,match;
- while((match=pattern.exec(text))){const url=multiChatEmotes.get(match[1]);if(!url)continue;if(match.index>cursor)fragment.append(document.createTextNode(text.slice(cursor,match.index)));const image=document.createElement('img');image.className='multi-chat-emote';image.src=url;image.alt=match[1];image.title=match[1];image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';image.addEventListener('error',()=>image.replaceWith(document.createTextNode(match[1])),{once:true});fragment.append(image);cursor=match.index+match[1].length;}
+ const fragment=document.createDocumentFragment(),text=String(value||''),pattern=/:?([A-Za-z0-9_]{2,30}):?/g;let cursor=0,match;
+ while((match=pattern.exec(text))){const name=match[1],url=multiChatEmotes.get(name);if(!url)continue;if(match.index>cursor)fragment.append(document.createTextNode(text.slice(cursor,match.index)));const image=document.createElement('img');image.className='multi-chat-emote';image.src=url;image.alt=name;image.title=name;image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';image.addEventListener('error',()=>image.replaceWith(document.createTextNode(text.slice(match.index,match.index+match[0].length))),{once:true});fragment.append(image);cursor=match.index+match[0].length;}
  if(cursor<text.length)fragment.append(document.createTextNode(text.slice(cursor)));return fragment;
 }
-function multiChatPlatformLabel(platform){return ({twitch:'🟣 Twitch',kick:'🟢 Kick',youtube:'▶ YouTube',goodgame:'🟠 GoodGame'})[platform]||platform;}
+function multiChatPlatformLabel(platform){return ({twitch:{icon:'T',label:'Twitch'},kick:{icon:'K',label:'Kick'},youtube:{icon:'▶',label:'YouTube'},goodgame:{icon:'G',label:'GoodGame'}})[platform]||{icon:'•',label:platform};}
 function renderPlatformChat(){
  const feed=$('multiChatFeed');
  const selected=$('platformFilter').value;
@@ -1131,7 +1131,7 @@ function renderPlatformChat(){
  feed.replaceChildren(...rows.map(entry=>{
   const row=document.createElement('article');row.className='multi-chat-row';row.dataset.messageId=String(entry.id);
   const head=document.createElement('div');head.className='multi-chat-head';
-  const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;platform.textContent=multiChatPlatformLabel(entry.platform);platform.setAttribute('aria-label',multiChatPlatformLabel(entry.platform));
+  const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;const platformInfo=multiChatPlatformLabel(entry.platform),platformIcon=document.createElement('span');platformIcon.className='platform-tag-icon';platformIcon.textContent=platformInfo.icon;platformIcon.setAttribute('aria-hidden','true');const platformName=document.createElement('span');platformName.textContent=platformInfo.label;platform.append(platformIcon,platformName);platform.setAttribute('aria-label',platformInfo.label);
   const author=document.createElement('b');author.className='multi-chat-author-name';author.textContent=String(entry.username||'Неизвестный автор');
   const time=document.createElement('time');const parsed=Date.parse(entry.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleTimeString('ru-RU'):'—';
   const copy=document.createElement('button');copy.type='button';copy.className='multi-chat-copy';copy.textContent='Копировать';copy.setAttribute('aria-label','Копировать сообщение');
