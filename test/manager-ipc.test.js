@@ -79,6 +79,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).oauthEncrypted,'');
   assert.equal((await call('bot-start')).ok,false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).providerKeys.deepl,Buffer.from('provider-secret').toString('base64'));
+ }catch(error){mainRequireError=String(error?.stack||error);throw error;
  }finally{
   // Invoke the exact main-process handler: other mocked Electron listeners must not
   // intercept the lifecycle event and make this test depend on listener ordering.
