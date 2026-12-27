@@ -7,18 +7,28 @@ const COMMAND_GROUPS = Object.freeze([
  ['!повезет','!повезёт'],['!рулетка'],['!удача'],['!дуэль']
 ]);
 const commandMap = new Map(COMMAND_GROUPS.flatMap(group=>group.map(alias=>[alias,group[0]])));
+const COMMAND_MODULES=Object.freeze([
+ {id:'economy',label:'Экономика и рыбалка',commands:['!профиль','!баланс','!перевести','!история','!рыбалка','!ежедневно','!магазин','!награды','!добавитьнаграду','!удалитьнаграду','!заказать','!моинаграды','!купить']},
+ {id:'rankings',label:'Рейтинги',commands:['!топ','!топуровней','!топрыбаки']},
+ {id:'utilities',label:'Полезные команды',commands:['!погода','!время','!курс','!конверт']},
+ {id:'translation',label:'Ручной перевод',commands:['!перевод','!на']},
+ {id:'games',label:'Игры и развлечения',commands:['!повезет','!рулетка','!удача','!дуэль']}
+]);
+const moduleByCommand=new Map(COMMAND_MODULES.flatMap(module=>module.commands.map(command=>[command,module.id])));
 const login = (value, fallback) => /^[a-z0-9_]{1,25}$/.test(String(value||'').trim().toLowerCase()) ? String(value).trim().toLowerCase() : fallback;
 function normalizeRuntime(value={}) {
  const disabledCommands=Array.isArray(value.disabledCommands)?[...new Set(value.disabledCommands.filter(x=>commandMap.has(x)).map(x=>commandMap.get(x)))]:[];
+ const disabledCommandModules=Array.isArray(value.disabledCommandModules)?[...new Set(value.disabledCommandModules.filter(id=>COMMAND_MODULES.some(module=>module.id===id)))]:[];
  const cooldowns={};
  for(const [key,ms] of Object.entries(value.commandCooldowns||{})) if(commandMap.has(key)&&Number.isFinite(Number(ms))) cooldowns[commandMap.get(key)]=Math.max(500,Math.min(60000,Math.round(Number(ms))));
  return { botUsername:login(value.botUsername,'cgamer_bot'), twitchChannel:login(value.twitchChannel,'cgamer__'),
   notificationsEnabled:value.notificationsEnabled!==false, autoReconnect:value.autoReconnect!==false,
-  disabledCommands, commandCooldowns:cooldowns };
+  disabledCommands, disabledCommandModules, commandCooldowns:cooldowns };
 }
 function commandPolicy(command,settings) {
  const key=commandMap.get(command);
- return key?{key,enabled:!settings.disabledCommands.includes(key),cooldown:settings.commandCooldowns[key]??1500}:null;
+ const module=moduleByCommand.get(key);
+ return key?{key,module,enabled:!settings.disabledCommands.includes(key)&&!(module&&settings.disabledCommandModules?.includes(module)),cooldown:settings.commandCooldowns[key]??1500}:null;
 }
 function createReconnectController({connect,emit=()=>{},schedule=setTimeout,cancel=clearTimeout,enabled=true}) {
  let timer=null, attempt=0, connecting=false, stopped=false, online=false, blocked=false;
@@ -43,4 +53,4 @@ function createReconnectController({connect,emit=()=>{},schedule=setTimeout,canc
  function stop(){stopped=true;online=false;if(timer!==null){cancel(timer);timer=null;}}
  return {start,connected,disconnected,authFailed,stop};
 }
-module.exports={normalizeRuntime,commandPolicy,COMMAND_GROUPS,createReconnectController};
+module.exports={normalizeRuntime,commandPolicy,COMMAND_GROUPS,COMMAND_MODULES,createReconnectController};
