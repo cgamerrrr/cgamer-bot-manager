@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   selectDiagnosticScreenshot: () => ipcRenderer.invoke('diagnostic-image-select'),
   saveDiagnosticReport: description => ipcRenderer.invoke('diagnostic-report-save',description),
   openDiagnosticsFolder: () => ipcRenderer.invoke('diagnostics-folder-open'),
+  openDiagnosticIssue: () => ipcRenderer.invoke('diagnostic-issue-open'),
   onTranslation: callback => ipcRenderer.on('translation-entry', (_e, value) => callback(value)),
   onLog: callback => ipcRenderer.on('log-entry', (_e, value) => callback(value)),
   onStatus: callback => ipcRenderer.on('bot-status', (_e, value) => callback(value)),
