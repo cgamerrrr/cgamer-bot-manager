@@ -991,7 +991,7 @@ app.whenReady().then(() => {
       const headers={'Accept':'application/json','User-Agent':'CGamer-Bot-Manager/1.27'};
       const unwrap=payload=>payload?.data??payload;
       const normalizeId=value=>normalizeGoodGameChannelId(value);
-      const streamReference=payload=>{
+      const streamReference=(payload,allowRootId=false)=>{
         const seen=new Set(), queue=[{value:unwrap(payload),depth:0,nested:false}];
         while(queue.length){
           const current=queue.shift(), value=current.value;
@@ -999,7 +999,7 @@ app.whenReady().then(() => {
           seen.add(value);
           if(Array.isArray(value)){for(const item of value)queue.push({value:item,depth:current.depth+1,nested:current.nested});continue;}
           const key=String(value.channel_key??value.channelkey??value.stream_key??value.streamkey??'').trim();
-          const directId=normalizeId(value.channel_id??value.stream_id??(current.nested?value.id:''));
+          const directId=normalizeId(value.channel_id??value.stream_id??((current.nested||allowRootId)?value.id:''));
           if(directId||key)return {id:directId,key};
           for(const [name,child] of Object.entries(value)){
             if(!child||typeof child!=='object')continue;
@@ -1013,12 +1013,12 @@ app.whenReady().then(() => {
         if(!key)return '';
         try{
           const current=await axios.get('https://goodgame.ru/api/4/stream/'+encodeURIComponent(key)+'/',{headers,timeout:15000});
-          const ref=streamReference(current?.data);
+          const ref=streamReference(current?.data,true);
           if(ref?.id)return ref.id;
         }catch{}
         try{
           const legacy=await axios.get('https://goodgame.ru/api/getchannelstatus',{params:{id:key,fmt:'json'},headers,timeout:15000});
-          const ref=streamReference(legacy?.data);
+          const ref=streamReference(legacy?.data,true);
           if(ref?.id)return ref.id;
         }catch{}
         return '';
