@@ -62,6 +62,19 @@ test('removes only the selected channel and enforces a bounded list', t => {
   assert.equal(registry.remove('missing').ok, false);
 });
 
+test('moves channels up and down and persists the new order', t => {
+  const { registry, file } = fixture(t);
+  registry.add({ url: 'https://twitch.tv/one' });
+  registry.add({ url: 'https://kick.com/two' });
+  registry.add({ url: 'https://goodgame.ru/three' });
+  assert.equal(registry.move('goodgame:three', 'up').ok, true);
+  assert.deepEqual(registry.list().map(x => x.id), ['twitch:one', 'goodgame:three', 'kick:two']);
+  assert.equal(registry.move('twitch:one', 'down').ok, true);
+  assert.deepEqual(createChannelRegistry({ file }).list().map(x => x.id), ['goodgame:three', 'twitch:one', 'kick:two']);
+  assert.equal(registry.move('missing', 'up').ok, false);
+  assert.equal(registry.move('kick:two', 'sideways').ok, false);
+});
+
 test('capability metadata does not imply that linked channels are authenticated', t => {
   const { registry } = fixture(t);
   const youtube = registry.add({ url: 'https://youtube.com/@channel' }).channel;
