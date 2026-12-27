@@ -203,14 +203,14 @@
    <div class="setting-title"><div><b>Однократное подключение GitHub</b><p>Нужен Client ID OAuth App с включённым Device Flow. Приложение не хранит пароль GitHub и шифрует токен средствами Windows.</p></div></div>
    <label class="admin-description-label" for="diagnosticGitHubClientId">GitHub OAuth App Client ID</label>
    <input id="diagnosticGitHubClientId" class="diagnostic-github-client-id" type="text" maxlength="100" autocomplete="off" placeholder="Вставь Client ID из GitHub Developer settings">
-   <div class="admin-diagnostic-actions"><button class="btn secondary" id="startDiagnosticGitHubAuth" type="button">Подключить GitHub</button><button class="btn secondary" id="openDiagnosticGitHubAuth" type="button" disabled>Открыть страницу GitHub</button><button class="btn secondary" id="checkDiagnosticGitHubAuth" type="button" disabled>Проверить авторизацию</button><button class="btn secondary" id="disconnectDiagnosticGitHub" type="button" hidden>Отключить GitHub</button></div>
+   <div class="admin-diagnostic-actions"><button class="btn secondary" id="startDiagnosticGitHubAuth" type="button">Подключить GitHub</button><button class="btn secondary" id="openDiagnosticGitHubAuth" type="button" disabled>Открыть страницу GitHub</button><button class="btn secondary" id="checkDiagnosticGitHubAuth" type="button" disabled>Проверить авторизацию</button><button class="btn secondary" id="disconnectDiagnosticGitHub" type="button" hidden>Удалить токен с этого ПК</button></div>
    <div class="admin-diagnostic-status" id="diagnosticGitHubStatus" role="status" aria-live="polite">GitHub пока не подключён.</div>
    <div class="diagnostic-device-code" id="diagnosticGitHubDeviceCode" hidden></div>
   </div>
   <div class="admin-diagnostic-actions"><button class="btn primary" id="sendDiagnosticReport" type="button" disabled>Отправить диагностику</button><span class="admin-diagnostic-status" id="diagnosticReportStatus" role="status" aria-live="polite">Сначала сделай скриншот.</span></div>
  </div>
  <div class="settings-card">
-  <div class="setting-title"><div><b>Настройка GitHub перед первым использованием</b><p>Один раз создай OAuth App в GitHub → Settings → Developer settings → OAuth Apps. Включи Device Flow, скопируй Client ID сюда и разреши доступ к приватным репозиториям (scope repo). Приложение будет загружать PNG и отчёты в cgamer-ui-diagnostics и создавать Issue автоматически.</p></div></div>
+  <div class="setting-title"><div><b>Настройка GitHub перед первым использованием</b><p>Один раз создай OAuth App в GitHub → Settings → Developer settings → OAuth Apps. Включи Device Flow, скопируй Client ID сюда и разреши scope repo (GitHub покажет, что это даёт приложению доступ к приватным репозиториям аккаунта). Токен хранится зашифрованно в Windows; удалить его можно здесь, а разрешение OAuth полностью отозвать в GitHub → Settings → Applications → Authorized OAuth Apps. Приложение загружает PNG и отчёты в cgamer-ui-diagnostics и создаёт Issue автоматически.</p></div></div>
   <ol class="admin-diagnostic-steps"><li>Создай OAuth App с названием CGamer Bot Manager Diagnostics.</li><li>Включи Device Flow и вставь Client ID в поле выше.</li><li>Подключи GitHub один раз. Затем для отправки достаточно сделать снимок, проверить его, описать проблему и нажать «Отправить диагностику».</li></ol>
  </div>
 </section>
