@@ -115,10 +115,10 @@
 <p class="translation-hint">Нужен собственный OAuth Client ID Desktop app и включённый YouTube Data API v3 в Google Cloud. Авторизация проходит в браузере Google; пароль приложение не получает. YouTube API может иметь квоты и ограничения канала.</p>
 </div>
 <div class="settings-card platform-card">
-<div class="setting-title"><div><b>Каналы авторов · мультиплатформенный список</b><p>Добавляй собственные каналы и каналы, за которыми нужно следить. Это каталог ссылок, не вход в аккаунт и не подключение чата.</p></div><span class="secure">До 100 каналов</span></div>
-<label for="channelUrl">Ссылка на канал</label><input id="channelUrl" type="url" maxlength="500" placeholder="https://youtube.com/@channel или ссылка другой платформы">
+<div class="setting-title"><div><b>Каналы авторов · мультиплатформенный список</b><p>Добавляй каналы по ссылке. Для GoodGame после добавления доступна кнопка «Подключить» — ID чата определяется автоматически. Для остальных платформ доступность подключения зависит от готовности адаптера.</p></div><span class="secure">До 100 каналов</span></div>
+<label for="channelUrl">Ссылка на канал</label><input id="channelUrl" type="url" maxlength="500" placeholder="https://goodgame.ru/channel/имя или ссылка другой платформы">
 <div class="actions wrap-actions"><button class="btn primary" id="addChannel">+ Добавить канал</button></div>
-<p class="translation-hint">Поддерживаются Twitch, VK Видео Live, Kick, GoodGame и YouTube. Авторизация и управление чатом включаются отдельно, когда API платформы это позволяет.</p>
+<p class="translation-hint">Ссылки распознаются для Twitch, VK Видео Live, Kick, GoodGame и YouTube. Независимое гостевое подключение из этого списка сейчас реализовано для GoodGame; остальные платформы подключаются через свои отдельные интеграции.</p>
 <div id="linkedChannels" class="linked-channels"><div class="empty">Добавленных каналов пока нет.</div></div>
 </div>
 <div class="note">Выход удаляет локальный токен выбранной платформы. Для отзыва токена или отключения вебхуков у самой платформы используй настройки приложения на её сайте.</div>
