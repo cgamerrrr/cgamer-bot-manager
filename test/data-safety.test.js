@@ -32,3 +32,5 @@ test('preferences normalize weekly bot schedules and reject invalid entries',()=
  ]});
  assert.deepEqual(value.schedules,[{id:'weekday-start',action:'start',days:[1,2],time:'08:30',lastRun:'',enabled:true},{id:'bad-time',action:'stop',days:[1],time:'09:00',lastRun:'',enabled:true}]);
 });
+
+test('preferences preserve only supported update channels',()=>{assert.equal(preferences({updateChannel:'beta'}).updateChannel,'beta');assert.equal(preferences({updateChannel:'unknown'}).updateChannel,'latest');});
