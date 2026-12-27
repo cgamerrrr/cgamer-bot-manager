@@ -250,11 +250,15 @@ function showPage(name){const target=$(`page-${name}`);if(!target)return;documen
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
  function displayDiagnosticScreenshot(result,altText='Предварительный просмотр скриншота окна'){
  window.latestDiagnosticReportReady=false;
+ window.diagnosticScreenshotCount=(window.diagnosticScreenshotCount||0)+1;
  const sendButton=$('sendDiagnosticReport');if(sendButton)sendButton.disabled=true;
  window.latestDiagnosticScreenshot=true;window.latestDiagnosticMeta=result.metadata||null;
- const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
- const image=document.createElement('img');image.src=result.dataUrl;image.alt=altText;preview.append(image);
- const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='Создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px'+(m.captureMode==='selected-region'?' · Выделенная область':m.captureMode==='scroll-sequence'?' · Верх / середина / низ':' · Всё окно');}
+ const preview=$('diagnosticScreenshotPreview');preview.querySelector('.empty')?.remove();
+ const card=document.createElement('figure');card.className='diagnostic-shot-item';card.dataset.shot=String(window.diagnosticScreenshotCount);
+ const image=document.createElement('img');image.src=result.dataUrl;image.alt=altText+' №'+window.diagnosticScreenshotCount;
+ const caption=document.createElement('figcaption');caption.textContent='Скриншот №'+window.diagnosticScreenshotCount+' · '+new Date(result.metadata?.capturedAt||Date.now()).toLocaleTimeString('ru-RU');
+ card.append(image,caption);preview.append(card);
+ const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='В очереди: '+window.diagnosticScreenshotCount+' скриншот(ов) · Последний создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px'+(m.captureMode==='selected-region'?' · Выделенная область':m.captureMode==='scroll-sequence'?' · Верх / середина / низ':' · Всё окно');}
  $('saveDiagnosticReport').disabled=false;
 }
 async function startRegionScreenshot(){
@@ -405,7 +409,7 @@ $('saveDiagnosticReport').addEventListener('click',async()=>{
    const result=await window.cgamer.saveDiagnosticReport($('diagnosticDescription').value);
    if(!result?.ok)throw Error(result?.message||'Не удалось подготовить обращение.');
    window.latestDiagnosticReportReady=true;updateDiagnosticSendButton();
-   status.textContent='Пакет готов: '+result.fileName+', '+result.jsonFileName+' и PNG. Проверь предпросмотр и отметь согласие на отправку.';
+   status.textContent='Пакет готов: '+result.screenshotCount+' скриншот(ов), '+result.fileName+', '+result.jsonFileName+'. Проверь все изображения и отметь согласие на отправку.';
    toast('Пакет диагностики подготовлен.');
   }catch(error){status.textContent=error.message||'Не удалось подготовить обращение.';toast(status.textContent);}
   finally{button.disabled=false;}
