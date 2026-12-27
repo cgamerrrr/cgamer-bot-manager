@@ -303,7 +303,7 @@ async function startRegionScreenshot(){
  if(target){
   const original=target.scrollTop,max=Math.max(0,target.scrollHeight-target.clientHeight),middle=Math.round(max/2),positions=[0,middle,max],frames=[];
   try{
-   for(let i=0;i<positions.length;i++){target.scrollTop=positions[i];if(target===root)window.scrollTo(0,positions[i]);await wait();const r=await window.cgamer.captureDiagnosticScreenshot();if(!r?.ok||!r.dataUrl)throw Error(r?.message||'Не удалось захватить часть страницы.');const img=new Image();img.src=r.dataUrl;await new Promise((ok,bad)=>{img.onload=ok;img.onerror=bad;});frames.push(img);status.textContent='Собираю страницу без повторов: '+(i+1)+'/3…';}
+   for(let i=0;i<positions.length;i++){target.scrollTop=positions[i];if(target===root)window.scrollTo(0,positions[i]);await wait();const r=await window.cgamer.captureDiagnosticScreenshot({persist:false});if(!r?.ok||!r.dataUrl)throw Error(r?.message||'Не удалось захватить часть страницы.');const img=new Image();img.src=r.dataUrl;await new Promise((ok,bad)=>{img.onload=ok;img.onerror=bad;});frames.push(img);status.textContent='Собираю страницу без повторов: '+(i+1)+'/3…';}
   }finally{target.scrollTop=original;if(target===root)window.scrollTo(0,original);await wait();}
   const first=frames[0],scaleX=first.naturalWidth/window.innerWidth,scaleY=first.naturalHeight/window.innerHeight;
   const mr=main.getBoundingClientRect(),tr=topbar?.getBoundingClientRect(),left=Math.max(0,Math.round(mr.left*scaleX)),top=Math.max(0,Math.round((tr?tr.bottom:mr.top)*scaleY)),width=Math.min(first.naturalWidth-left,Math.round(mr.width*scaleX)),viewH=Math.min(first.naturalHeight-top,Math.round((window.innerHeight-(tr?tr.bottom:mr.top))*scaleY));
@@ -314,7 +314,7 @@ async function startRegionScreenshot(){
   for(const seg of segments)if(seg.h>0)ctx.drawImage(seg.img,left,top+seg.srcY,width,seg.h,0,seg.destY,width,seg.h);
   dataUrl=canvas.toDataURL('image/png');
  }else{
-  const r=await window.cgamer.captureDiagnosticScreenshot();if(!r?.ok||!r.dataUrl)throw Error(r?.message||'Не удалось сделать скриншот.');dataUrl=r.dataUrl;
+  const r=await window.cgamer.captureDiagnosticScreenshot({persist:false});if(!r?.ok||!r.dataUrl)throw Error(r?.message||'Не удалось сделать скриншот.');dataUrl=r.dataUrl;
  }
  await captureLayoutDiagnostic();
  shot.onload=null;shot.onerror=null;shot.src=dataUrl;
@@ -378,7 +378,7 @@ $('captureDiagnosticScreenshot').addEventListener('click',async()=>{
    target.scrollTop=positions[i];
    if(target===root)window.scrollTo(0,positions[i]);
    await waitForPaint();
-   const shot=await window.cgamer.captureDiagnosticScreenshot();
+   const shot=await window.cgamer.captureDiagnosticScreenshot({persist:false});
    if(!shot?.ok||!shot.dataUrl)throw Error(shot?.message||'Не удалось захватить кадр '+labels[i].toLowerCase()+'.');
    shots.push({dataUrl:shot.dataUrl,label:labels[i]});
    status.textContent='Захват: '+labels[i].toLowerCase()+' ('+(i+1)+'/3)…';
