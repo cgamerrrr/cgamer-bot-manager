@@ -8,7 +8,7 @@ const source=fs.readFileSync(path.join(__dirname,'../renderer/ux-enhancements.js
 function setup(saved=''){
  const dom=new JSDOM('<!doctype html><body>'+['overview','bot','platforms','multichat','commands','automation','translations','events','logs','settings'].map(name=>'<section id="page-'+name+'"></section>').join('')+'<button class="nav" data-page="bot"></button><input id="editor"></body>',{runScripts:'outside-only',url:'https://cgamer.local/'});
  const w=dom.window;w.localStorage.setItem('cgamer:last-page:v1',saved);
- const shown=[];w.showPage=name=>shown.push(name);w.eval(source);
+ const shown=[];w.showPage=name=>shown.push(name);w.document.querySelector('.nav').addEventListener('click',()=>w.showPage('bot'));w.eval(source);
  return {dom,w,shown};
 }
 test('workspace restores the last valid page and persists navigation',()=>{
@@ -16,6 +16,8 @@ test('workspace restores the last valid page and persists navigation',()=>{
  assert.deepEqual(shown,['events']);
  w.document.querySelector('.nav').click();
  assert.equal(w.localStorage.getItem('cgamer:last-page:v1'),'bot');
+ w.showPage('commands');
+ assert.equal(w.localStorage.getItem('cgamer:last-page:v1'),'commands');
 });
 test('keyboard shortcuts switch pages but do not steal input focus',()=>{
  const {w,shown}=setup();
