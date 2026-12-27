@@ -1,5 +1,7 @@
 ## [1.27.0] - release candidate
 
+- Fixed a platform lifecycle race: disconnect now waits for an in-flight connect and performs a single adapter teardown; added regression coverage.
+
 - Refreshed the application navigation, dashboard, page layout, and responsive two-column shell.
 - Added five appearance presets with configurable accent, density, and glow preferences.
 - Added in-app stable and beta update channel selection with downgrade protection.
