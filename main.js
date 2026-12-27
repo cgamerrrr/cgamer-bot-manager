@@ -972,10 +972,11 @@ app.on('before-quit', e => {
  if(quitReady){app.quit();return;}
  e.preventDefault();
  if(quitting){
-  // A repeated quit request must always be able to finish the process,
-  // even if persistence work in the first finalizer has already started.
-  if(completeShutdown){try{completeShutdown();}catch{}}
-  else{quitReady=true;try{app.quit();}catch{}}
+  // A repeated quit request is an unconditional escape hatch. Run the
+  // shared finalizer when available, then force Electron's quit path even
+  // if that finalizer was already entered or failed part-way through.
+  try{completeShutdown?.();}catch{}
+  if(!quitReady){quitReady=true;try{app.quit();}catch{}}
   return;
  }
  quitting=true;
