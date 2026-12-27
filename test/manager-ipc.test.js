@@ -6,7 +6,7 @@ const {EventEmitter}=require('node:events');
 const Module=require('node:module');
 test('real main IPC: quick switch, secret-free backups, diagnostic and persistent log across initial load',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-main-')),handlers=new Map();
- let quitCalled=false,quitCalls=0,quitCallStacks=[],shutdownInvocationErrors=[],mainShutdownHandler=null;
+ let quitCalled=false,quitCalls=0,quitCallStacks=[],shutdownInvocationErrors=[],mainShutdownHandler=null,listenersImmediatelyAfterRequire=null;
  const app=new EventEmitter(),appLifecycleTrace=[],electronLoadTrace=[];
  const originalAppOn=app.on.bind(app),originalAppRemoveListener=app.removeListener.bind(app),originalAppRemoveAllListeners=app.removeAllListeners.bind(app);
  app.on=(event,...listeners)=>{appLifecycleTrace.push({action:'on',event,stack:new Error('listener registered').stack});return originalAppOn(event,...listeners);};
