@@ -90,9 +90,11 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     try {
       const result = await record.adapter.connect(config);
       if (closed || record.generation !== generation) {
-        // A late connect may finish after disconnect/shutdown. Tear down the
-        // adapter again so it cannot remain physically connected off-runtime.
-        try { await record.adapter.disconnect(); } catch {}
+        // A disconnect/shutdown waits for this connect operation and performs
+        // the single adapter teardown itself. Avoid racing two disconnects.
+        if (!record.pendingDisconnect && !closed) {
+          try { await record.adapter.disconnect(); } catch {}
+        }
         return { ok: false, message: 'Подключение отменено.' };
       }
       if (result?.ok === false) {
@@ -135,8 +137,10 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     ++record.generation;
     record.status = 'disconnecting'; changed(record);
     try {
-      // Stop accepting new sends first, then let already accepted messages settle.
+      // Stop accepting new sends first. If connect is still in flight, wait
+      // for its cancellation path before tearing down the adapter exactly once.
       await Promise.allSettled([...record.pendingSends]);
+      if (record.pendingConnect) await Promise.allSettled([record.pendingConnect]);
       await record.adapter.disconnect();
       record.status = 'disconnected'; changed(record);
       return { ok: true, message: 'Платформа отключена.' };
