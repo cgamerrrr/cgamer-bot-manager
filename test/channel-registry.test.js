@@ -23,6 +23,7 @@ test('recognizes channel links on all requested platforms', () => {
   assert.equal(parseChannelUrl('https://goodgame.ru/channel/creator/').platform, 'goodgame');
   assert.equal(parseChannelUrl('https://goodgame.ru/cgamer__').platform, 'goodgame');
   assert.equal(parseChannelUrl('https://www.goodgame.ru/cgamer__').handle, 'cgamer__');
+  assert.deepEqual(parseChannelUrl('https://goodgame.ru/user/378870'), { platform: 'goodgame', handle: 'user:378870', url: 'https://goodgame.ru/user/378870' });
   assert.equal(parseChannelUrl('https://goodgame.ru/chat/123'), null);
   assert.equal(parseChannelUrl('https://youtube.com/@creator').platform, 'youtube');
   assert.equal(parseChannelUrl('https://www.youtube.com/@creator').platform, 'youtube');
