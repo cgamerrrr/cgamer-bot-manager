@@ -263,11 +263,48 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
 }
 async function startRegionScreenshot(){
  const status=$('diagnosticReportStatus'),overlay=$('screenshotRegionOverlay'),stage=$('screenshotRegionStage'),shot=$('screenshotRegionImage'),selection=$('screenshotRegionSelection'),confirm=$('confirmRegionScreenshot'),cancel=$('cancelRegionScreenshot');
- status.textContent='Снимаю всё окно для выбора области…';
- const full=await window.cgamer.captureDiagnosticScreenshot();
- if(!full?.ok||!full.dataUrl)throw Error(full?.message||'Не удалось сделать скриншот.');
+ status.textContent='Подготавливаю прокручиваемую страницу для выбора области…';
+ const root=document.scrollingElement||document.documentElement;
+ const scrollable=[...document.querySelectorAll('.main,.page.active,.page.active *')]
+  .filter(el=>{const style=getComputedStyle(el);return /(auto|scroll)/.test(style.overflowY)&&el.scrollHeight>el.clientHeight+24;})
+  .sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight))[0];
+ const target=root.scrollHeight>root.clientHeight+24?root:scrollable;
+ const waitForPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,160))));
+ let compositeDataUrl='';
+ if(target){
+  const original=target.scrollTop,max=Math.max(0,target.scrollHeight-target.clientHeight);
+  const positions=[0,Math.round(max/2),max],frames=[];
+  try{
+   for(let i=0;i<positions.length;i++){
+    target.scrollTop=positions[i];
+    if(target===root)window.scrollTo(0,positions[i]);
+    await waitForPaint();
+    const frame=await window.cgamer.captureDiagnosticScreenshot();
+    if(!frame?.ok||!frame.dataUrl)throw Error(frame?.message||'Не удалось захватить часть страницы.');
+    frames.push(frame.dataUrl);
+    status.textContent='Готовлю прокручиваемый снимок: '+(i+1)+'/3…';
+   }
+  }finally{
+   target.scrollTop=original;
+   if(target===root)window.scrollTo(0,original);
+   await waitForPaint();
+  }
+  const images=await Promise.all(frames.map(dataUrl=>new Promise((resolve,reject)=>{
+   const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('Не удалось обработать кадр страницы.'));image.src=dataUrl;
+  })));
+  const width=images[0].naturalWidth,height=images[0].naturalHeight;
+  if(images.some(image=>image.naturalWidth!==width||image.naturalHeight!==height))throw Error('Размеры кадров страницы различаются.');
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height*images.length;
+  const context=canvas.getContext('2d');if(!context)throw Error('Не удалось подготовить длинное изображение страницы.');
+  images.forEach((image,index)=>context.drawImage(image,0,index*height,width,height));
+  compositeDataUrl=canvas.toDataURL('image/png');
+ }else{
+  const full=await window.cgamer.captureDiagnosticScreenshot();
+  if(!full?.ok||!full.dataUrl)throw Error(full?.message||'Не удалось сделать скриншот.');
+  compositeDataUrl=full.dataUrl;
+ }
  await captureLayoutDiagnostic();
- shot.onload=null;shot.onerror=null;shot.src=full.dataUrl;
+ shot.onload=null;shot.onerror=null;shot.src=compositeDataUrl;
  await new Promise((resolve,reject)=>{if(shot.complete&&shot.naturalWidth)resolve();else{shot.onload=resolve;shot.onerror=()=>reject(new Error('Не удалось открыть снимок для выбора области.'));}});
  overlay.hidden=false;confirm.disabled=true;selection.hidden=true;
  let start=null,current=null,pointerId=null;
