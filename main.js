@@ -541,6 +541,7 @@ safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input)
 safeHandle('channel-connect',async(_e,input={})=>{const result=await channelConnections?.connect(input.id,{channelId:input.channelId});if(result?.ok)clearPlatformChat('goodgame');publishPlatforms();return result||{ok:false,message:'Менеджер каналов недоступен.'};});
 safeHandle('channel-disconnect',async(_e,id)=>{const result=await channelConnections?.disconnect(id);publishPlatforms();return result||{ok:false,message:'Менеджер каналов недоступен.'};});
 safeHandle('channel-remove',async(_e,id)=>{const result=await channelConnections?.remove(id)||channelRegistry.remove(id);if(result.ok)publishPlatforms();return result;});
+safeHandle('channel-reorder',(_e,input={})=>{const result=channelRegistry.move(input.id,input.direction);if(result.ok)publishPlatforms();return result;});
 safeHandle('youtube-connect',(_e,input={})=>youtubeAccounts.beginAuth(input));
 safeHandle('youtube-chat-start',()=>platformRuntime.connect('youtube:primary'));
 safeHandle('youtube-chat-stop',()=>platformRuntime.disconnect('youtube:primary'));
