@@ -628,12 +628,25 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
   {label:'Открыть папку данных',hint:'Настройки, профили и резервные копии',keywords:'папка файлы данные каталог',action:'openFolder',icon:'▣'},
   {label:'Создать резервную копию',hint:'Сохранить копию профилей зрителей',keywords:'backup бэкап резерв копия',action:'backupBtn',page:'settings',icon:'⬇'}
  ];
+ // Индексируем реальные поля настроек и фильтры, чтобы Ctrl+K искал не только страницы.
+ const indexedIds=new Set(entries.map(item=>item.targetId).filter(Boolean));
+ document.querySelectorAll('.page input[id],.page select[id],.page textarea[id]').forEach(control=>{
+  if(indexedIds.has(control.id)||control.type==='hidden')return;
+  const page=control.closest('.page');
+  const pageName=page?.id.replace(/^page-/,'');
+  const label=control.labels?.[0]?.textContent?.trim()
+   ||(control.id?document.querySelector('label[for="'+CSS.escape(control.id)+'"]')?.textContent?.trim():'')
+   ||control.getAttribute('aria-label')||control.placeholder||control.id;
+  if(!label||!pageName)return;
+  entries.push({label:label.replace(/\\s+/g,' ').slice(0,90),hint:'Поле раздела «'+(page.querySelector('.page-intro h2')?.textContent||pageName)+'»',keywords:[control.id,control.placeholder,control.getAttribute('aria-label')].filter(Boolean).join(' '),page:pageName,targetId:control.id,icon:'⌕'});
+ });
  let filtered=[],active=0,returnFocus=null;
  function close(){overlay.hidden=true;document.removeEventListener('keydown',onKeys);if(returnFocus?.isConnected)returnFocus.focus();}
  function choose(index=active){
   const item=filtered[index];if(!item)return;
   close();
   if(item.page)showPage(item.page);
+  if(item.targetId){const target=$(item.targetId);if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.focus({preventScroll:true});}return;}
   if(item.action){const button=$(item.action);if(button){if(item.page)showPage(item.page);button.click();}}
  }
  function render(){
