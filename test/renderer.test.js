@@ -26,8 +26,8 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   assert.match($('managerEventFeed').textContent,/Изменены настройки/);
   managerEventCb({id:2,type:'chat.message',time:'2026-12-25T08:01:00.000Z',payload:{username:'viewer',text:'hello'}});
   assert.match($('managerEventFeed').textContent,/viewer: hello/);
-  $('managerEventFilter').value='chat.message';$('managerEventFilter').dispatchEvent(new w.Event('change'));
-   $('managerEventCategory').value='settings';$('managerEventCategory').dispatchEvent(new w.Event('change'));assert.match($('managerEventFeed').textContent,/Изменены настройки/);assert.doesNotMatch($('managerEventFeed').textContent,/connected/);
+  $('managerEventFilter').value='all';$('managerEventFilter').dispatchEvent(new w.Event('change'));
+  $('managerEventCategory').value='settings';$('managerEventCategory').dispatchEvent(new w.Event('change'));assert.match($('managerEventFeed').textContent,/Изменены настройки/);assert.doesNotMatch($('managerEventFeed').textContent,/connected/);
    $('managerEventCategory').value='all';$('managerEventCategory').dispatchEvent(new w.Event('change'));
   assert.doesNotMatch($('managerEventFeed').textContent,/connected/);
   $('clearManagerEvents').click();assert.match($('managerEventFeed').textContent,/Нет событий/);
