@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('node:readline');
 const { LANGUAGES, normalizeTranslationSettings } = require('./translation-config');
-const { normalizeRuntime, COMMAND_GROUPS }=require('./runtime-config');
+const { normalizeRuntime, COMMAND_GROUPS, COMMAND_MODULES }=require('./runtime-config');
 const { normalizeProfiles }=require('./manager-features');
 const { normalizeProvider, endpoint }=require('./translation-providers');
 const { createUpdateController } = require('./update-controller');
@@ -614,6 +614,15 @@ safeHandle('quick-settings',(_e,input)=>{
  const key=Object.keys(patch)[0];
  const live=key==='notificationsEnabled'||(key==='translationEnabled'?sendLive('translation-settings',normalizeTranslationSettings(settings)):sendLive('automation-settings',normalizeAutomation(settings)));
  return {ok:true,value:settings[key],message:live?'Настройка сохранена.':'Настройка сохранена. Для применения перезапусти бота.'};
+});
+safeHandle('command-modules-save',(_e,disabledModules)=>{
+ if(!Array.isArray(disabledModules)||disabledModules.length>COMMAND_MODULES.length||disabledModules.some(id=>!COMMAND_MODULES.some(module=>module.id===id)))return {ok:false,message:'Некорректный список модулей.'};
+ const previous=settings,next=normalizeRuntime({...settings,disabledCommandModules:disabledModules});
+ settings={...settings,disabledCommandModules:next.disabledCommandModules};
+ try{saveSettings();}catch{settings=previous;return {ok:false,message:'Не удалось сохранить модули.'};}
+ const live=sendLive('runtime-settings',normalizeRuntime(settings));
+ emitManagerEvent('bot.modules.changed',{disabled:next.disabledCommandModules});
+ return {ok:true,message:live?'Модули бота обновлены без перезапуска.':'Модули сохранены. Для применения запусти или перезапусти бота.',disabledModules:next.disabledCommandModules};
 });
 safeHandle('settings-backup',()=>{
  if(!automaticSettingsBackup())return {ok:false,message:'Не удалось создать копию.'};
