@@ -434,7 +434,7 @@ $('configProfileSelect').addEventListener('change',()=>{const enabled=!!$('confi
 $('saveConfigProfile').addEventListener('click',async()=>{
  const name=$('configProfileName').value.trim();if(!name){$('configProfileStatus').textContent='Сначала укажи название профиля.';return;}
  $('saveConfigProfile').disabled=true;
- try{const r=await window.cgamer.configProfilesSave(name);$('configProfileStatus').textContent=r.message;if(r.ok){$('configProfileName').value='';renderConfigProfiles(r.profiles);$('configProfileSelect').value=r.profiles.at(-1)?.id||'';$('configProfileSelect').dispatchEvent(new Event('change'));}}
+ try{const r=await window.cgamer.configProfilesSave(name);$('configProfileStatus').textContent=r.message;if(r.ok){$('configProfileName').value='';renderConfigProfiles(r.profiles);$('configProfileSelect').dispatchEvent(new Event('change'));}}
  catch{$('configProfileStatus').textContent='Не удалось сохранить профиль.';}
  finally{$('saveConfigProfile').disabled=false;}
 });
