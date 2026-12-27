@@ -702,7 +702,7 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
   {label:'Автоматизация',hint:'Таймеры, расписания и автодействия',keywords:'таймер расписание автоматизация',page:'automation',icon:'◷'},
   {label:'Переводчик',hint:'История и настройки перевода чата',keywords:'перевод переводчик язык',page:'translations',icon:'文'},
   {label:'Журнал',hint:'Технические сообщения и ошибки',keywords:'логи журнал ошибки',page:'logs',icon:'▤'},
-  {label:'События',hint:'Подписки, Follows, Bits и события платформ',keywords:'события eventsub follows bits',page:'events',icon:'✦'},
+  {label:'Центр уведомлений',hint:'Непрочитанные события, предупреждения и ошибки',keywords:'уведомления события eventsub follows bits ошибки',page:'events',icon:'✦'},
   {label:'Бот и аналитика',hint:'Управление ботом, активность чата и статистика',keywords:'cgamer bot twitch oauth чат-бот аналитика',page:'bot',icon:'◉'},
   {label:'Интеграции',hint:'Подключение Twitch, YouTube и других платформ',keywords:'аккаунты twitch youtube kick goodgame vk платформы',page:'platforms',icon:'▦'},
   {label:'Мультичат',hint:'Сообщения из подключённых платформ',keywords:'чат сообщения мульти чат',page:'multichat',icon:'☷'},
