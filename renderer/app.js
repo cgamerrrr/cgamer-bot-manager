@@ -1108,8 +1108,16 @@ async function loadMultiChatEmotes(){
  console.info('[MultiChat emotes]',results.join(' · '));renderPlatformChat();
 }
 function renderMultiChatMessage(value){
- const fragment=document.createDocumentFragment(),text=String(value||''),pattern=/:?([A-Za-z0-9_]{2,30}):?/g;let cursor=0,match;
- while((match=pattern.exec(text))){const name=match[1],url=multiChatEmotes.get(name);if(!url)continue;if(match.index>cursor)fragment.append(document.createTextNode(text.slice(cursor,match.index)));const image=document.createElement('img');image.className='multi-chat-emote';image.src=url;image.alt=name;image.title=name;image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';image.addEventListener('error',()=>image.replaceWith(document.createTextNode(text.slice(match.index,match.index+match[0].length))),{once:true});fragment.append(image);cursor=match.index+match[0].length;}
+ const fragment=document.createDocumentFragment(),text=String(value||''),pattern=/(^|[^A-Za-z0-9_-])(:?([A-Za-z0-9_-]{2,30}):?)(?=$|[^A-Za-z0-9_-])/g;let cursor=0,match;
+ while((match=pattern.exec(text))){
+  const tokenStart=match.index+match[1].length,tokenEnd=tokenStart+match[2].length,name=match[3],url=multiChatEmotes.get(name);
+  if(!url)continue;
+  if(tokenStart>cursor)fragment.append(document.createTextNode(text.slice(cursor,tokenStart)));
+  const image=document.createElement('img'),fallback=match[2];
+  image.className='multi-chat-emote';image.src=url;image.alt=name;image.title=name;image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
+  image.addEventListener('error',()=>image.replaceWith(document.createTextNode(fallback)),{once:true});
+  fragment.append(image);cursor=tokenEnd;
+ }
  if(cursor<text.length)fragment.append(document.createTextNode(text.slice(cursor)));return fragment;
 }
 function multiChatPlatformLabel(platform){return ({twitch:{icon:'T',label:'Twitch'},kick:{icon:'K',label:'Kick'},youtube:{icon:'▶',label:'YouTube'},goodgame:{icon:'G',label:'GoodGame'}})[platform]||{icon:'•',label:platform};}
