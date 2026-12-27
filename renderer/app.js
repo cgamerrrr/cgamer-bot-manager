@@ -1130,8 +1130,7 @@ $('linkedChannels').addEventListener('click',event=>{
  const action=event.target.closest('[data-channel-action]');
  if(action){const id=action.dataset.channelAction;if(action.dataset.connected==='true'){platformAction(()=>window.cgamer.channelDisconnect(id));return;}
   const channel=(platformState.channels||[]).find(item=>item.id===id);if(channel?.platform!=='goodgame'){toast('Для этой платформы независимое подключение ещё не реализовано.');return;}
-  const channelId=window.prompt('Введи числовой ID канала GoodGame (из адреса чата /chat/ID):');if(!channelId)return;
-  platformAction(()=>window.cgamer.channelConnect({id,channelId:channelId.trim()}));return;
+  platformAction(()=>window.cgamer.channelConnect({id}));return;
  }
  const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));
 });
