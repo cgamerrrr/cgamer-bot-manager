@@ -261,6 +261,19 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
   }catch(error){status.textContent=error.message||'Не удалось сделать скриншот.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
+ $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
+  const button=$('selectDiagnosticScreenshot'),status=$('diagnosticReportStatus');
+  button.disabled=true;status.textContent='Выбираю изображение…';
+  try{
+   const result=await window.cgamer.selectDiagnosticScreenshot();
+   if(result?.canceled){status.textContent='Выбор изображения отменён.';return;}
+   if(!result?.ok)throw Error(result?.message||'Не удалось загрузить изображение.');
+   const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
+   const image=document.createElement('img');image.src=result.dataUrl;image.alt='Предварительный просмотр выбранного скриншота';preview.append(image);
+   $('saveDiagnosticReport').disabled=false;status.textContent='Изображение добавлено: '+result.fileName;
+  }catch(error){status.textContent=error.message||'Не удалось загрузить изображение.';toast(status.textContent);}
+  finally{button.disabled=false;}
+ });
  $('saveDiagnosticReport').addEventListener('click',async()=>{
   const button=$('saveDiagnosticReport'),status=$('diagnosticReportStatus');
   button.disabled=true;status.textContent='Сохраняю обращение…';
