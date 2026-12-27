@@ -331,19 +331,78 @@ $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
   }catch(error){status.textContent=error.message||'Не удалось загрузить изображение.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
- $('saveDiagnosticReport').addEventListener('click',async()=>{
+ window.latestDiagnosticReportReady=false;
+window.diagnosticGitHubConnected=false;
+function updateDiagnosticSendButton(){
+ const consent=$('diagnosticPrivacyConsent')?.checked===true;
+ $('sendDiagnosticReport').disabled=!(window.latestDiagnosticReportReady&&window.diagnosticGitHubConnected&&consent);
+}
+$('diagnosticPrivacyConsent').addEventListener('change',updateDiagnosticSendButton);
+$('saveDiagnosticReport').addEventListener('click',async()=>{
   const button=$('saveDiagnosticReport'),status=$('diagnosticReportStatus');
-  button.disabled=true;status.textContent='Сохраняю обращение…';
+  button.disabled=true;status.textContent='Подготавливаю безопасный пакет…';
   try{
    const result=await window.cgamer.saveDiagnosticReport($('diagnosticDescription').value);
-   if(!result?.ok)throw Error(result?.message||'Не удалось сохранить обращение.');
-   $('openDiagnosticIssue').disabled=false;
-   status.textContent='Подготовлены файлы: '+result.fileName+', '+result.jsonFileName+' и PNG. Открой папку и приложи их в приватной форме GitHub.';
-   toast('Диагностика подготовлена. Файлы готовы к прикреплению.');
-  }catch(error){status.textContent=error.message||'Не удалось сохранить обращение.';toast(status.textContent);}
+   if(!result?.ok)throw Error(result?.message||'Не удалось подготовить обращение.');
+   window.latestDiagnosticReportReady=true;updateDiagnosticSendButton();
+   status.textContent='Пакет готов: '+result.fileName+', '+result.jsonFileName+' и PNG. Проверь предпросмотр и отметь согласие на отправку.';
+   toast('Пакет диагностики подготовлен.');
+  }catch(error){status.textContent=error.message||'Не удалось подготовить обращение.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
- $('openDiagnosticIssue').addEventListener('click',async()=>{await window.cgamer.openDiagnosticsFolder();await window.cgamer.openDiagnosticIssue();});
+async function refreshDiagnosticGitHubState(){
+ try{
+  const state=await window.cgamer.diagnosticGitHubState();
+  window.diagnosticGitHubConnected=!!state?.connected;
+  $('diagnosticGitHubStatus').textContent=state?.connected?'GitHub подключён: @'+state.username+'. Можно отправлять диагностику.':state?.needsReauthorization?'Сессия GitHub недействительна. Подключи аккаунт заново.':'GitHub не подключён.';
+  $('disconnectDiagnosticGitHub').hidden=!state?.connected;
+  updateDiagnosticSendButton();
+ }catch{$('diagnosticGitHubStatus').textContent='Не удалось проверить подключение GitHub.';}
+}
+$('startDiagnosticGitHubAuth').addEventListener('click',async()=>{
+ const button=$('startDiagnosticGitHubAuth'),status=$('diagnosticGitHubStatus');
+ button.disabled=true;status.textContent='Запрашиваю код авторизации GitHub…';
+ try{
+  const result=await window.cgamer.diagnosticGitHubStart($('diagnosticGitHubClientId').value);
+  $('diagnosticGitHubDeviceCode').hidden=false;
+  $('diagnosticGitHubDeviceCode').textContent='Код GitHub: '+result.userCode+' · Введи его на github.com/login/device. Код действует около '+Math.ceil(result.expiresIn/60)+' мин.';
+  $('openDiagnosticGitHubAuth').disabled=false;$('checkDiagnosticGitHubAuth').disabled=false;
+  status.textContent='Код создан. Открой GitHub, введи код и подтверди доступ к приватному репозиторию.';
+ }catch(error){status.textContent=error.message||'Не удалось начать авторизацию.';}
+ finally{button.disabled=false;}
+});
+$('openDiagnosticGitHubAuth').addEventListener('click',async()=>{
+ const result=await window.cgamer.diagnosticGitHubOpenAuth();
+ if(!result?.ok)toast(result?.message||'Не удалось открыть GitHub.');
+});
+$('checkDiagnosticGitHubAuth').addEventListener('click',async()=>{
+ const button=$('checkDiagnosticGitHubAuth'),status=$('diagnosticGitHubStatus');
+ button.disabled=true;status.textContent='Проверяю подтверждение GitHub…';
+ try{
+  const result=await window.cgamer.diagnosticGitHubPoll();
+  if(result?.connected){window.diagnosticGitHubConnected=true;$('diagnosticGitHubDeviceCode').hidden=true;status.textContent='GitHub успешно подключён: @'+result.username+'.';toast('GitHub подключён.');}
+  else status.textContent=result?.message||'Ожидаю подтверждения GitHub. Повтори проверку через несколько секунд.';
+  await refreshDiagnosticGitHubState();
+ }catch(error){status.textContent=error.message||'Не удалось проверить авторизацию.';}
+ finally{button.disabled=false;}
+});
+$('disconnectDiagnosticGitHub').addEventListener('click',async()=>{
+ await window.cgamer.diagnosticGitHubDisconnect();window.diagnosticGitHubConnected=false;await refreshDiagnosticGitHubState();
+});
+$('sendDiagnosticReport').addEventListener('click',async()=>{
+ const button=$('sendDiagnosticReport'),status=$('diagnosticReportStatus');
+ if(!window.latestDiagnosticReportReady||!window.diagnosticGitHubConnected||!$('diagnosticPrivacyConsent').checked)return;
+ button.disabled=true;status.textContent='Загружаю скриншот и диагностику в приватный GitHub-репозиторий…';
+ try{
+  const result=await window.cgamer.diagnosticGitHubSend($('diagnosticDescription').value);
+  if(!result?.ok)throw Error(result?.message||'GitHub не подтвердил отправку.');
+  status.textContent='Отправлено! Обращение #'+result.issueNumber+' создано. GitHub: '+result.issueUrl;
+  const link=document.createElement('a');link.href=result.issueUrl;link.target='_blank';link.rel='noreferrer';link.textContent='Открыть обращение #'+result.issueNumber;link.className='diagnostic-issue-link';status.append(document.createTextNode(' '),link);
+  toast('Диагностика отправлена в приватный репозиторий.');
+ }catch(error){status.textContent=error.message||'Не удалось отправить диагностику.';toast(status.textContent);}
+ finally{updateDiagnosticSendButton();}
+});
+void refreshDiagnosticGitHubState();
  const topShotButton=$('topScreenshotButton'),topShotMenu=$('topScreenshotMenu');
 topShotButton.addEventListener('click',()=>{topShotMenu.hidden=!topShotMenu.hidden;topShotButton.setAttribute('aria-expanded',String(!topShotMenu.hidden));});
 $('topScreenshotFull').addEventListener('click',async()=>{topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');try{
