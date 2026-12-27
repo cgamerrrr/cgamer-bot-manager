@@ -36,7 +36,15 @@ function sanitizeSettings(s,depth=0){
  return out;
 }
 function normalizeSchedule(rows=[]){
- return (Array.isArray(rows)?rows:[]).slice(0,30).map(r=>({id:String(r?.id||'').slice(0,40),enabled:r?.enabled===true,action:r?.action==='stop'?'stop':'start',days:[...(new Set((Array.isArray(r?.days)?r.days:[]).map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=6)))],time:/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(r?.time)?r.time:'09:00',lastRun:String(r?.lastRun||'').slice(0,16)})).filter(r=>r.id&&r.days.length);
+ const used=new Set();
+ return (Array.isArray(rows)?rows:[]).slice(0,30).map((r,i)=>{
+  const fallback='schedule-'+(i+1);
+  const base=String(r?.id||fallback).trim().replace(/[^a-z0-9_-]/gi,'').slice(0,40)||fallback;
+  let id=base,suffix=2;while(used.has(id)){const tail='-'+suffix++;id=base.slice(0,40-tail.length)+tail;}used.add(id);
+  const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(r?.time)?r.time:'09:00';
+  const lastRun=/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(r?.lastRun||''))?String(r.lastRun):'';
+  return {id,enabled:r?.enabled===true,action:r?.action==='stop'?'stop':'start',days:[...(new Set((Array.isArray(r?.days)?r.days:[]).map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=6)))],time,lastRun};
+ }).filter(r=>r.id&&r.days.length);
 }
 function normalizeHotkeys(v={}){
  const allowed=['start','stop','toggleTimers','toggleTranslation'];const out={};
