@@ -18,6 +18,7 @@ const { normalizeProfiles, normalizeSchedule, dueSchedules }=require('./manager-
 const { normalizeProvider, endpoint }=require('./translation-providers');
 const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
+const { createDiagnosticGitHub } = require('./diagnostic-github');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
@@ -30,6 +31,7 @@ const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
 let lastDiagnosticScreenshotPath = null;
+let lastDiagnosticLayoutPath = null;
 let win = null;
 let tray = null;
 let bot = null;
@@ -79,6 +81,7 @@ const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
+const diagnosticGitHub = createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal: url => shell.openExternal(url) });
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
 const managerEventPath=path.join(dataDir,'manager-events.json');
@@ -856,7 +859,7 @@ safeHandle('diagnostic-layout-save',async(_event,input={})=>{
   const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
   const stamp=new Date().toISOString().replace(/[:.]/g,'-'),fileName='cgamer-layout-'+stamp+'.json',filePath=path.join(folder,fileName);
   const output=JSON.stringify(safe,null,2);if(output.length>30000)return {ok:false,message:'Отчёт диагностики слишком большой.'};
-  fs.writeFileSync(filePath,output,'utf8');clipboard.writeText(output);
+  fs.writeFileSync(filePath,output,'utf8');lastDiagnosticLayoutPath=filePath;clipboard.writeText(output);
   log('info','Сохранена безопасная диагностика геометрии интерфейса.');
   return {ok:true,fileName,folder,message:'Отчёт сохранён и скопирован.'};
  }catch{return {ok:false,message:'Не удалось сохранить диагностику интерфейса.'};}
@@ -909,6 +912,20 @@ safeHandle('diagnostics-folder-open',()=>{
  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});return shell.openPath(folder);
 });
 safeHandle('diagnostic-issue-open',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-ui-diagnostics/issues/new?template=ui-diagnostic.yml'));
+safeHandle('diagnostic-github-state',()=>diagnosticGitHub.state());
+safeHandle('diagnostic-github-start',(_event,clientId)=>diagnosticGitHub.startDeviceFlow(clientId));
+safeHandle('diagnostic-github-poll',()=>diagnosticGitHub.pollDeviceFlow());
+safeHandle('diagnostic-github-open-auth',()=>diagnosticGitHub.openAuthorizationPage('https://github.com/login/device'));
+safeHandle('diagnostic-github-disconnect',()=>diagnosticGitHub.disconnect());
+safeHandle('diagnostic-github-send',async(_event,description)=>{
+ if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот приложения.'};
+ const base=path.join(path.dirname(lastDiagnosticScreenshotPath),path.parse(lastDiagnosticScreenshotPath).name);
+ const reportPath=base+'.md',jsonPath=base+'.json';
+ if(!fs.existsSync(reportPath)||!fs.existsSync(jsonPath))return {ok:false,message:'Сначала нажми «Подготовить обращение».'};
+ const result=await diagnosticGitHub.sendDiagnostic({screenshotPath:lastDiagnosticScreenshotPath,reportPath,jsonPath,layoutPath:lastDiagnosticLayoutPath,description:String(description||''),appVersion:app.getVersion()});
+ log('info','Диагностика интерфейса отправлена в приватный GitHub-репозиторий. Обращение #'+result.issueNumber+'.');
+ return result;
+});
 
 const primary=app.requestSingleInstanceLock();
 if(!primary)app.quit();
