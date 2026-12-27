@@ -99,7 +99,7 @@ function persistNotificationReadIds(){
  try{localStorage.setItem('cgamer-notification-read',JSON.stringify([...notificationReadIds].slice(-500)));}catch{}
 }
 function markNotificationRead(id){
- if(!Number.isSafeInteger(Number(id)))return;
+ const event=managerEventEntries.find(item=>item.id===Number(id));if(!event||!isNotificationEvent(event))return;
  notificationReadIds.add(Number(id));persistNotificationReadIds();renderManagerEvents();
 }
 function managerEventRow(event){
@@ -152,7 +152,7 @@ function renderManagerEvents(){
  const count=$('managerEventCount');if(count)count.textContent=rows.length+' из '+total+' · ошибок: '+errors+' · предупреждений: '+warnings;
  const unread=visibleEvents.filter(event=>isNotificationEvent(event)&&!notificationReadIds.has(event.id)).length;
  const unreadCount=$('managerEventUnreadCount');if(unreadCount)unreadCount.textContent='Непрочитано: '+unread;
- const markAll=$('managerEventMarkAllRead');if(markAll)markAll.disabled===undefined?null:(markAll.disabled=unread===0);
+ const markAll=$('managerEventMarkAllRead');if(markAll)markAll.disabled=unread===0;
  target.replaceChildren(...rows.slice().reverse().slice(0,500).map(managerEventRow));
  if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранным фильтрам. Измени поиск или категорию.'}));
  if($('managerEventAutoScroll')?.checked)target.scrollTop=0;
