@@ -23,7 +23,7 @@ on:
         description: Publish this build to the in-app TEST update channel (public prerelease)
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
