@@ -659,13 +659,25 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
   if(!label||!pageName)return;
   entries.push({label:label.replace(/\s+/g,' ').slice(0,90),hint:'Поле раздела «'+(page.querySelector('.page-intro h2')?.textContent||pageName)+'»',keywords:[control.id,control.placeholder,control.getAttribute('aria-label')].filter(Boolean).join(' '),page:pageName,targetId:control.id,icon:'⌕'});
  });
+ function refreshCommandIndex(){
+  for(let i=entries.length-1;i>=0;i--)if(entries[i].dynamic)entries.splice(i,1);
+  document.querySelectorAll('#commandGrid .command-item,#customCommands .editor-row').forEach(card=>{
+   const command=card.querySelector('code')?.textContent?.trim()||card.querySelector('[data-field=name]')?.value?.trim()||card.textContent.trim().slice(0,90);
+   const target=card.querySelector('input:not([type=hidden]),select,textarea,button');
+   if(!command||!target)return;
+   entries.push({label:command,hint:'Настройка команды в разделе «Команды»',keywords:card.textContent+' '+command,page:'commands',targetElement:target,dynamic:true,icon:'⌘'});
+  });
+ }
+ const commandObserver=new MutationObserver(refreshCommandIndex);
+ for(const id of ['commandGrid','customCommands']){const node=$(id);if(node)commandObserver.observe(node,{childList:true,subtree:true,characterData:true});}
+ refreshCommandIndex();
  let filtered=[],active=0,returnFocus=null;
  function close(){overlay.hidden=true;document.removeEventListener('keydown',onKeys);if(returnFocus?.isConnected)returnFocus.focus();}
  function choose(index=active){
   const item=filtered[index];if(!item)return;
   close();
   if(item.page)showPage(item.page);
-  if(item.targetId){const target=$(item.targetId);if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.focus({preventScroll:true});}return;}
+  if(item.targetId||item.targetElement){const target=item.targetElement||$(item.targetId);if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.focus({preventScroll:true});}return;}
   if(item.action){const button=$(item.action);if(button){if(item.page)showPage(item.page);button.click();}}
  }
  function render(){
