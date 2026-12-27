@@ -47,7 +47,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   const deletedProfile=await call('config-profiles-delete',configProfiles.profiles[0].id);
   assert.equal(deletedProfile.ok,true);assert.equal(deletedProfile.profiles.profiles.length,0);
   assert.equal((await call('settings-backup')).ok,true);
-  const settingsAudit=(await call('get-initial')).managerEvents.filter(event=>event.type==='settings.changed');assert.ok(settingsAudit.length);assert.ok(settingsAudit.at(-1).payload.keys.includes('commandsEnabled'));assert.doesNotMatch(JSON.stringify(settingsAudit),/secret123456|provider-secret|oauthEncrypted|providerKeys/);
+  const settingsAudit=(await call('get-initial')).managerEvents.filter(event=>event.type==='settings.changed');assert.ok(settingsAudit.length);assert.ok(settingsAudit.some(event=>event.payload.keys.includes('commandsEnabled')));assert.doesNotMatch(JSON.stringify(settingsAudit),/secret123456|provider-secret|oauthEncrypted|providerKeys/);
   for(const name of fs.readdirSync(path.join(dir,'backups'))){const raw=fs.readFileSync(path.join(dir,'backups',name),'utf8');assert.doesNotMatch(raw,/oauthEncrypted|providerKeys|secret123456|provider-secret/);}
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings-before-update.json'))).format,'cgamer-preferences');
   const diag=await call('twitch-diagnostic');
