@@ -366,8 +366,14 @@ $('startDiagnosticGitHubAuth').addEventListener('click',async()=>{
  button.disabled=true;status.textContent='Запрашиваю код авторизации GitHub…';
  try{
   const result=await window.cgamer.diagnosticGitHubStart($('diagnosticGitHubClientId').value);
+  if(!result?.userCode||!result?.verificationUri||!Number.isFinite(Number(result.expiresIn))){
+   $('diagnosticGitHubDeviceCode').hidden=true;
+   $('openDiagnosticGitHubAuth').disabled=true;$('checkDiagnosticGitHubAuth').disabled=true;
+   status.textContent=result?.message||'GitHub не вернул код авторизации. Проверь Client ID и включённый Device Flow в настройках OAuth App.';
+   return;
+  }
   $('diagnosticGitHubDeviceCode').hidden=false;
-  $('diagnosticGitHubDeviceCode').textContent='Код GitHub: '+result.userCode+' · Введи его на github.com/login/device. Код действует около '+Math.ceil(result.expiresIn/60)+' мин.';
+  $('diagnosticGitHubDeviceCode').textContent='Код GitHub: '+result.userCode+' · Введи его на github.com/login/device. Код действует около '+Math.ceil(Number(result.expiresIn)/60)+' мин.';
   $('openDiagnosticGitHubAuth').disabled=false;$('checkDiagnosticGitHubAuth').disabled=false;
   status.textContent='Код создан. Открой GitHub, введи код и подтверди доступ к приватному репозиторию.';
  }catch(error){status.textContent=error.message||'Не удалось начать авторизацию.';}
