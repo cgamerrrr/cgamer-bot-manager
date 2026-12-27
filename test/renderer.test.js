@@ -69,6 +69,10 @@ test('platform dashboard and multichat: account actions, filters, text-safe rend
 test('responsive UI stylesheet keeps desktop and compact layouts constrained',()=>{
  const css=fs.readFileSync(path.join(dir,'polish.css'),'utf8');
  assert.match(css,/grid-template-columns:\s*264px\s+minmax\(0,1fr\)/);
+ assert.match(css,/\.app-shell\{display:grid!important;flex:none!important;flex-flow:initial!important/);
+ assert.match(css,/\.sidebar\{position:relative!important;top:auto!important;grid-column:1!important/);
+ assert.match(css,/\.sidebar nav\{display:flex!important;flex-flow:row nowrap!important/);
+
  assert.match(css,/@media\s*\(max-width:\s*820px\)/);
  assert.match(css,/@media\s*\(max-width:\s*600px\)/);
  assert.match(css,/overscroll-behavior-x:\s*contain/);
