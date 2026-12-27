@@ -62,7 +62,9 @@ test('GitHub device flow rejects malformed Client IDs and non-private or non-wri
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-github-diagnostic-invalid-'));
   const safeStorage = { isEncryptionAvailable: () => true, encryptString: value => Buffer.from(value), decryptString: value => value.toString() };
   const axios = {
-    post: async () => ({ data: { device_code: 'd', user_code: 'U', verification_uri: 'https://github.com/login/device', interval: 5, expires_in: 60 } }),
+    post: async url => url.endsWith('/login/device/code')
+      ? ({ data: { device_code: 'd', user_code: 'U', verification_uri: 'https://github.com/login/device', interval: 5, expires_in: 60 } })
+      : ({ data: { access_token: 'test-token' } }),
     get: async url => url.endsWith('/user') ? { data: { login: 'cgamerrrr' } } : { data: { private: false, default_branch: 'main', permissions: { push: true } } }
   };
   try {
