@@ -815,15 +815,17 @@ safeHandle('profiles-restore',async()=>{
 });
 safeHandle('release-history',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-bot-manager/releases'));
 safeHandle('open-data-folder', () => require('electron').shell.openPath(dataDir));
-safeHandle('diagnostic-screenshot',async()=>{
+safeHandle('diagnostic-screenshot',async(_event,options={})=>{
  if(!win||win.isDestroyed())return {ok:false,message:'Окно приложения недоступно.'};
  const image=await win.webContents.capturePage();
+ const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height}};
+ // Internal frames used to stitch long screenshots must never enter the user's report queue.
+ if(options?.persist===false)return {ok:true,dataUrl:image.toDataURL(),metadata};
  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
  const filePath=path.join(folder,'cgamer-ui-'+stamp+'.png');
  fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);
  log('info','Создан скриншот для диагностики интерфейса.');
- const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height}};
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),metadata};
 });
 safeHandle('diagnostic-screenshot-crop',async(_event,dataUrl,captureMode='selected-region')=>{
