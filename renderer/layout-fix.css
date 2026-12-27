@@ -77,3 +77,14 @@ main.main>.page>*{min-width:0;max-width:100%}
   .app-shell>.sidebar{width:58px!important;max-width:58px!important;padding-inline:4px!important}
   .app-shell>main.main{padding-inline:9px!important}
 }
+
+
+/* Admin diagnostics workspace */
+.admin-diagnostic-card{display:grid;gap:15px}
+.admin-diagnostic-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.admin-screenshot-preview{display:grid;place-items:center;min-height:150px;max-height:520px;overflow:auto;border:1px dashed var(--ui-border);border-radius:13px;background:rgba(5,10,20,.35);padding:10px}
+.admin-screenshot-preview img{display:block;width:100%;height:auto;max-height:490px;object-fit:contain;border-radius:8px}
+.admin-description-label{color:var(--ui-text);font-size:12px;font-weight:700}
+#diagnosticDescription{width:100%;min-width:0;resize:vertical;padding:12px;border:1px solid var(--ui-border);border-radius:10px;color:var(--ui-text);background:var(--ui-panel);font:inherit}
+.admin-diagnostic-status{color:var(--ui-muted);font-size:11px;overflow-wrap:anywhere}
+.admin-diagnostic-steps{margin:0;padding-left:22px;color:var(--ui-muted);font-size:12px;line-height:1.9}
