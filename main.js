@@ -47,6 +47,7 @@ let eventSubStatus='stopped';
 let connectionDetail={};
 let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
 let metrics={}, lastMetricSample=null, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
+let completeShutdown=null;
 const managerEvents=createEventBus({maxHistory:500});
 function safeManagerEvent(event){
  try{const safe=JSON.parse(redact(JSON.stringify(event),secretValues));return JSON.stringify(safe).length<=24000?safe:null;}catch{return null;}
@@ -970,13 +971,14 @@ app.on('before-quit', e => {
  clearInterval(scheduleTimer);scheduleTimer=null;
  if(quitReady){app.quit();return;}
  e.preventDefault();
- if(quitting)return;
+ if(quitting){try{completeShutdown?.();}catch{}return;}
  quitting=true;
  let shutdownFinished=false;
  let shutdownFallback;
  const finishShutdown=()=>{
   if(shutdownFinished)return;
   shutdownFinished=true;
+  completeShutdown=null;
   if(shutdownFallback)clearTimeout(shutdownFallback);
   // A persistence failure must never prevent the application from exiting.
   try{flushJournal();}catch{}
@@ -985,6 +987,7 @@ app.on('before-quit', e => {
   quitReady=true;
   try{app.quit();}catch{}
  };
+ completeShutdown=finishShutdown;
  shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},4000);
  const shutdownTasks=[];
  for(const shutdown of [
