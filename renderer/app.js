@@ -80,6 +80,7 @@ function managerEventSummary(event){
   case 'twitch.follow':return 'Новый фолловер: @'+String(p.username||'зритель');
   case 'platforms.changed':return 'Обновлено состояние подключённых платформ';
   case 'settings.changed':return 'Изменены настройки: '+(Array.isArray(p.keys)?p.keys.length:0)+' · '+(Array.isArray(p.keys)?p.keys.join(', '):'');
+  case 'bot.modules.changed':return 'Изменены модули бота · отключено: '+(Array.isArray(p.disabled)&&p.disabled.length?p.disabled.join(', '):'нет');
   case 'metrics.updated':return 'Сообщений: '+Number(p.messages||0)+' · участников: '+Number(p.participants||0)+' · команд: '+Number(p.commands||0);
   case 'log.created':return '['+String(p.level||'info')+'] '+String(p.message||'');
   default:return 'Событие получено';
