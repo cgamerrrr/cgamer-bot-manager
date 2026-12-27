@@ -118,3 +118,10 @@ main.main>.page>*{min-width:0;max-width:100%}
 .diagnostic-device-code{padding:12px;border:1px dashed var(--ui-border);border-radius:10px;font-size:13px;color:var(--ui-text);overflow-wrap:anywhere}
 .diagnostic-device-code strong{font-size:22px;letter-spacing:2px}
 #sendDiagnosticReport:disabled{opacity:.45;cursor:not-allowed}
+
+
+/* v1.27.0 — keep the selected workspace at the top of the content column. */
+.app-shell>main.main{position:relative!important;align-self:start!important;min-height:100vh!important;}
+.app-shell>main.main>.page{box-sizing:border-box!important;width:100%!important;min-width:0!important;margin-block-start:0!important;}
+.app-shell>main.main>.page:not(.active){display:none!important;}
+.app-shell>main.main>.page.active{display:block!important;position:relative!important;inset:auto!important;transform:none!important;visibility:visible!important;}
