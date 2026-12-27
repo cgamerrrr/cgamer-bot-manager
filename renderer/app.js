@@ -304,6 +304,21 @@ $('theme').onchange=saveAppearance;$('zoom').onchange=saveAppearance;
 
 const quickKeys=['commandsEnabled','timersEnabled','translationEnabled','greetEnabled','antiSpam','notificationsEnabled'];
 const quickId=key=>'quick'+key[0].toUpperCase()+key.slice(1);
+let disabledCommandModules=[];
+function syncCommandModules(settings){
+ disabledCommandModules=Array.isArray(settings?.disabledCommandModules)?settings.disabledCommandModules.slice():[];
+ for(const input of document.querySelectorAll('[data-command-module]')){input.checked=!disabledCommandModules.includes(input.dataset.commandModule);input.disabled=!ready;}
+}
+for(const input of document.querySelectorAll('[data-command-module]'))input.addEventListener('change',async()=>{
+ const previous=disabledCommandModules.slice(),next=Array.from(document.querySelectorAll('[data-command-module]:not(:checked)'),item=>item.dataset.commandModule);
+ for(const control of document.querySelectorAll('[data-command-module]'))control.disabled=true;
+ try{
+  const result=await window.cgamer.saveCommandModules(next);
+  if(result.ok){disabledCommandModules=Array.isArray(result.disabledModules)?result.disabledModules:next;$('commandModulesStatus').textContent=result.message;}
+  else{syncCommandModules({disabledCommandModules:previous});$('commandModulesStatus').textContent=result.message||'Не удалось сохранить модули.';}
+ }catch{syncCommandModules({disabledCommandModules:previous});$('commandModulesStatus').textContent='Не удалось сохранить модули.';}
+ finally{for(const control of document.querySelectorAll('[data-command-module]'))control.disabled=!ready;}
+});
 let quickValues={},quickBusy=false,saving=false;
 function syncQuick(s){for(const key of quickKeys){quickValues[key]=!!s[key];$(quickId(key)).checked=quickValues[key];}}
 function lockQuick(){for(const key of quickKeys)$(quickId(key)).disabled=!ready||quickBusy||saving;$('saveSettings').disabled=!ready||quickBusy||saving;}
@@ -446,6 +461,7 @@ $('saveSettings').addEventListener('click', async () => {
     oauth: $('oauth').value, botUsername:$('botUsername').value.trim(),twitchChannel:$('twitchChannel').value.trim(),autoReconnect:$('autoReconnect').checked,notificationsEnabled:$('notificationsEnabled').checked,
     translationProvider:$('translationProvider').value,libreEndpoint:$('libreEndpoint').value,providerKey:$('providerKey').value,
     disabledCommands:Array.from(document.querySelectorAll('[data-command]:not(:checked)'),x=>x.dataset.command),
+    disabledCommandModules:Array.from(document.querySelectorAll('[data-command-module]:not(:checked)'),x=>x.dataset.commandModule),
     commandCooldowns:Object.fromEntries(Array.from(document.querySelectorAll('[data-cooldown]'),x=>[x.dataset.cooldown,Number(x.value)])), autoStartBot: $('autoStartBot').checked,
     autoRestartBot: $('autoRestartBot').checked, launchAtLogin: $('launchAtLogin').checked,
     startMinimized: $('startMinimized').checked,
@@ -489,7 +505,7 @@ $('saveConfigProfile').addEventListener('click',async()=>{
 $('applyConfigProfile').addEventListener('click',async()=>{
  const id=$('configProfileSelect').value;if(!id)return;
  $('applyConfigProfile').disabled=true;
- try{const r=await window.cgamer.configProfilesApply(id);$('configProfileStatus').textContent=r.message;if(r.ok){const s=r.settings||{};for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])if($(key)&&s[key]!==undefined)$(key).value=s[key];for(const key of ['autoReconnect','notificationsEnabled'])if($(key))$(key).checked=!!s[key];renderCommands(s);populateExtra(s);syncQuick(s);syncProviderFields();}}
+ try{const r=await window.cgamer.configProfilesApply(id);$('configProfileStatus').textContent=r.message;if(r.ok){const s=r.settings||{};for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])if($(key)&&s[key]!==undefined)$(key).value=s[key];for(const key of ['autoReconnect','notificationsEnabled'])if($(key))$(key).checked=!!s[key];renderCommands(s);populateExtra(s);syncQuick(s);syncCommandModules(s);syncProviderFields();}}
  catch{$('configProfileStatus').textContent='Не удалось применить профиль.';}
  finally{$('applyConfigProfile').disabled=!$('configProfileSelect').value;}
 });
@@ -506,7 +522,7 @@ window.cgamer.initial().then(data => {
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
   renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
-  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderDailyStats(data.dailyStats||{});renderViewerAnalytics(data.viewerAnalytics||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);lockQuick();
+  renderCommands(data.settings);populateExtra(data.settings);renderMetrics(data.metrics||{});renderDailyStats(data.dailyStats||{});renderViewerAnalytics(data.viewerAnalytics||{});renderFaults(data.faults);syncProviderFields();ready=true;syncQuick(data.settings);syncCommandModules(data.settings);lockQuick();
   const build = data.buildInfo || {};
   $('appVersion').textContent = `Версия ${data.version}` + (build.buildNumber ? ` (Build ${build.buildNumber})` : '');
   $('currentVersion').textContent = `Установленная версия: ${data.version}`;
