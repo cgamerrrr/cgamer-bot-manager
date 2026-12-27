@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 let logEntries=[];let clearedLogId=0;let ready=false;
 let currentStatus = { running: false };
 let managerEventEntries=[];let managerEventIds=new Set();let clearedManagerEventId=0;let dailyStatsData={};
+let notificationReadIds=new Set();try{const saved=JSON.parse(localStorage.getItem('cgamer-notification-read')||'[]');if(Array.isArray(saved))notificationReadIds=new Set(saved.filter(Number.isSafeInteger).slice(-500));}catch{}
 let languageNames = new Map();
 let translationIds = new Set();
 let lastClearedId = 0;
@@ -85,10 +86,21 @@ function managerEventSummary(event){
  }
 }
 function managerEventSeverity(event){
- const level=String(event?.payload?.level||'').toLowerCase();
- if(level==='error'||level==='fatal'||String(event?.type||'').includes('error')||String(event?.type||'').includes('failed'))return 'error';
- if(level==='warn'||level==='warning')return 'warning';
+ const level=String(event?.payload?.level||'').toLowerCase(),type=String(event?.type||''),state=String(event?.payload?.state||'');
+ if(level==='error'||level==='fatal'||type.includes('error')||type.includes('failed')||state==='auth-error')return 'error';
+ if(level==='warn'||level==='warning'||(type==='connection.changed'&&state==='disconnected'))return 'warning';
  return 'info';
+}
+function isNotificationEvent(event){
+ const type=String(event?.type||'');
+ return managerEventSeverity(event)!=='info'||type==='settings.changed'||type.startsWith('twitch.')||(type==='connection.changed'&&event?.payload?.state!=='connected');
+}
+function persistNotificationReadIds(){
+ try{localStorage.setItem('cgamer-notification-read',JSON.stringify([...notificationReadIds].slice(-500)));}catch{}
+}
+function markNotificationRead(id){
+ if(!Number.isSafeInteger(Number(id)))return;
+ notificationReadIds.add(Number(id));persistNotificationReadIds();renderManagerEvents();
 }
 function managerEventRow(event){
  const row=document.createElement('article');row.className='manager-event-card category-'+managerEventCategory(event)+' severity-'+managerEventSeverity(event);
@@ -98,7 +110,7 @@ function managerEventRow(event){
  const severity=document.createElement('span');severity.className='manager-event-severity';severity.textContent=({error:'Ошибка',warning:'Предупреждение',info:'Событие'})[managerEventSeverity(event)];
  const message=document.createElement('p');message.className='manager-event-message';message.textContent=managerEventSummary(event);
  const hint=document.createElement('small');hint.className='manager-event-hint';hint.textContent='Нажми, чтобы открыть подробности';
- const header=document.createElement('div');header.className='manager-event-header';const labels=document.createElement('div');labels.className='manager-event-labels';labels.append(type,severity);header.append(labels,time);row.append(header,message,hint);return row;
+ const header=document.createElement('div');header.className='manager-event-header';const labels=document.createElement('div');labels.className='manager-event-labels';labels.append(type,severity);if(isNotificationEvent(event)&&!notificationReadIds.has(event.id)){const unread=document.createElement('span');unread.className='manager-event-unread';unread.textContent='Новое';labels.append(unread);}header.append(labels,time);row.append(header,message,hint);return row;
 }
 function showManagerEventDetails(event){
  if(!event)return;
@@ -130,6 +142,7 @@ function renderManagerEvents(){
   if(category!=='all'&&managerEventCategory(event)!==category)return false;
   if(severityFilter!=='all'&&managerEventSeverity(event)!==severityFilter)return false;
   if(query){const haystack=[event.type,managerEventSummary(event),JSON.stringify(event.payload||{})].join(' ').toLocaleLowerCase('ru-RU');if(!haystack.includes(query))return false;}
+  if($('managerEventUnreadOnly')?.checked&&(!isNotificationEvent(event)||notificationReadIds.has(event.id)))return false;
   return true;
  });
  const visibleEvents=managerEventEntries.filter(event=>event.id>clearedManagerEventId);
@@ -137,6 +150,9 @@ function renderManagerEvents(){
  const errors=visibleEvents.filter(event=>managerEventSeverity(event)==='error').length;
  const warnings=visibleEvents.filter(event=>managerEventSeverity(event)==='warning').length;
  const count=$('managerEventCount');if(count)count.textContent=rows.length+' из '+total+' · ошибок: '+errors+' · предупреждений: '+warnings;
+ const unread=visibleEvents.filter(event=>isNotificationEvent(event)&&!notificationReadIds.has(event.id)).length;
+ const unreadCount=$('managerEventUnreadCount');if(unreadCount)unreadCount.textContent='Непрочитано: '+unread;
+ const markAll=$('managerEventMarkAllRead');if(markAll)markAll.disabled===undefined?null:(markAll.disabled=unread===0);
  target.replaceChildren(...rows.slice().reverse().slice(0,500).map(managerEventRow));
  if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранным фильтрам. Измени поиск или категорию.'}));
  if($('managerEventAutoScroll')?.checked)target.scrollTop=0;
@@ -183,6 +199,8 @@ function addManagerEvent(event){
 $('managerEventFilter').onchange=renderManagerEvents;
 $('managerEventCategory').onchange=renderManagerEvents;
 $('managerEventSeverityFilter').onchange=renderManagerEvents;
+$('managerEventUnreadOnly').onchange=renderManagerEvents;
+$('managerEventMarkAllRead').onclick=()=>{for(const event of managerEventEntries)if(event.id>clearedManagerEventId&&isNotificationEvent(event))notificationReadIds.add(event.id);persistNotificationReadIds();renderManagerEvents();};
 $('managerEventQuery').oninput=renderManagerEvents;
 $('exportManagerEvents').onclick=()=>{
  const events=managerEventEntries.filter(event=>event.id>clearedManagerEventId);
@@ -192,8 +210,8 @@ $('exportManagerEvents').onclick=()=>{
  document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
  toast('Экспортировано событий: '+events.length);
 };
-$('managerEventFeed').addEventListener('click',event=>{const card=event.target.closest('[data-event-id]');if(card)showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));});
-$('managerEventFeed').addEventListener('keydown',event=>{if(event.key!=='Enter'&&event.key!==' ')return;const card=event.target.closest('[data-event-id]');if(card){event.preventDefault();showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));}});
+$('managerEventFeed').addEventListener('click',event=>{const card=event.target.closest('[data-event-id]');if(card){markNotificationRead(Number(card.dataset.eventId));showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));}});
+$('managerEventFeed').addEventListener('keydown',event=>{if(event.key!=='Enter'&&event.key!==' ')return;const card=event.target.closest('[data-event-id]');if(card){event.preventDefault();markNotificationRead(Number(card.dataset.eventId));showManagerEventDetails(managerEventEntries.find(item=>String(item.id)===card.dataset.eventId));}});
 $('managerEventDetailsClose').onclick=()=>{$('managerEventDetails').hidden=true;};
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('managerEventDetails').hidden)$('managerEventDetails').hidden=true;});
 $('managerEventDetails').addEventListener('click',event=>{if(event.target===$('managerEventDetails'))$('managerEventDetails').hidden=true;});
