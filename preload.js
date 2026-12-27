@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   channelConnect: input=>ipcRenderer.invoke('channel-connect',input),
   channelDisconnect: id=>ipcRenderer.invoke('channel-disconnect',id),
   channelRemove: id=>ipcRenderer.invoke('channel-remove',id),
+  channelReorder: input=>ipcRenderer.invoke('channel-reorder',input),
   youtubeConnect: input=>ipcRenderer.invoke('youtube-connect',input),
   youtubeChatStart: ()=>ipcRenderer.invoke('youtube-chat-start'),
   youtubeChatStop: ()=>ipcRenderer.invoke('youtube-chat-stop'),
