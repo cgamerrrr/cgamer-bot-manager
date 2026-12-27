@@ -50,7 +50,7 @@ test('GitHub device authorization encrypts token and uploads diagnostic files to
     assert.equal(sent.issueNumber, 17);
     assert.equal(calls.puts.length, 4);
     assert.equal(calls.posts.filter(call => call.url.endsWith('/issues')).length, 1);
-    assert.match(calls.posts.find(call => call.url.endsWith('/issues')).body.body, /layout\.json/);
+    assert.match(calls.posts.find(call => call.url.endsWith('/issues')).body.body, /layout-diagnostic\\.json/);
     await client.disconnect();
     assert.equal(fs.existsSync(path.join(dataDir, 'github-diagnostics-token.bin')), false);
   } finally {
