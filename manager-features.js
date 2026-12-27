@@ -58,7 +58,7 @@ function updateDailyStats(file,metrics,now=new Date()){
  const all=(()=>{try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch{return {};}})();
  const day=now.toISOString().slice(0,10),clean=sanitizeSettings(metrics);
  all[day]={...(all[day]||{}),...Object.fromEntries(Object.entries(clean).filter(([,v])=>typeof v==='number'&&Number.isFinite(v)))};
- const keys=Object.keys(all).sort().slice(-90);const next=Object.fromEntries(keys.map(k=>[k,all[k]]));
+ const keys=Object.keys(all).sort().slice(-365);const next=Object.fromEntries(keys.map(k=>[k,all[k]]));
  fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(next,null,2));fs.renameSync(tmp,file);return next[day];
 }
 function dueSchedules(rows,now=new Date()){
