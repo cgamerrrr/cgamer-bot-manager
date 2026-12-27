@@ -22,7 +22,7 @@ function normalizeProfiles(input={}){
 function sanitizeSettings(s,depth=0){
  const out={};if(!s||typeof s!=='object'||Array.isArray(s)||depth>4)return out;
  for(const [k,v] of Object.entries(s)){
-  if(/token|oauth|secret|password|api.?key|providerKeys|credential|authorization|cookie|session/i.test(k))continue;
+  if(/token|oauth|secret|password|api.?key|providerKeys|credential|authorization|cookie|session|encrypted/i.test(k))continue;
   if(['string','number','boolean'].includes(typeof v)){if(typeof v!=='number'||Number.isFinite(v))out[k]=typeof v==='string'?v.slice(0,1000):v;}
   else if(Array.isArray(v)&&v.length<=100){
    const safe=v.map(item=>{
