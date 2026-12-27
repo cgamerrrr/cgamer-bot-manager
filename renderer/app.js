@@ -246,8 +246,33 @@ function renderDashboardPlatforms(){
  setDashboardPlatform('Vk',vk.hasToken?'API-токен сохранён':'Не подключён',vk.hasToken?(vk.channel||'Канал задан'):'Добавь API-токен в настройках',vk.hasToken?'blue':'');
 }
 function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5';const dashboardState=$('dashboardProcessState');if(dashboardState)dashboardState.textContent=running?'● Бот работает':'○ Бот остановлен';document.querySelectorAll('[data-dashboard-action="startBtn"]').forEach(button=>button.disabled=running);document.querySelectorAll('[data-dashboard-action="stopBtn"],[data-dashboard-action="restartBtn"]').forEach(button=>button.disabled=!running||s.connectionState==='stopping');}
-function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p===target));document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'Бот и аналитика',platforms:'Интеграции',multichat:'Мультичат'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
-document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
+function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p===target));document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'Бот и аналитика',platforms:'Интеграции',multichat:'Мультичат',admin:'Администрирование'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
+document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+ $('captureDiagnosticScreenshot').addEventListener('click',async()=>{
+  const button=$('captureDiagnosticScreenshot'),status=$('diagnosticReportStatus');
+  button.disabled=true;status.textContent='Создаю скриншот…';
+  try{
+   const result=await window.cgamer.captureDiagnosticScreenshot();
+   if(!result?.ok)throw Error(result?.message||'Не удалось сделать скриншот.');
+   window.latestDiagnosticScreenshot=true;
+   const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
+   const image=document.createElement('img');image.src=result.dataUrl;image.alt='Предварительный просмотр скриншота окна';preview.append(image);
+   $('saveDiagnosticReport').disabled=false;status.textContent='Скриншот сохранён: '+result.fileName;
+  }catch(error){status.textContent=error.message||'Не удалось сделать скриншот.';toast(status.textContent);}
+  finally{button.disabled=false;}
+ });
+ $('saveDiagnosticReport').addEventListener('click',async()=>{
+  const button=$('saveDiagnosticReport'),status=$('diagnosticReportStatus');
+  button.disabled=true;status.textContent='Сохраняю обращение…';
+  try{
+   const result=await window.cgamer.saveDiagnosticReport($('diagnosticDescription').value);
+   if(!result?.ok)throw Error(result?.message||'Не удалось сохранить обращение.');
+   status.textContent='Обращение сохранено: '+result.fileName;toast('Обращение и скриншот сохранены.');
+  }catch(error){status.textContent=error.message||'Не удалось сохранить обращение.';toast(status.textContent);}
+  finally{button.disabled=false;}
+ });
+ $('openDiagnosticsFolder').addEventListener('click',()=>window.cgamer.openDiagnosticsFolder());
+document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
 document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const target=$(button.dataset.dashboardAction);if(target)target.click();}));
 function syncDashboardDiagnostic(){const source=$('diagnosticResult'),target=$('dashboardDiagnosticResult');if(!source||!target)return;target.replaceChildren(...Array.from(source.childNodes,node=>node.cloneNode(true)));}
 const diagnosticSource=$('diagnosticResult');if(diagnosticSource){new MutationObserver(syncDashboardDiagnostic).observe(diagnosticSource,{childList:true,subtree:true,characterData:true});syncDashboardDiagnostic();}
