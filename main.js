@@ -493,7 +493,7 @@ safeHandle('config-profiles-apply',(_e,id)=>{
  if(bot?.connected){sendLive('runtime-settings',normalizeRuntime(settings));sendLive('automation-settings',normalizeAutomation(settings));sendLive('translation-settings',normalizeTranslationSettings(settings));}
  const restartRequired=['botUsername','twitchChannel','translationProvider','fallbackProvider','libreEndpoint','autoReconnect'].some(key=>previous[key]!==settings[key]);
  emitManagerEvent('config.profile.applied',{id:profile.id,name:profile.name});
- return {ok:true,message:restartRequired?'Профиль применён. Для обновления подключения перезапусти бота.':'Профиль применён. Перезагрузка интерфейса обновит отображаемые настройки.',profiles:updated,restartRequired};
+ return {ok:true,message:restartRequired?'Профиль применён. Для обновления подключения перезапусти бота.':'Профиль применён.',profiles:updated,settings:preferences(settings),restartRequired};
 });
 safeHandle('config-profiles-delete',(_e,id)=>{
  const current=readConfigProfiles(),profiles=current.profiles.filter(item=>item.id!==String(id||''));
