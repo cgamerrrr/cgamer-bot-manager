@@ -332,9 +332,39 @@ function renderAnalyticsCharts(rows){
  const specs=[['messages','Сообщения'],['commands','Команды'],['participants','Участники'],['follows','Новые Follows'],['subscriptions','Новые подписки'],['bits','Bits'],['raids','Рейды']];
  target.replaceChildren(...specs.map(([key,label])=>{const card=document.createElement('section');card.className='analytics-card';const heading=document.createElement('h4');heading.textContent=label;const chart=document.createElement('div');chart.className='analytics-bars';const max=Math.max(1,...entries.map(([,v])=>Number(v[key])||0));for(const [day,values] of entries){const column=document.createElement('div');column.className='analytics-column';const value=Number(values[key])||0;const bar=document.createElement('div');bar.className='analytics-bar '+key;bar.style.height=Math.max(3,Math.round(value/max*100))+'%';bar.title=day+': '+value.toLocaleString('ru-RU');const number=document.createElement('small');number.textContent=value.toLocaleString('ru-RU');const date=document.createElement('span');date.textContent=day.slice(5);column.append(number,bar,date);chart.append(column);}card.append(heading,chart);return card;}));
 }
+function aggregateMonthlyStats(rows){
+ const additive=['messages','commands','translations','follows','subscriptions','resubscriptions','giftedSubscriptions','giftBombs','cheers','bits','raids','raidViewers'];
+ const grouped={};
+ for(const [day,values] of Object.entries(rows||{})){
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))continue;
+  const month=day.slice(0,7),entry=grouped[month]||(grouped[month]={days:0,participantsPeak:0});
+  entry.days++;
+  for(const key of additive){const value=Number(values?.[key]);if(Number.isFinite(value)&&value>=0)entry[key]=(entry[key]||0)+value;}
+  const participants=Number(values?.participants);if(Number.isFinite(participants)&&participants>=0)entry.participantsPeak=Math.max(entry.participantsPeak,participants);
+ }
+ return Object.entries(grouped).sort(([a],[b])=>a.localeCompare(b)).slice(-12);
+}
+function renderMonthlyStats(rows){
+ const entries=aggregateMonthlyStats(rows),target=$('monthlyStats'),charts=$('monthlyAnalyticsCharts');
+ if(!entries.length){target.textContent='Месячная сводка появится после получения статистики.';charts.textContent='Месячные графики появятся после накопления статистики.';return;}
+ const columns=[['days','Дней со статистикой'],['messages','Сообщения'],['commands','Команды'],['translations','Переводы'],['participantsPeak','Пик участников/день'],['follows','Follows'],['subscriptions','Подписки'],['giftedSubscriptions','Подарочные'],['bits','Bits'],['raids','Рейды']];
+ const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');
+ for(const label of ['Месяц',...columns.map(([,label])=>label)]){const th=document.createElement('th');th.textContent=label;head.append(th);}table.append(head);
+ for(const [month,values] of entries.slice().reverse()){
+  const row=document.createElement('tr'),date=document.createElement('td');date.textContent=new Date(month+'-01T00:00:00Z').toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});row.append(date);
+  for(const [key] of columns){const cell=document.createElement('td');cell.textContent=Number(values[key]||0).toLocaleString('ru-RU');row.append(cell);}table.append(row);
+ }
+ const wrapper=document.createElement('div');wrapper.style.overflowX='auto';wrapper.append(table);target.replaceChildren(wrapper);
+ const chartSpecs=[['messages','Сообщения за месяц'],['commands','Команды за месяц'],['bits','Bits за месяц'],['subscriptions','Подписки за месяц']];
+ charts.replaceChildren(...chartSpecs.map(([key,label])=>{
+  const card=document.createElement('section');card.className='analytics-card';const heading=document.createElement('h4');heading.textContent=label;const chart=document.createElement('div');chart.className='analytics-bars';const max=Math.max(1,...entries.map(([,value])=>Number(value[key])||0));
+  for(const [month,values] of entries){const column=document.createElement('div');column.className='analytics-column';const value=Number(values[key])||0;const bar=document.createElement('div');bar.className='analytics-bar '+key;bar.style.height=Math.max(3,Math.round(value/max*100))+'%';bar.title=month+': '+value.toLocaleString('ru-RU');const number=document.createElement('small');number.textContent=value.toLocaleString('ru-RU');const date=document.createElement('span');date.textContent=month.slice(2);column.append(number,bar,date);chart.append(column);}
+  card.append(heading,chart);return card;
+ }));
+}
 function renderDailyStats(rows){
  dailyStatsData=rows&&typeof rows==='object'?rows:{};
- renderAnalyticsCharts(dailyStatsData);
+ renderAnalyticsCharts(dailyStatsData);renderMonthlyStats(dailyStatsData);
  const target=$('dailyStats');if(!target)return;const entries=Object.entries(dailyStatsData).sort(([a],[b])=>b.localeCompare(a));
  if(!entries.length){target.textContent='История появится после получения статистики от бота.';return;}
  const columns=[['messages','Сообщения'],['participants','Участники'],['commands','Команды'],['translations','Переводы'],['follows','Новые Follows'],['subscriptions','Новые подписки'],['resubscriptions','Продления'],['giftedSubscriptions','Подарочные подписки'],['giftBombs','Gift bombs'],['cheers','Cheer'],['bits','Bits'],['raids','Рейды'],['raidViewers','Зрители рейдов']];
