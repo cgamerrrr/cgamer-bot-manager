@@ -1,9 +1,13 @@
-/* CGamer Bot Manager — definitive desktop workspace layout repair.
-   Keep the sidebar and the active page in two explicit grid columns. */
+/* CGamer Bot Manager — final deterministic workspace layout.
+   The compact-desktop breakpoint MUST switch the shell to Grid too:
+   grid-template-columns has no effect while .app-shell is still Flexbox. */
+*,*::before,*::after{box-sizing:border-box}
 html,body{width:100%;min-width:320px;min-height:100%;margin:0}
 body{overflow-x:hidden}
 .app-shell{
   display:grid!important;
+  flex:none!important;
+  flex-flow:initial!important;
   grid-template-columns:264px minmax(0,1fr)!important;
   grid-template-rows:minmax(100vh,auto)!important;
   align-items:stretch!important;
@@ -14,55 +18,51 @@ body{overflow-x:hidden}
   overflow:visible!important;
 }
 .app-shell>.sidebar{
-  grid-column:1!important;
-  grid-row:1!important;
-  position:sticky!important;
-  inset-block-start:0!important;
+  grid-column:1!important;grid-row:1!important;
+  position:sticky!important;top:0!important;
   align-self:start!important;
-  display:flex!important;
-  flex-direction:column!important;
-  width:264px!important;
-  min-width:0!important;
-  max-width:264px!important;
-  height:100vh!important;
-  max-height:100vh!important;
-  overflow-x:hidden!important;
-  overflow-y:auto!important;
+  display:flex!important;flex:none!important;flex-direction:column!important;
+  width:264px!important;min-width:0!important;max-width:264px!important;
+  height:100vh!important;min-height:0!important;max-height:100vh!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
 }
 .app-shell>main.main{
-  grid-column:2!important;
-  grid-row:1!important;
-  display:block!important;
-  width:auto!important;
-  min-width:0!important;
-  max-width:none!important;
-  min-height:100vh!important;
-  height:auto!important;
-  margin:0!important;
-  padding:0 clamp(18px,3vw,46px) 32px!important;
-  overflow-x:hidden!important;
-  overflow-y:visible!important;
+  grid-column:2!important;grid-row:1!important;
+  display:block!important;flex:none!important;
+  width:auto!important;min-width:0!important;max-width:none!important;
+  min-height:100vh!important;height:auto!important;
+  margin:0!important;padding:0 clamp(18px,3vw,46px) 32px!important;
+  overflow-x:hidden!important;overflow-y:visible!important;
 }
 main.main>.topbar,main.main>.page,main.main>footer{width:100%;min-width:0}
 main.main>.page:not(.active){display:none!important}
 main.main>.page.active{display:block!important}
 main.main>.page>*{min-width:0;max-width:100%}
+
+/* Desktop and compact desktop both use Grid, never a partial Flex/Grid mix. */
 @media(max-width:1100px) and (min-width:821px){
-  .app-shell{grid-template-columns:224px minmax(0,1fr)!important}
-  .app-shell>.sidebar{width:224px!important;max-width:224px!important}
-  .app-shell>main.main{padding-inline:22px!important}
+  .app-shell{
+    display:grid!important;flex:none!important;flex-flow:initial!important;
+    grid-template-columns:236px minmax(0,1fr)!important;
+    grid-template-rows:minmax(100vh,auto)!important;
+  }
+  .app-shell>.sidebar{grid-column:1!important;grid-row:1!important;width:236px!important;max-width:236px!important}
+  .app-shell>main.main{grid-column:2!important;grid-row:1!important;width:auto!important;min-width:0!important;padding-inline:22px!important}
 }
+
+/* Narrow/mobile layout only: navigation above the workspace. */
 @media(max-width:820px){
   .app-shell{
+    display:grid!important;flex:none!important;flex-flow:initial!important;
     grid-template-columns:minmax(0,1fr)!important;
     grid-template-rows:auto minmax(0,1fr)!important;
     align-items:start!important;
   }
   .app-shell>.sidebar{
     grid-column:1!important;grid-row:1!important;
-    position:relative!important;inset:auto!important;
-    width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;
-    overflow:visible!important;padding:12px!important;
+    position:relative!important;top:auto!important;
+    width:100%!important;max-width:none!important;height:auto!important;
+    min-height:0!important;max-height:none!important;overflow:visible!important;
   }
   .app-shell>.sidebar nav{
     display:flex!important;flex-direction:row!important;align-items:center!important;
