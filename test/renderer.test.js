@@ -24,7 +24,7 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   assert.equal($('moduleEconomy').disabled,false);$('moduleEconomy').checked=false;$('moduleEconomy').dispatchEvent(new w.Event('change'));await wait();assert.match($('commandModulesStatus').textContent,/Модули сохранены/);
   $('scheduleAction').value='stop';$('scheduleTime').value='08:15';$('scheduleDays').querySelector('input[value="1"]').checked=true;$('scheduleDays').querySelector('input[value="3"]').checked=true;$('addSchedule').click();
   assert.match($('scheduleList').textContent,/Остановка · 08:15/);assert.match($('scheduleList').textContent,/Пн, Ср/);
-  $('saveAutomation').click();await wait();assert.equal(savedSettingsInput.schedules.length,1);assert.deepEqual(savedSettingsInput.schedules[0].days,[1,3]);assert.equal(savedSettingsInput.schedules[0].action,'stop');
+  $('saveAutomation').click();await wait();assert.equal(savedSettingsInput.schedules.length,1);assert.deepEqual(Array.from(savedSettingsInput.schedules[0].days),[1,3]);assert.equal(savedSettingsInput.schedules[0].action,'stop');
 
   $('configProfileName').value='Стрим';$('saveConfigProfile').click();await wait();assert.equal($('configProfileSelect').value,'p1');
   $('applyConfigProfile').click();await wait();assert.equal($('botUsername').value,'stream_bot');assert.equal($('twitchChannel').value,'stream');
