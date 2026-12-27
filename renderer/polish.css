@@ -465,3 +465,63 @@ html[data-theme=light] .event-detail-panel{background:#fff;border-color:#dbe3ef}
 html[data-theme=light] .event-detail-payload{color:#30415f;background:#f5f7fb;border-color:#dbe3ef}
 html[data-theme=light] .platform-overview-status{color:#435573}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+
+/* v1.27.0 — deterministic application shell layout
+   Use a two-column grid on desktop so the content area cannot collapse
+   or be pushed below the sidebar by competing legacy flex rules. */
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;min-width:320px;min-height:100%;margin:0}
+body{overflow-x:hidden}
+.app-shell{
+  display:grid!important;
+  grid-template-columns:264px minmax(0,1fr)!important;
+  grid-template-rows:minmax(100vh,auto);
+  align-items:stretch!important;
+  width:100%;min-width:0;min-height:100vh;height:auto;
+  overflow:visible!important;
+}
+.sidebar{
+  grid-column:1;grid-row:1;
+  width:264px!important;min-width:0!important;max-width:none!important;
+  height:100vh!important;min-height:0;max-height:100vh!important;
+  align-self:start;overflow-x:hidden;overflow-y:auto;
+}
+.main{
+  grid-column:2;grid-row:1;
+  display:block!important;flex:none!important;
+  width:auto!important;min-width:0!important;max-width:none!important;
+  min-height:100vh;height:auto;margin:0!important;
+  padding:0 clamp(18px,3vw,44px) 34px!important;
+  overflow-x:hidden;overflow-y:visible;
+}
+main.main>.page{width:100%;min-width:0;max-width:100%}
+main.main>.page:not(.active){display:none!important}
+main.main>.page.active{display:block!important}
+.main>*{min-width:0}
+.page-intro,.section-row,.setting-title,.control-panel,.toolbar,.actions{min-width:0}
+.cards,.stats-grid,.analytics-grid,.quick-grid,.command-grid,
+.platform-overview-grid,.event-toolbar,.editor-list,.field-pair{min-width:0}
+@media(max-width:1120px){
+  .app-shell{grid-template-columns:236px minmax(0,1fr)!important}
+  .sidebar{width:236px!important}
+  .main{padding-inline:22px!important}
+}
+@media(max-width:820px){
+  .app-shell{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)}
+  .sidebar{
+    grid-column:1;grid-row:1;
+    position:sticky!important;top:0;z-index:50;
+    width:100%!important;min-width:0!important;max-width:none!important;
+    height:auto!important;min-height:0;max-height:none!important;
+    overflow:visible!important;
+  }
+  .main{
+    grid-column:1;grid-row:2;
+    width:100%!important;min-width:0!important;max-width:none!important;
+    min-height:0;padding:0 22px 28px!important;margin:0!important;
+  }
+}
+@media(max-width:600px){
+  .main{padding:0 14px 24px!important}
+}
