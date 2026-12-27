@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   saveCommandModules: disabled=>ipcRenderer.invoke('command-modules-save',disabled),
   twitchDiagnostic: ()=>ipcRenderer.invoke('twitch-diagnostic'),
   settingsBackup: ()=>ipcRenderer.invoke('settings-backup'),
+  settingsRollback: ()=>ipcRenderer.invoke('settings-rollback'),
   initial: () => ipcRenderer.invoke('get-initial'),
   exportStats: () => ipcRenderer.invoke('stats-export'),
   start: () => ipcRenderer.invoke('bot-start'),
