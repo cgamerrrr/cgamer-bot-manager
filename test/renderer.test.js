@@ -29,7 +29,7 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   $('managerEventFilter').value='all';$('managerEventFilter').dispatchEvent(new w.Event('change'));
   $('managerEventCategory').value='settings';$('managerEventCategory').dispatchEvent(new w.Event('change'));assert.match($('managerEventFeed').textContent,/Изменены настройки/);assert.doesNotMatch($('managerEventFeed').textContent,/connected/);
    $('managerEventCategory').value='all';$('managerEventCategory').dispatchEvent(new w.Event('change'));
-  assert.doesNotMatch($('managerEventFeed').textContent,/connected/);
+  assert.match($('managerEventFeed').textContent,/connected/);
   $('clearManagerEvents').click();assert.match($('managerEventFeed').textContent,/Нет событий/);
   $('quickTranslationEnabled').click();await wait();
   assert.equal(patches.length,1);assert.equal(patches[0].translationEnabled,true);assert.equal($('translationEnabled').checked,true);assert.match($('translationStatus').textContent,/включён/);
