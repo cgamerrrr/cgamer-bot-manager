@@ -22,10 +22,10 @@ function parseChannelUrl(input) {
     url = new URL(/^https:\/\//i.test(raw) ? raw : 'https://' + raw);
   } catch { return null; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^www\\./, '');
   const path = url.pathname.split('/').filter(Boolean);
   let platform = '', handle = '';
-  if (host === 'twitch.tv' && path.length >= 1) {
+  if (['twitch.tv', 'm.twitch.tv'].includes(host) && path.length >= 1) {
     platform = 'twitch'; handle = path[0].replace(/^@/, '');
   } else if (host === 'kick.com' && path.length >= 1) {
     platform = 'kick'; handle = path[0].replace(/^@/, '');
