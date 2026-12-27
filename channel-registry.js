@@ -22,7 +22,7 @@ function parseChannelUrl(input) {
     url = new URL(/^https:\/\//i.test(raw) ? raw : 'https://' + raw);
   } catch { return null; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
-  const host = url.hostname.toLowerCase().replace(/^www\\./, '');
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
   const path = url.pathname.split('/').filter(Boolean);
   let platform = '', handle = '';
   if (['twitch.tv', 'm.twitch.tv'].includes(host) && path.length >= 1) {
