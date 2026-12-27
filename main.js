@@ -971,23 +971,33 @@ app.on('before-quit', e => {
  clearInterval(scheduleTimer);scheduleTimer=null;
  if(quitReady){app.quit();return;}
  e.preventDefault();
- if(quitting){try{completeShutdown?.();}catch{}return;}
+ if(quitting){
+  // A repeated quit request must always be able to finish the process,
+  // even if persistence work in the first finalizer has already started.
+  if(completeShutdown){try{completeShutdown();}catch{}}
+  else{quitReady=true;try{app.quit();}catch{}}
+  return;
+ }
  quitting=true;
  let shutdownFinished=false;
- let shutdownFallback;
+ let shutdownFallback=null;
  const finishShutdown=()=>{
   if(shutdownFinished)return;
   shutdownFinished=true;
-  completeShutdown=null;
-  if(shutdownFallback)clearTimeout(shutdownFallback);
-  // A persistence failure must never prevent the application from exiting.
-  try{flushJournal();}catch{}
-  try{flushManagerEvents();}catch{}
-  try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{try{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}catch{}}
-  quitReady=true;
-  try{app.quit();}catch{}
+  try{
+   if(shutdownFallback)clearTimeout(shutdownFallback);
+   // Persistence is best-effort; it must never block application exit.
+   try{flushJournal();}catch{}
+   try{flushManagerEvents();}catch{}
+   try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{try{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}catch{}}
+  }finally{
+   completeShutdown=null;
+   quitReady=true;
+   try{app.quit();}catch{}
+  }
  };
  completeShutdown=finishShutdown;
+ // Independent hard deadline: never wait indefinitely for platform or bot shutdown.
  shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},4000);
  const shutdownTasks=[];
  for(const shutdown of [
@@ -1000,7 +1010,9 @@ app.on('before-quit', e => {
  }
  stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);
  try{updates.stop();}catch{}
- const botShutdown=stopAndWait().catch(()=>{try{bot?.kill();}catch{}});
- Promise.allSettled([...shutdownTasks,botShutdown]).finally(finishShutdown);
-});}
+ let botShutdown;
+ try{botShutdown=Promise.resolve(stopAndWait()).catch(()=>{try{bot?.kill();}catch{}});}
+ catch{try{bot?.kill();}catch{}botShutdown=Promise.resolve();}
+ Promise.allSettled([...shutdownTasks,botShutdown]).then(finishShutdown,finishShutdown);
+});
 app.on('window-all-closed', () => {});
