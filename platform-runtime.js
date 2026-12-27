@@ -192,6 +192,16 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     return [...connections.values()].map(publicState);
   }
 
+  async function unregister(id) {
+    const key = normalizeConnectionId(id), record = connections.get(key);
+    if (!record) return { ok: false, message: 'Подключение не найдено.' };
+    if (record.status !== 'disconnected' || record.pendingConnect || record.pendingDisconnect || record.pendingSends.size) {
+      return { ok: false, message: 'Сначала полностью отключи подключение.' };
+    }
+    connections.delete(key);
+    return { ok: true, message: 'Подключение удалено из runtime.' };
+  }
+
   function shutdown() {
     if (shutdownPromise) return shutdownPromise;
     closed = true;
@@ -213,7 +223,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     return shutdownPromise;
   }
 
-  return Object.freeze({ register, connect, disconnect, send, publish, snapshot, shutdown });
+  return Object.freeze({ register, connect, disconnect, send, publish, snapshot, unregister, shutdown });
 }
 
 module.exports = { PLATFORMS, normalizeConnectionId, normalizeMessage, createPlatformRuntime };

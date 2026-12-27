@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
   platformConnect: input=>ipcRenderer.invoke('platform-connect',input),
   channelAdd: input=>ipcRenderer.invoke('channel-add',input),
+  channelConnect: input=>ipcRenderer.invoke('channel-connect',input),
+  channelDisconnect: id=>ipcRenderer.invoke('channel-disconnect',id),
   channelRemove: id=>ipcRenderer.invoke('channel-remove',id),
   youtubeConnect: input=>ipcRenderer.invoke('youtube-connect',input),
   youtubeChatStart: ()=>ipcRenderer.invoke('youtube-chat-start'),

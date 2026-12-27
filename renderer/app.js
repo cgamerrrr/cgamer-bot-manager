@@ -1007,10 +1007,15 @@ function renderLinkedChannels(channels){
   const info=document.createElement('div');info.className='linked-channel-info';
   const title=document.createElement('b');title.textContent=channel.platformName+' · '+channel.handle;
   const url=document.createElement('small');url.textContent=channel.url;
-  const status=document.createElement('small');status.textContent='Ссылка добавлена · авторизация не выполнена';
+  const status=document.createElement('small');
+  status.textContent=channel.status==='receiving'?'Чат подключён · '+(channel.statusMessage||'получение сообщений'):channel.status==='connecting'?'Подключение…':channel.status==='reconnecting'?'Переподключение…':channel.status==='connected'?'Подключение запущено':channel.reason||'Ссылка добавлена · подключение не запущено';
   info.append(title,url,status);
+  const actions=document.createElement('div');actions.className='linked-channel-actions';
+  if(channel.connectable){
+   const connect=document.createElement('button');connect.className='btn';connect.type='button';connect.textContent=['connected','receiving','connecting','joining','reconnecting'].includes(channel.status)?'Отключить':'Подключить';connect.dataset.channelAction=channel.id;connect.dataset.connected=['connected','receiving','connecting','joining','reconnecting'].includes(channel.status)?'true':'false';actions.append(connect);
+  }
   const remove=document.createElement('button');remove.className='btn danger';remove.type='button';remove.textContent='Удалить';remove.dataset.removeChannel=channel.id;
-  row.append(info,remove);return row;
+  actions.append(remove);row.append(info,actions);return row;
  }));
 }
 function renderPlatformSendTargets(){
@@ -1121,7 +1126,15 @@ $('exportMultiChat').onclick=()=>{
  link.href=url;link.download='cgamer-multichat-'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);toast('Экспортировано сообщений: '+rows.length);
 };
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
-$('linkedChannels').addEventListener('click',event=>{const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));});
+$('linkedChannels').addEventListener('click',event=>{
+ const action=event.target.closest('[data-channel-action]');
+ if(action){const id=action.dataset.channelAction;if(action.dataset.connected==='true'){platformAction(()=>window.cgamer.channelDisconnect(id));return;}
+  const channel=(platformState.channels||[]).find(item=>item.id===id);if(channel?.platform!=='goodgame'){toast('Для этой платформы независимое подключение ещё не реализовано.');return;}
+  const channelId=window.prompt('Введи числовой ID канала GoodGame (из адреса чата /chat/ID):');if(!channelId)return;
+  platformAction(()=>window.cgamer.channelConnect({id,channelId:channelId.trim()}));return;
+ }
+ const button=event.target.closest('[data-remove-channel]');if(!button)return;const id=button.dataset.removeChannel;platformAction(()=>window.cgamer.channelRemove(id));
+});
 $('clearMultiChat').onclick=()=>{multiCursor=Math.max(multiCursor,...multiEntries.map(x=>x.id));multiEntries=[];renderMultiChatChannels();renderPlatformChat();};
  $('multiChatOutgoing').oninput=renderPlatformSendTargets;
  $('multiChatTarget').onchange=renderPlatformSendTargets;
