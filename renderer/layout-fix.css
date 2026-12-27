@@ -104,7 +104,7 @@ main.main>.page>*{min-width:0;max-width:100%}
 .screenshot-region-toolbar{position:absolute;z-index:2;top:0;left:0;right:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;background:rgba(17,26,44,.96);border-bottom:1px solid rgba(255,255,255,.15)}
 .screenshot-region-toolbar b{font-size:13px}.screenshot-region-toolbar span{flex:1;color:#bac5d8;font-size:12px}
 .screenshot-region-toolbar>div{display:flex;gap:8px}
-.screenshot-region-stage{position:absolute;z-index:1;inset:66px 0 0;overflow-x:auto;overflow-y:scroll;scrollbar-gutter:stable;overscroll-behavior:contain;scrollbar-width:auto;cursor:crosshair;touch-action:pan-y;background:#080d18}
+.screenshot-region-stage{position:absolute;z-index:1;inset:66px 0 0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;scrollbar-width:thin;cursor:crosshair;touch-action:pan-y;background:#080d18}
 .screenshot-region-stage>img{display:block;width:100%;height:auto;max-width:none;object-fit:contain;pointer-events:none;user-select:none}
 .screenshot-region-selection{position:absolute;border:2px solid #8b7cff;background:rgba(139,124,255,.14);box-shadow:0 0 0 9999px rgba(0,0,0,.48);pointer-events:none}
 @media(max-width:650px){.screenshot-region-toolbar{align-items:flex-start;flex-direction:column;gap:8px}.screenshot-region-toolbar>div{width:100%;justify-content:flex-end}}
@@ -251,3 +251,11 @@ html,body{width:100%!important;min-width:320px!important;margin:0!important;over
  #page-commands .command-item{grid-template-columns:minmax(0,1fr)!important}
  #page-commands .command-item .check{grid-column:1!important}
 }
+
+.screenshot-region-ink{position:absolute;left:0;top:0;display:block;max-width:none;pointer-events:none;touch-action:none;z-index:2}
+#toggleRegionPencil.active{background:#ff4d5e;color:#fff;border-color:#ff4d5e}
+.screenshot-region-selection{z-index:3}
+.stats-group-card{margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.stats-group-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 10px}.stats-group-heading h4{margin:0;color:var(--text);font-size:13px}.stats-group-heading p{margin:0;color:var(--muted);font-size:11px}
+.stats-group-card .stats-data-table{min-width:0;width:100%}.stats-group-card .stats-table-wrap{border-radius:10px}
+@media(max-width:900px){.stats-group-card .stats-data-table{min-width:680px}.stats-group-heading{display:block}.stats-group-heading p{margin-top:4px}}
