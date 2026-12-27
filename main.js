@@ -826,6 +826,7 @@ safeHandle('diagnostic-layout-save',async(_event,input={})=>{
   const safe={
    capturedAt:String(source.capturedAt||new Date().toISOString()).slice(0,40),
    appVersion:app.getVersion(),
+   buildInfo:readBuildInfo(),
    viewport:source.viewport&&typeof source.viewport==='object'?{
     innerWidth:Number(source.viewport.innerWidth)||0,innerHeight:Number(source.viewport.innerHeight)||0,devicePixelRatio:Number(source.viewport.devicePixelRatio)||1,
     visualViewport:source.viewport.visualViewport&&typeof source.viewport.visualViewport==='object'?{width:Number(source.viewport.visualViewport.width)||0,height:Number(source.viewport.visualViewport.height)||0,scale:Number(source.viewport.visualViewport.scale)||1}:null
