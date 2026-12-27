@@ -106,7 +106,7 @@ main.main>.page>*{min-width:0;max-width:100%}
 .screenshot-region-toolbar>div{display:flex;gap:8px}
 .screenshot-region-stage{position:absolute;z-index:1;inset:66px 0 0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;scrollbar-width:thin;cursor:crosshair;touch-action:pan-y;background:#080d18}
 .screenshot-region-stage>img{display:block;width:100%;height:auto;max-width:none;object-fit:contain;pointer-events:none;user-select:none}
-.screenshot-region-selection{position:absolute;border:2px solid #8b7cff;background:rgba(139,124,255,.14);box-shadow:0 0 0 9999px rgba(0,0,0,.48);pointer-events:none}
+.screenshot-region-selection{position:absolute;border:2px solid #8b7cff;background:rgba(139,124,255,.10);box-shadow:0 0 0 1px rgba(139,124,255,.18);outline:1px solid rgba(7,11,22,.55);pointer-events:none}
 @media(max-width:650px){.screenshot-region-toolbar{align-items:flex-start;flex-direction:column;gap:8px}.screenshot-region-toolbar>div{width:100%;justify-content:flex-end}}
 
 
