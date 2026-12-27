@@ -988,11 +988,24 @@ app.whenReady().then(() => {
   platformRuntime.register({id:'goodgame:primary',platform:'goodgame',adapter:{connect:config=>goodGameChat.start(config),disconnect:()=>goodGameChat.stop(),send:async()=>({ok:false,message:'Отправка недоступна: гостевой чат GoodGame работает только на чтение.'})},capabilities:{chatRead:true,chatWrite:false}});
   channelConnections=createChannelConnections({registry:channelRegistry,runtime:platformRuntime,adapterFactories:{goodgame:(channel,connectionId)=>{
     const chat=createGoodGameChat({resolveChannelId:async handle=>{
-      const response=await axios.get('https://goodgame.ru/api/getchannelstatus',{params:{id:handle,fmt:'json'},timeout:12000});
-      const payload=response?.data;
-      const records=Array.isArray(payload)?payload:Object.values(payload&&typeof payload==='object'?payload:{});
-      const record=records.find(item=>item&&normalizeGoodGameChannelId(item.stream_id));
-      return record?.stream_id||'';
+      const extractId=payload=>{
+        const candidates=[payload,...(Array.isArray(payload)?payload:Object.values(payload&&typeof payload==='object'?payload:{}))];
+        for(const item of candidates){
+          if(!item||typeof item!=='object')continue;
+          const id=normalizeGoodGameChannelId(item.channel_id??item.stream_id??item.id);
+          if(id)return id;
+        }
+        return '';
+      };
+      // Current public API v4 returns the numeric chat channel ID as "id".
+      try{
+        const current=await axios.get('https://goodgame.ru/api/4/stream/'+encodeURIComponent(handle),{timeout:12000});
+        const id=extractId(current?.data);
+        if(id)return id;
+      }catch{}
+      // Legacy public API remains a fallback and returns "stream_id".
+      const legacy=await axios.get('https://goodgame.ru/api/getchannelstatus',{params:{id:handle,fmt:'json'},timeout:12000});
+      return extractId(legacy?.data);
     },onChat:entry=>platformRuntime.publish(connectionId,{...entry,connectionId}),onChange:publishPlatforms});
     return {adapter:{connect:config=>chat.start({...config,handle:channel.handle}),disconnect:()=>chat.stop(),send:async()=>({ok:false,message:'Публичный чат GoodGame доступен только для чтения.'})},capabilities:{chatRead:true,chatWrite:false},channel:channel.handle,getStatus:()=>chat.snapshot(),cleanup:()=>chat.shutdown()};
   }},onChange:publishPlatforms});
