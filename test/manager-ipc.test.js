@@ -51,7 +51,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   for(const name of fs.readdirSync(path.join(dir,'backups'))){const raw=fs.readFileSync(path.join(dir,'backups',name),'utf8');assert.doesNotMatch(raw,/oauthEncrypted|providerKeys|secret123456|provider-secret/);}
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings-before-update.json'))).format,'cgamer-preferences');
   const beforeRollback=JSON.parse(fs.readFileSync(path.join(dir,'settings.json'),'utf8'));
-  fs.writeFileSync(path.join(dir,'settings-before-update.json'),JSON.stringify({theme:'light',botUsername:'demo_bot',twitchChannel:'demo',disabledCommandModules:['economy']}));
+  fs.writeFileSync(path.join(dir,'settings-before-update.json'),JSON.stringify({format:'cgamer-preferences',schema:1,settings:{theme:'light',botUsername:'demo_bot',twitchChannel:'demo',disabledCommandModules:['economy']}}));
   const rollback=await call('settings-rollback');assert.equal(rollback.ok,true);assert.equal(rollback.settings.theme,'light');
   const afterRollback=JSON.parse(fs.readFileSync(path.join(dir,'settings.json'),'utf8'));
   assert.equal(afterRollback.oauthEncrypted,beforeRollback.oauthEncrypted);assert.equal(afterRollback.providerKeys.deepl,beforeRollback.providerKeys.deepl);assert.deepEqual(afterRollback.disabledCommandModules,['economy']);
