@@ -6,7 +6,7 @@ const PLATFORM_CATALOG = Object.freeze({
   twitch: { name: 'Twitch', hosts: ['twitch.tv'], chatRead: true, chatWrite: true, events: true, accountAuth: 'OAuth' },
   kick: { name: 'Kick', hosts: ['kick.com'], chatRead: true, chatWrite: true, events: true, accountAuth: 'OAuth 2.1' },
   vk: { name: 'VK Видео Live', hosts: ['live.vkvideo.ru', 'vkvideo.ru'], chatRead: false, chatWrite: false, events: false, accountAuth: 'API access token (experimental)' },
-  goodgame: { name: 'GoodGame', hosts: ['goodgame.ru', 'www.goodgame.ru'], chatRead: false, chatWrite: false, events: false, accountAuth: 'Public channel link; API integration pending' },
+  goodgame: { name: 'GoodGame', hosts: ['goodgame.ru', 'www.goodgame.ru'], chatRead: true, chatWrite: false, events: false, accountAuth: 'Public guest chat (read-only)' },
   youtube: { name: 'YouTube', hosts: ['youtube.com', 'www.youtube.com', 'm.youtube.com'], chatRead: true, chatWrite: true, events: false, accountAuth: 'Google OAuth 2.0' }
 });
 
