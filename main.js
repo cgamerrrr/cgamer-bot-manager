@@ -1011,12 +1011,6 @@ app.whenReady().then(() => {
         const id=extractId(legacy?.data?.data??legacy?.data);
         if(id)return id;
       }catch{}
-      // Last public fallback: player metadata exposes channel_id for a channel key.
-      try{
-        const player=await axios.get('https://goodgame.ru/api/player',{params:{channel_key:handle},headers,timeout:15000});
-        const id=extractId(player?.data?.data??player?.data);
-        if(id)return id;
-      }catch{}
       return '';
     },onChat:entry=>platformRuntime.publish(connectionId,{...entry,connectionId}),onChange:publishPlatforms});
     return {adapter:{connect:config=>chat.start({...config,handle:channel.handle}),disconnect:()=>chat.stop(),send:async()=>({ok:false,message:'Публичный чат GoodGame доступен только для чтения.'})},capabilities:{chatRead:true,chatWrite:false},channel:channel.handle,getStatus:()=>chat.snapshot(),cleanup:()=>chat.shutdown()};
