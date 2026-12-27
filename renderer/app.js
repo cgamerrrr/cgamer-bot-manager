@@ -248,18 +248,53 @@ function renderDashboardPlatforms(){
 function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5';const dashboardState=$('dashboardProcessState');if(dashboardState)dashboardState.textContent=running?'● Бот работает':'○ Бот остановлен';document.querySelectorAll('[data-dashboard-action="startBtn"]').forEach(button=>button.disabled=running);document.querySelectorAll('[data-dashboard-action="stopBtn"],[data-dashboard-action="restartBtn"]').forEach(button=>button.disabled=!running||s.connectionState==='stopping');}
 function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p===target));document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'Бот и аналитика',platforms:'Интеграции',multichat:'Мультичат',admin:'Администрирование'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
- $('captureDiagnosticScreenshot').addEventListener('click',async()=>{
+ function displayDiagnosticScreenshot(result,altText='Предварительный просмотр скриншота окна'){
+ window.latestDiagnosticScreenshot=true;window.latestDiagnosticMeta=result.metadata||null;
+ const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
+ const image=document.createElement('img');image.src=result.dataUrl;image.alt=altText;preview.append(image);
+ const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='Создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px'+(m.captureMode==='selected-region'?' · Выделенная область':' · Всё окно');}
+ $('saveDiagnosticReport').disabled=false;
+}
+async function startRegionScreenshot(){
+ const status=$('diagnosticReportStatus'),overlay=$('screenshotRegionOverlay'),stage=$('screenshotRegionStage'),shot=$('screenshotRegionImage'),selection=$('screenshotRegionSelection'),confirm=$('confirmRegionScreenshot');
+ status.textContent='Снимаю всё окно для выбора области…';
+ const full=await window.cgamer.captureDiagnosticScreenshot();
+ if(!full?.ok)throw Error(full?.message||'Не удалось сделать скриншот.');
+ shot.src=full.dataUrl;await new Promise((resolve,reject)=>{if(shot.complete&&shot.naturalWidth)resolve();else{shot.onload=resolve;shot.onerror=reject;}});
+ overlay.hidden=false;confirm.disabled=true;selection.hidden=true;
+ let start=null,current=null;
+ const clamp=(v,max)=>Math.max(0,Math.min(max,v));
+ const point=e=>{const r=stage.getBoundingClientRect();return{x:clamp(e.clientX-r.left,r.width),y:clamp(e.clientY-r.top,r.height)};};
+ const draw=()=>{if(!start||!current)return;const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);Object.assign(selection.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});selection.hidden=false;confirm.disabled=w<12||h<12;};
+ const down=e=>{if(e.button!==0)return;start=point(e);current=start;stage.setPointerCapture?.(e.pointerId);draw();};
+ const move=e=>{if(!start)return;current=point(e);draw();};
+ const up=e=>{if(!start)return;current=point(e);draw();};
+ stage.onpointerdown=down;stage.onpointermove=move;stage.onpointerup=up;stage.onpointercancel=up;
+ status.textContent='Выдели нужную область мышью. Нажми «Использовать область» для сохранения.';
+ const cleanup=()=>{stage.onpointerdown=stage.onpointermove=stage.onpointerup=stage.onpointercancel=null;overlay.hidden=true;};
+ $('cancelRegionScreenshot').onclick=()=>{cleanup();status.textContent='Выбор области отменён.';};
+ confirm.onclick=async()=>{
+  if(!start||!current||confirm.disabled)return;
+  confirm.disabled=true;status.textContent='Обрезаю и сохраняю выделенную область…';
+  try{
+   const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y),scaleX=shot.naturalWidth/stage.clientWidth,scaleY=shot.naturalHeight/stage.clientHeight;
+   const sx=Math.round(x*scaleX),sy=Math.round(y*scaleY),sw=Math.max(1,Math.round(w*scaleX)),sh=Math.max(1,Math.round(h*scaleY));
+   const canvas=document.createElement('canvas');canvas.width=Math.min(sw,shot.naturalWidth-sx);canvas.height=Math.min(sh,shot.naturalHeight-sy);
+   canvas.getContext('2d').drawImage(shot,sx,sy,canvas.width,canvas.height,0,0,canvas.width,canvas.height);
+   const result=await window.cgamer.saveDiagnosticScreenshotCrop(canvas.toDataURL('image/png'));
+   if(!result?.ok)throw Error(result?.message||'Не удалось сохранить выделенную область.');
+   cleanup();displayDiagnosticScreenshot(result,'Предварительный просмотр выделенной области');await captureLayoutDiagnostic();
+   status.textContent='Выделенная область сохранена. Проверь предпросмотр и сведения.';
+  }catch(error){status.textContent=error.message||'Не удалось обрезать скриншот.';toast(status.textContent);confirm.disabled=false;}
+ };
+}
+$('captureDiagnosticScreenshot').addEventListener('click',async()=>{
   const button=$('captureDiagnosticScreenshot'),status=$('diagnosticReportStatus');
   button.disabled=true;status.textContent='Создаю скриншот…';
   try{
    const result=await window.cgamer.captureDiagnosticScreenshot();
    if(!result?.ok)throw Error(result?.message||'Не удалось сделать скриншот.');
-   window.latestDiagnosticScreenshot=true;window.latestDiagnosticMeta=result.metadata||null;
-   const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
-   const image=document.createElement('img');image.src=result.dataUrl;image.alt='Предварительный просмотр скриншота окна';preview.append(image);
-   const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='Создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px';}
-   await captureLayoutDiagnostic();
-   $('saveDiagnosticReport').disabled=false;status.textContent='Скриншот и диагностика интерфейса готовы. Проверь изображение и сведения.';
+   displayDiagnosticScreenshot(result);await captureLayoutDiagnostic();status.textContent='Скриншот и диагностика интерфейса готовы. Проверь изображение и сведения.';
   }catch(error){status.textContent=error.message||'Не удалось сделать скриншот.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
@@ -308,7 +343,12 @@ $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
   finally{button.disabled=false;}
  });
  $('openDiagnosticIssue').addEventListener('click',async()=>{await window.cgamer.openDiagnosticsFolder();await window.cgamer.openDiagnosticIssue();});
- $('openDiagnosticsFolder').addEventListener('click',()=>window.cgamer.openDiagnosticsFolder());
+ const topShotButton=$('topScreenshotButton'),topShotMenu=$('topScreenshotMenu');
+topShotButton.addEventListener('click',()=>{topShotMenu.hidden=!topShotMenu.hidden;topShotButton.setAttribute('aria-expanded',String(!topShotMenu.hidden));});
+$('topScreenshotFull').addEventListener('click',()=>{topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');$('captureDiagnosticScreenshot').click();});
+$('topScreenshotRegion').addEventListener('click',async()=>{topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');try{await startRegionScreenshot();}catch(error){$('diagnosticReportStatus').textContent=error.message||'Не удалось сделать скриншот.';toast($('diagnosticReportStatus').textContent);}});
+document.addEventListener('pointerdown',event=>{if(!topShotMenu.hidden&&!topShotMenu.contains(event.target)&&!topShotButton.contains(event.target)){topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');}});
+$('openDiagnosticsFolder').addEventListener('click',()=>window.cgamer.openDiagnosticsFolder());
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
 document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const target=$(button.dataset.dashboardAction);if(target)target.click();}));
 function syncDashboardDiagnostic(){const source=$('diagnosticResult'),target=$('dashboardDiagnosticResult');if(!source||!target)return;target.replaceChildren(...Array.from(source.childNodes,node=>node.cloneNode(true)));}
