@@ -295,8 +295,15 @@ async function startRegionScreenshot(){
  const status=$('diagnosticReportStatus'),overlay=$('screenshotRegionOverlay'),stage=$('screenshotRegionStage'),shot=$('screenshotRegionImage'),selection=$('screenshotRegionSelection'),confirm=$('confirmRegionScreenshot'),cancel=$('cancelRegionScreenshot'),ink=$('screenshotRegionInk'),pencil=$('toggleRegionPencil'),clearInk=$('clearRegionDrawing');
  status.textContent='Подготавливаю снимок текущей страницы…';
  const root=document.scrollingElement||document.documentElement;
- const candidates=[...document.querySelectorAll('.main,.page.active,.page.active *')].filter(el=>{const s=getComputedStyle(el);return /(auto|scroll)/.test(s.overflowY)&&el.scrollHeight>el.clientHeight+24;}).sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight));
- const target=candidates[0]|| (root.scrollHeight>root.clientHeight+24?root:null);
+ const canScroll=el=>{if(!el)return false;const s=getComputedStyle(el);return /(auto|scroll)/.test(s.overflowY)&&el.scrollHeight>el.clientHeight+24;};
+ const mainScroller=document.querySelector('.main');
+ const pageScroller=document.querySelector('.page.active');
+ const nestedCandidates=[...document.querySelectorAll('.page.active *')].filter(canScroll).sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight));
+ // Prefer the document/workspace scroller over nested feeds. Otherwise a long
+ // event/chat feed is scrolled while the entire page is stitched, duplicating
+ // static headers and breaking the region-selection preview.
+ const target=root.scrollHeight>root.clientHeight+24?root:
+  (canScroll(mainScroller)?mainScroller:(canScroll(pageScroller)?pageScroller:(nestedCandidates[0]||null)));
  const main=document.querySelector('.main')||document.body,topbar=document.querySelector('.main .topbar');
  const wait=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,130))));
  let dataUrl='';
@@ -336,7 +343,7 @@ async function startRegionScreenshot(){
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось собрать снимок страницы.');
    ctx.fillStyle=getComputedStyle(document.body).backgroundColor||'#0b1220';
    ctx.fillRect(0,0,canvas.width,canvas.height);
-   let previousPosition=0,coveredTo=viewH;
+   let coveredTo=viewH;
    for(let i=0;i<frames.length;i++){
     const frame=frames[i],positionPx=Math.round(frame.position*scaleY);
     if(i===0){ctx.drawImage(frame.img,left,top,width,viewH,0,0,width,viewH);continue;}
@@ -344,7 +351,7 @@ async function startRegionScreenshot(){
     const sourceY=top+overlap,drawHeight=Math.max(0,viewH-overlap);
     if(drawHeight>0)ctx.drawImage(frame.img,left,sourceY,width,drawHeight,0,coveredTo,width,drawHeight);
     coveredTo+=drawHeight;
-    previousPosition=frame.position;
+ 
    }
    dataUrl=canvas.toDataURL('image/png');
   }finally{
