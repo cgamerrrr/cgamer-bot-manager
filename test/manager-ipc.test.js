@@ -42,8 +42,10 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   const configProfiles=JSON.parse(fs.readFileSync(path.join(dir,'configuration-profiles.json'),'utf8'));
   assert.equal(configProfiles.profiles[0].name,'Стрим');assert.ok(configProfiles.profiles[0].settings);
   assert.doesNotMatch(JSON.stringify(configProfiles),/oauthEncrypted|providerKeys|secret123456|provider-secret/);
+  configProfiles.profiles[0].settings.updateChannel='beta';
+  fs.writeFileSync(path.join(dir,'configuration-profiles.json'),JSON.stringify(configProfiles));
   const appliedProfile=await call('config-profiles-apply',configProfiles.profiles[0].id);
-  assert.equal(appliedProfile.ok,true);assert.equal(appliedProfile.settings.botUsername,'demo_bot');
+  assert.equal(appliedProfile.ok,true);assert.equal(appliedProfile.settings.botUsername,'demo_bot');assert.equal(appliedProfile.settings.updateChannel,'beta');assert.equal((await call('get-initial')).update.channel,'beta');
   const deletedProfile=await call('config-profiles-delete',configProfiles.profiles[0].id);
   assert.equal(deletedProfile.ok,true);assert.equal(deletedProfile.profiles.profiles.length,0);
   assert.equal((await call('settings-backup')).ok,true);
