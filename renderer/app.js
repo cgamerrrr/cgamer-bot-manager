@@ -1008,7 +1008,7 @@ function renderLinkedChannels(channels){
   const title=document.createElement('b');title.textContent=channel.platformName+' · '+channel.handle;
   const url=document.createElement('small');url.textContent=channel.url;
   const status=document.createElement('small');
-  status.textContent=channel.status==='receiving'?'Чат подключён · '+(channel.statusMessage||'получение сообщений'):channel.status==='connecting'?'Подключение…':channel.status==='reconnecting'?'Переподключение…':channel.status==='connected'?'Подключение запущено':channel.reason||'Ссылка добавлена · подключение не запущено';
+  status.textContent=channel.status==='receiving'?'Чат подключён · '+(channel.statusMessage||'получение сообщений'):channel.status==='resolving'?'Определяем канал GoodGame…':channel.status==='connecting'?'Подключение…':channel.status==='reconnecting'?'Переподключение…':channel.status==='connected'?'Подключение запущено':channel.reason||'Ссылка добавлена · подключение не запущено';
   info.append(title,url,status);
   const actions=document.createElement('div');actions.className='linked-channel-actions';
   if(channel.connectable){
