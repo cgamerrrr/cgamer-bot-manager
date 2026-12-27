@@ -657,7 +657,7 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
    
    ||control.getAttribute('aria-label')||control.placeholder||control.id;
   if(!label||!pageName)return;
-  entries.push({label:label.replace(/\\s+/g,' ').slice(0,90),hint:'Поле раздела «'+(page.querySelector('.page-intro h2')?.textContent||pageName)+'»',keywords:[control.id,control.placeholder,control.getAttribute('aria-label')].filter(Boolean).join(' '),page:pageName,targetId:control.id,icon:'⌕'});
+  entries.push({label:label.replace(/\s+/g,' ').slice(0,90),hint:'Поле раздела «'+(page.querySelector('.page-intro h2')?.textContent||pageName)+'»',keywords:[control.id,control.placeholder,control.getAttribute('aria-label')].filter(Boolean).join(' '),page:pageName,targetId:control.id,icon:'⌕'});
  });
  let filtered=[],active=0,returnFocus=null;
  function close(){overlay.hidden=true;document.removeEventListener('keydown',onKeys);if(returnFocus?.isConnected)returnFocus.focus();}
