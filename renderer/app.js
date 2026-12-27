@@ -658,7 +658,7 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
   {label:'Запустить бота',hint:'Запустить процесс бота',keywords:'старт запуск start',action:'startBtn',icon:'▶'},
   {label:'Перезапустить бота',hint:'Перезапустить процесс бота',keywords:'рестарт перезапуск restart',action:'restartBtn',icon:'↻'},
   {label:'Остановить бота',hint:'Остановить процесс бота',keywords:'стоп остановка stop',action:'stopBtn',icon:'■'},
-  {label:'Проверить Twitch',hint:'Запустить диагностику подключения',keywords:'диагностика токен соединение twitch проверить',action:'runDiagnostic',page:'overview',icon:'✓'},
+  {label:'Глобальная диагностика',hint:'Проверить Twitch и посмотреть состояние всех интеграций',keywords:'диагностика токен соединение twitch eventsub youtube kick goodgame vk проверить',action:'runDiagnostic',page:'bot',icon:'✓'},
   {label:'Проверить обновления',hint:'Найти новую версию приложения',keywords:'обновить версия update releases',action:'checkUpdatesBtn',page:'settings',icon:'⇧'},
   {label:'Открыть папку данных',hint:'Настройки, профили и резервные копии',keywords:'папка файлы данные каталог',action:'openFolder',icon:'▣'},
   {label:'Создать резервную копию',hint:'Сохранить копию профилей зрителей',keywords:'backup бэкап резерв копия',action:'backupBtn',page:'settings',icon:'⬇'}
