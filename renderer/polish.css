@@ -889,3 +889,8 @@ button:disabled{cursor:not-allowed}
 .diagnostic-shot-item{min-width:0;margin:0;padding:8px;border:1px solid var(--border,rgba(148,163,184,.2));border-radius:10px;background:var(--surface-2,rgba(148,163,184,.06))}
 .diagnostic-shot-item img{display:block;width:100%;height:auto;max-height:260px;object-fit:contain;object-position:top;border-radius:6px;background:#111}
 .diagnostic-shot-item figcaption{padding:7px 2px 1px;color:var(--muted,#8b93a7);font-size:12px}
+
+/* Diagnostic screenshot queue controls */
+.diagnostic-shot-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.diagnostic-shot-actions .btn{min-height:32px;padding:6px 9px!important;font-size:10px!important}
+.diagnostic-shot-actions .btn:disabled{opacity:.4;cursor:not-allowed}
