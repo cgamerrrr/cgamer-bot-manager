@@ -249,6 +249,8 @@ function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBa
 function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p===target));document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'Бот и аналитика',platforms:'Интеграции',multichat:'Мультичат',admin:'Администрирование'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
  function displayDiagnosticScreenshot(result,altText='Предварительный просмотр скриншота окна'){
+ window.latestDiagnosticReportReady=false;
+ const sendButton=$('sendDiagnosticReport');if(sendButton)sendButton.disabled=true;
  window.latestDiagnosticScreenshot=true;window.latestDiagnosticMeta=result.metadata||null;
  const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
  const image=document.createElement('img');image.src=result.dataUrl;image.alt=altText;preview.append(image);
