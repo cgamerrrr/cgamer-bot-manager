@@ -292,80 +292,62 @@ $('diagnosticScreenshotPreview')?.addEventListener('click',async event=>{
  catch(error){toast(error.message||'Не удалось изменить очередь.');}
 });
 async function startRegionScreenshot(){
- const status=$('diagnosticReportStatus'),overlay=$('screenshotRegionOverlay'),stage=$('screenshotRegionStage'),shot=$('screenshotRegionImage'),selection=$('screenshotRegionSelection'),confirm=$('confirmRegionScreenshot'),cancel=$('cancelRegionScreenshot');
- status.textContent='Подготавливаю прокручиваемую страницу для выбора области…';
+ const status=$('diagnosticReportStatus'),overlay=$('screenshotRegionOverlay'),stage=$('screenshotRegionStage'),shot=$('screenshotRegionImage'),selection=$('screenshotRegionSelection'),confirm=$('confirmRegionScreenshot'),cancel=$('cancelRegionScreenshot'),ink=$('screenshotRegionInk'),pencil=$('toggleRegionPencil'),clearInk=$('clearRegionDrawing');
+ status.textContent='Подготавливаю снимок текущей страницы…';
  const root=document.scrollingElement||document.documentElement;
- const scrollable=[...document.querySelectorAll('.main,.page.active,.page.active *')]
-  .filter(el=>{const style=getComputedStyle(el);return /(auto|scroll)/.test(style.overflowY)&&el.scrollHeight>el.clientHeight+24;})
-  .sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight))[0];
- const target=root.scrollHeight>root.clientHeight+24?root:scrollable;
- const waitForPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,160))));
- let compositeDataUrl='';
+ const candidates=[...document.querySelectorAll('.main,.page.active,.page.active *')].filter(el=>{const s=getComputedStyle(el);return /(auto|scroll)/.test(s.overflowY)&&el.scrollHeight>el.clientHeight+24;}).sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight));
+ const target=candidates[0]|| (root.scrollHeight>root.clientHeight+24?root:null);
+ const main=document.querySelector('.main')||document.body,topbar=document.querySelector('.main .topbar');
+ const wait=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,130))));
+ let dataUrl='';
  if(target){
-  const original=target.scrollTop,max=Math.max(0,target.scrollHeight-target.clientHeight);
-  const positions=[0,Math.round(max/2),max],frames=[];
+  const original=target.scrollTop,max=Math.max(0,target.scrollHeight-target.clientHeight),middle=Math.round(max/2),positions=[0,middle,max],frames=[];
   try{
-   for(let i=0;i<positions.length;i++){
-    target.scrollTop=positions[i];
-    if(target===root)window.scrollTo(0,positions[i]);
-    await waitForPaint();
-    const frame=await window.cgamer.captureDiagnosticScreenshot();
-    if(!frame?.ok||!frame.dataUrl)throw Error(frame?.message||'Не удалось захватить часть страницы.');
-    frames.push(frame.dataUrl);
-    status.textContent='Готовлю прокручиваемый снимок: '+(i+1)+'/3…';
-   }
-  }finally{
-   target.scrollTop=original;
-   if(target===root)window.scrollTo(0,original);
-   await waitForPaint();
-  }
-  const images=await Promise.all(frames.map(dataUrl=>new Promise((resolve,reject)=>{
-   const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('Не удалось обработать кадр страницы.'));image.src=dataUrl;
-  })));
-  const width=images[0].naturalWidth,height=images[0].naturalHeight;
-  if(images.some(image=>image.naturalWidth!==width||image.naturalHeight!==height))throw Error('Размеры кадров страницы различаются.');
-  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height*images.length;
-  const context=canvas.getContext('2d');if(!context)throw Error('Не удалось подготовить длинное изображение страницы.');
-  images.forEach((image,index)=>context.drawImage(image,0,index*height,width,height));
-  compositeDataUrl=canvas.toDataURL('image/png');
+   for(let i=0;i<positions.length;i++){target.scrollTop=positions[i];if(target===root)window.scrollTo(0,positions[i]);await wait();const r=await window.cgamer.captureDiagnosticScreenshot();if(!r?.ok||!r.dataUrl)throw Error(r?.message||'Не удалось захватить часть страницы.');const img=new Image();img.src=r.dataUrl;await new Promise((ok,bad)=>{img.onload=ok;img.onerror=bad;});frames.push(img);status.textContent='Собираю страницу без повторов: '+(i+1)+'/3…';}
+  }finally{target.scrollTop=original;if(target===root)window.scrollTo(0,original);await wait();}
+  const first=frames[0],scaleX=first.naturalWidth/window.innerWidth,scaleY=first.naturalHeight/window.innerHeight;
+  const mr=main.getBoundingClientRect(),tr=topbar?.getBoundingClientRect(),left=Math.max(0,Math.round(mr.left*scaleX)),top=Math.max(0,Math.round((tr?tr.bottom:mr.top)*scaleY)),width=Math.min(first.naturalWidth-left,Math.round(mr.width*scaleX)),viewH=Math.min(first.naturalHeight-top,Math.round((window.innerHeight-(tr?tr.bottom:mr.top))*scaleY));
+  const step1=Math.round(middle*scaleY),step2=Math.round((max-middle)*scaleY),totalH=Math.max(viewH,step1+step2+Math.max(0,viewH-step2));
+  const canvas=document.createElement('canvas');canvas.width=Math.max(1,width);canvas.height=Math.max(1,Math.min(16000,viewH+Math.round(max*scaleY)));
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось собрать снимок страницы.');
+  const segments=[{img:frames[0],srcY:0,destY:0,h:Math.min(viewH,step1)},{img:frames[1],srcY:Math.max(0,step1),destY:step1,h:Math.min(viewH-step1,step2)},{img:frames[2],srcY:Math.max(0,step2),destY:step1+step2,h:Math.max(0,viewH-step2)}];
+  for(const seg of segments)if(seg.h>0)ctx.drawImage(seg.img,left,top+seg.srcY,width,seg.h,0,seg.destY,width,seg.h);
+  dataUrl=canvas.toDataURL('image/png');
  }else{
-  const full=await window.cgamer.captureDiagnosticScreenshot();
-  if(!full?.ok||!full.dataUrl)throw Error(full?.message||'Не удалось сделать скриншот.');
-  compositeDataUrl=full.dataUrl;
+  const r=await window.cgamer.captureDiagnosticScreenshot();if(!r?.ok||!r.dataUrl)throw Error(r?.message||'Не удалось сделать скриншот.');dataUrl=r.dataUrl;
  }
  await captureLayoutDiagnostic();
- shot.onload=null;shot.onerror=null;shot.src=compositeDataUrl;
- await new Promise((resolve,reject)=>{if(shot.complete&&shot.naturalWidth)resolve();else{shot.onload=resolve;shot.onerror=()=>reject(new Error('Не удалось открыть снимок для выбора области.'));}});
+ shot.onload=null;shot.onerror=null;shot.src=dataUrl;
+ await new Promise((ok,bad)=>{if(shot.complete&&shot.naturalWidth)ok();else{shot.onload=ok;shot.onerror=()=>bad(Error('Не удалось открыть снимок.'));}});
  overlay.hidden=false;confirm.disabled=true;selection.hidden=true;
- let start=null,current=null,pointerId=null;
+ ink.width=shot.naturalWidth;ink.height=shot.naturalHeight;ink.style.width=shot.clientWidth+'px';ink.style.height=shot.clientHeight+'px';ink.style.pointerEvents='none';
+ const inkCtx=ink.getContext('2d');inkCtx.clearRect(0,0,ink.width,ink.height);let drawing=false,last=null,pencilMode=false,start=null,current=null,pointerId=null;
  const clamp=(v,max)=>Math.max(0,Math.min(max,v));
  const point=e=>{const r=stage.getBoundingClientRect();return{x:clamp(e.clientX-r.left+stage.scrollLeft,shot.clientWidth),y:clamp(e.clientY-r.top+stage.scrollTop,shot.clientHeight)};};
- const draw=()=>{if(!start||!current)return;const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);Object.assign(selection.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});selection.hidden=false;confirm.disabled=w<8||h<8;};
- const down=e=>{if(e.button!==0||overlay.hidden)return;e.preventDefault();pointerId=e.pointerId;start=point(e);current=start;draw();};
- const move=e=>{if(pointerId===null||e.pointerId!==pointerId)return;current=point(e);draw();};
- const up=e=>{if(pointerId===null||e.pointerId!==pointerId)return;current=point(e);draw();pointerId=null;};
+ const inkPoint=e=>{const p=point(e);return{x:p.x*(ink.width/shot.clientWidth),y:p.y*(ink.height/shot.clientHeight)};};
+ const drawSelection=()=>{if(!start||!current)return;const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);Object.assign(selection.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});selection.hidden=false;confirm.disabled=w<8||h<8;};
+ const down=e=>{if(e.button!==0||overlay.hidden||pencilMode)return;e.preventDefault();pointerId=e.pointerId;start=point(e);current=start;drawSelection();};
+ const move=e=>{if(pointerId===null||e.pointerId!==pointerId)return;current=point(e);drawSelection();};
+ const up=e=>{if(pointerId===null||e.pointerId!==pointerId)return;current=point(e);drawSelection();pointerId=null;};
+ const inkDown=e=>{if(!pencilMode||e.button!==0)return;e.preventDefault();drawing=true;last=inkPoint(e);inkCtx.beginPath();inkCtx.moveTo(last.x,last.y);};
+ const inkMove=e=>{if(!drawing||!pencilMode)return;const p=inkPoint(e);inkCtx.strokeStyle='#ff4d5e';inkCtx.lineWidth=Math.max(4,ink.width/450);inkCtx.lineCap='round';inkCtx.lineJoin='round';inkCtx.lineTo(p.x,p.y);inkCtx.stroke();last=p;};
+ const inkUp=()=>{drawing=false;last=null;};
+ const togglePencil=()=>{pencilMode=!pencilMode;ink.style.pointerEvents=pencilMode?'auto':'none';ink.style.cursor=pencilMode?'crosshair':'default';pencil?.classList.toggle('active',pencilMode);if(pencil)pencil.textContent=pencilMode?'✓ Рисование включено':'✎ Карандаш';stage.style.cursor=pencilMode?'crosshair':'crosshair';status.textContent=pencilMode?'Рисуй красным по снимку. Нажми «Карандаш» ещё раз, чтобы выделить область.':'Теперь можно выделить область снимка.';};
+ const clearDrawing=()=>{inkCtx.clearRect(0,0,ink.width,ink.height);status.textContent='Пометки очищены.';};
  const key=e=>{if(e.key==='Escape'){e.preventDefault();cleanup();status.textContent='Выбор области отменён.';}};
- const cleanup=()=>{stage.removeEventListener('pointerdown',down);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);window.removeEventListener('keydown',key);cancel.onclick=null;confirm.onclick=null;overlay.hidden=true;};
- stage.addEventListener('pointerdown',down);window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);window.addEventListener('keydown',key);
- status.textContent='Прокручивай снимок колёсиком мыши до нужного места, затем выдели область. Esc — отмена.';
+ const cleanup=()=>{stage.removeEventListener('pointerdown',down);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);ink.removeEventListener('pointerdown',inkDown);window.removeEventListener('pointermove',inkMove);window.removeEventListener('pointerup',inkUp);window.removeEventListener('keydown',key);cancel.onclick=null;confirm.onclick=null;if(pencil)pencil.onclick=null;if(clearInk)clearInk.onclick=null;overlay.hidden=true;};
+ stage.addEventListener('pointerdown',down);window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);ink.addEventListener('pointerdown',inkDown);window.addEventListener('pointermove',inkMove);window.addEventListener('pointerup',inkUp);window.addEventListener('keydown',key);
+ if(pencil)pencil.onclick=togglePencil;if(clearInk)clearInk.onclick=clearDrawing;
+ status.textContent='Прокручивай страницу внутри снимка. Можно включить карандаш и отметить проблему.';
  cancel.onclick=()=>{cleanup();status.textContent='Выбор области отменён.';};
- confirm.onclick=async()=>{
-  if(!start||!current||confirm.disabled)return;
-  confirm.disabled=true;status.textContent='Обрезаю и сохраняю выделенную область…';
-  try{
-   const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y);
-   const scaleX=shot.naturalWidth/shot.clientWidth,scaleY=shot.naturalHeight/shot.clientHeight;
-   const sx=Math.max(0,Math.min(shot.naturalWidth-1,Math.floor(x*scaleX))),sy=Math.max(0,Math.min(shot.naturalHeight-1,Math.floor(y*scaleY)));
-   const sw=Math.max(1,Math.min(shot.naturalWidth-sx,Math.round(w*scaleX))),sh=Math.max(1,Math.min(shot.naturalHeight-sy,Math.round(h*scaleY)));
-   const canvas=document.createElement('canvas');canvas.width=sw;canvas.height=sh;
-   const context=canvas.getContext('2d');if(!context)throw Error('Не удалось создать область изображения.');
-   context.drawImage(shot,sx,sy,sw,sh,0,0,sw,sh);
-   const result=await window.cgamer.saveDiagnosticScreenshotCrop(canvas.toDataURL('image/png'));
-   if(!result?.ok)throw Error(result?.message||'Не удалось сохранить выделенную область.');
-   cleanup();displayDiagnosticScreenshot(result,'Предварительный просмотр выделенной области');showPage('admin');
-   status.textContent='Выделенная область сохранена. Проверь предпросмотр и сведения.';
-  }catch(error){status.textContent=error.message||'Не удалось обрезать скриншот.';toast(status.textContent);confirm.disabled=false;}
- };
+ confirm.onclick=async()=>{if(!start||!current||confirm.disabled)return;confirm.disabled=true;status.textContent='Сохраняю выделенную область…';try{
+  const x=Math.min(start.x,current.x),y=Math.min(start.y,current.y),w=Math.abs(current.x-start.x),h=Math.abs(current.y-start.y),scaleX=shot.naturalWidth/shot.clientWidth,scaleY=shot.naturalHeight/shot.clientHeight;
+  const sx=Math.max(0,Math.min(shot.naturalWidth-1,Math.floor(x*scaleX))),sy=Math.max(0,Math.min(shot.naturalHeight-1,Math.floor(y*scaleY))),sw=Math.max(1,Math.min(shot.naturalWidth-sx,Math.round(w*scaleX))),sh=Math.max(1,Math.min(shot.naturalHeight-sy,Math.round(h*scaleY)));
+  const source=document.createElement('canvas');source.width=shot.naturalWidth;source.height=shot.naturalHeight;const sourceCtx=source.getContext('2d');sourceCtx.drawImage(shot,0,0);sourceCtx.drawImage(ink,0,0);
+  const crop=document.createElement('canvas');crop.width=sw;crop.height=sh;const cropCtx=crop.getContext('2d');cropCtx.drawImage(source,sx,sy,sw,sh,0,0,sw,sh);
+  const result=await window.cgamer.saveDiagnosticScreenshotCrop(crop.toDataURL('image/png'));if(!result?.ok)throw Error(result?.message||'Не удалось сохранить область.');
+  cleanup();displayDiagnosticScreenshot(result,'Выделенная область с пометками');showPage('admin');status.textContent='Область с пометками сохранена. Проверь предпросмотр перед отправкой.';
+ }catch(error){status.textContent=error.message||'Не удалось сохранить область.';toast(status.textContent);confirm.disabled=false;}};
 }
 $('captureDiagnosticScreenshot').addEventListener('click',async()=>{
   const button=$('captureDiagnosticScreenshot'),status=$('diagnosticReportStatus');
@@ -703,39 +685,28 @@ function aggregateMonthlyStats(rows){
  return Object.entries(grouped).sort(([a],[b])=>a.localeCompare(b)).slice(-12);
 }
 function renderMonthlyStats(rows){
- const entries=aggregateMonthlyStats(rows),target=$('monthlyStats'),charts=$('monthlyAnalyticsCharts');
+ const entries=aggregateMonthlyStats(rows).slice().reverse(),target=$('monthlyStats'),charts=$('monthlyAnalyticsCharts');
  if(!entries.length){target.textContent='Месячная сводка появится после получения статистики.';charts.textContent='Месячные графики появятся после накопления статистики.';return;}
- const columns=[['days','Дней со статистикой'],['messages','Сообщения'],['commands','Команды'],['translations','Переводы'],['participantsPeak','Пик участников/день'],['follows','Follows'],['subscriptions','Подписки'],['giftedSubscriptions','Подарочные'],['bits','Bits'],['raids','Рейды']];
- const table=document.createElement('table');table.className='data-table stats-data-table monthly-stats-table';
- const head=document.createElement('thead'),headRow=document.createElement('tr');
- for(const [index,label] of ['Месяц',...columns.map(([,label])=>label)].entries()){const th=document.createElement('th');th.scope='col';th.textContent=label;if(index===0)th.className='stats-sticky-col';headRow.append(th);}head.append(headRow);table.append(head);
- const body=document.createElement('tbody');
- for(const [month,values] of entries.slice().reverse()){
-  const row=document.createElement('tr'),date=document.createElement('th');date.scope='row';date.className='stats-sticky-col stats-date-cell';date.textContent=new Date(month+'-01T00:00:00Z').toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});row.append(date);
-  for(const [key] of columns){const cell=document.createElement('td');cell.textContent=Number(values[key]||0).toLocaleString('ru-RU');cell.className='stats-number-cell';row.append(cell);}body.append(row);
- }
- table.append(body);
- const wrapper=document.createElement('div');wrapper.className='stats-table-wrap';wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','Сводка статистики по месяцам');wrapper.tabIndex=0;wrapper.append(table);target.replaceChildren(wrapper);
+ const format=month=>new Date(month+'-01T00:00:00Z').toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
+ const groups=[
+  {title:'Активность и аудитория',description:'Дни со статистикой, сообщения, команды и пик участников.',columns:[['days','Дней со статистикой'],['messages','Сообщения'],['commands','Команды'],['translations','Переводы'],['participantsPeak','Пик участников/день']]},
+  {title:'Подписки и поддержка',description:'Новые Follows, подписки, подарки, Bits и рейды.',columns:[['follows','Follows'],['subscriptions','Подписки'],['giftedSubscriptions','Подарочные'],['bits','Bits'],['raids','Рейды']]}
+ ];
+ target.replaceChildren(...groups.map(group=>renderGroupedStatsTable(group.title,group.description,entries.map(([month,v])=>[format(month),v]),group.columns,'monthly-stats-table')));
  const chartSpecs=[['messages','Сообщения за месяц'],['commands','Команды за месяц'],['bits','Bits за месяц'],['subscriptions','Подписки за месяц']];
- charts.replaceChildren(...chartSpecs.map(([key,label])=>{
-  const card=document.createElement('section');card.className='analytics-card';const heading=document.createElement('h4');heading.textContent=label;const chart=document.createElement('div');chart.className='analytics-bars';const max=Math.max(1,...entries.map(([,value])=>Number(value[key])||0));
-  for(const [month,values] of entries){const column=document.createElement('div');column.className='analytics-column';const value=Number(values[key])||0;const bar=document.createElement('div');bar.className='analytics-bar '+key;bar.style.height=Math.max(3,Math.round(value/max*100))+'%';bar.title=month+': '+value.toLocaleString('ru-RU');const number=document.createElement('small');number.textContent=value.toLocaleString('ru-RU');const date=document.createElement('span');date.textContent=month.slice(2);column.append(number,bar,date);chart.append(column);}
-  card.append(heading,chart);return card;
- }));
+ charts.replaceChildren(...chartSpecs.map(([key,label])=>{const card=document.createElement('section');card.className='analytics-card';const heading=document.createElement('h4');heading.textContent=label;const chart=document.createElement('div');chart.className='analytics-bars';const max=Math.max(1,...entries.map(([,v])=>Number(v[key])||0));for(const [month,values] of entries){const column=document.createElement('div');column.className='analytics-column';const value=Number(values[key])||0;const bar=document.createElement('div');bar.className='analytics-bar '+key;bar.style.height=Math.max(3,Math.round(value/max*100))+'%';bar.title=month+': '+value.toLocaleString('ru-RU');const number=document.createElement('small');number.textContent=value.toLocaleString('ru-RU');const date=document.createElement('span');date.textContent=month.slice(2);column.append(number,bar,date);chart.append(column);}card.append(heading,chart);return card;}));
 }
 function renderDailyStats(rows){
- dailyStatsData=rows&&typeof rows==='object'?rows:{};
- renderAnalyticsCharts(dailyStatsData);renderMonthlyStats(dailyStatsData);
+ dailyStatsData=rows&&typeof rows==='object'?rows:{};renderAnalyticsCharts(dailyStatsData);renderMonthlyStats(dailyStatsData);
  const target=$('dailyStats');if(!target)return;const entries=Object.entries(dailyStatsData).sort(([a],[b])=>b.localeCompare(a));
  if(!entries.length){target.textContent='История появится после получения статистики от бота.';return;}
- const columns=[['messages','Сообщения'],['participants','Участники'],['commands','Команды'],['translations','Переводы'],['follows','Новые Follows'],['subscriptions','Новые подписки'],['resubscriptions','Продления'],['giftedSubscriptions','Подарочные подписки'],['giftBombs','Gift bombs'],['cheers','Cheer'],['bits','Bits'],['raids','Рейды'],['raidViewers','Зрители рейдов']];
- const table=document.createElement('table');table.className='data-table stats-data-table daily-stats-table';
- const head=document.createElement('thead'),headRow=document.createElement('tr');
- for(const [index,label] of ['Дата',...columns.map(([,label])=>label)].entries()){const th=document.createElement('th');th.scope='col';th.textContent=label;if(index===0)th.className='stats-sticky-col';headRow.append(th);}head.append(headRow);table.append(head);
- const body=document.createElement('tbody');
- for(const [day,values] of entries){const row=document.createElement('tr');const date=document.createElement('th');date.scope='row';date.className='stats-sticky-col stats-date-cell';date.textContent=new Date(day+'T00:00:00').toLocaleDateString('ru-RU',{day:'2-digit',month:'short',year:'numeric'});row.append(date);for(const [key] of columns){const cell=document.createElement('td');cell.textContent=Number(values[key]||0).toLocaleString('ru-RU');cell.className='stats-number-cell';row.append(cell);}body.append(row);}
- table.append(body);
- const wrapper=document.createElement('div');wrapper.className='stats-table-wrap';wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','Ежедневная история статистики');wrapper.tabIndex=0;wrapper.append(table);target.replaceChildren(wrapper);
+ const format=day=>new Date(day+'T00:00:00').toLocaleDateString('ru-RU',{day:'2-digit',month:'short',year:'numeric'});
+ const groups=[
+  {title:'Активность чата',description:'Основные показатели общения и работы бота.',columns:[['messages','Сообщения'],['participants','Участники'],['commands','Команды'],['translations','Переводы']]},
+  {title:'Аудитория и подписки',description:'Новые зрители, подписки и подарки.',columns:[['follows','Новые Follows'],['subscriptions','Новые подписки'],['resubscriptions','Продления'],['giftedSubscriptions','Подарочные подписки'],['giftBombs','Gift bombs']]},
+  {title:'Поддержка канала',description:'Cheer, Bits и рейдовая активность.',columns:[['cheers','Cheer'],['bits','Bits'],['raids','Рейды'],['raidViewers','Зрители рейдов']]}
+ ];
+ target.replaceChildren(...groups.map(group=>renderGroupedStatsTable(group.title,group.description,entries.map(([day,v])=>[format(day),v]),group.columns,'daily-stats-table')));
 }
 $('exportStats').onclick=async()=>{try{const r=await window.cgamer.exportStats();toast(r.message);}catch{toast('Не удалось экспортировать статистику.');}};
 function renderFaults(rows){const el=$('faultHistory');if(!rows?.length){el.textContent='Нет сохранённых сбоев.';return;}el.replaceChildren(...rows.slice().reverse().map(r=>{const row=document.createElement('div');row.className='fault-row';const time=document.createElement('span');time.textContent=new Date(r.time).toLocaleString('ru-RU');const name=document.createElement('b');name.textContent=({crash:'Аварийное завершение',disconnected:'Разрыв соединения','auth-error':'Ошибка авторизации'})[r.kind]||'Сбой';row.append(name,time);return row;}));}
