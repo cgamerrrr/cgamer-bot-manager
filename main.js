@@ -912,12 +912,23 @@ safeHandle('diagnostics-folder-open',()=>{
  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});return shell.openPath(folder);
 });
 safeHandle('diagnostic-issue-open',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-ui-diagnostics/issues/new?template=ui-diagnostic.yml'));
+function diagnosticGitHubOperation(operation){
+ return Promise.resolve().then(operation).catch(error=>{
+  const status=Number(error?.response?.status||0);
+  const message=status===404?'Не найден приватный cgamer-ui-diagnostics или у аккаунта нет доступа к нему.':
+   status===401?'GitHub отклонил авторизацию. Подключи аккаунт заново.':
+   status===403?'GitHub запретил запись. Проверь разрешение repo и права записи в репозиторий.':
+   String(error?.message||'Не удалось выполнить операцию GitHub.').slice(0,240);
+  log('warn','GitHub диагностика: '+message);
+  return {ok:false,message};
+ });
+}
 safeHandle('diagnostic-github-state',()=>diagnosticGitHub.state());
-safeHandle('diagnostic-github-start',(_event,clientId)=>diagnosticGitHub.startDeviceFlow(clientId));
-safeHandle('diagnostic-github-poll',()=>diagnosticGitHub.pollDeviceFlow());
+safeHandle('diagnostic-github-start',(_event,clientId)=>diagnosticGitHubOperation(()=>diagnosticGitHub.startDeviceFlow(clientId)));
+safeHandle('diagnostic-github-poll',()=>diagnosticGitHubOperation(()=>diagnosticGitHub.pollDeviceFlow()));
 safeHandle('diagnostic-github-open-auth',()=>diagnosticGitHub.openAuthorizationPage('https://github.com/login/device'));
 safeHandle('diagnostic-github-disconnect',()=>diagnosticGitHub.disconnect());
-safeHandle('diagnostic-github-send',async(_event,description)=>{
+safeHandle('diagnostic-github-send',async(_event,description)=>diagnosticGitHubOperation(async()=>{
  if(!lastDiagnosticScreenshotPath||!fs.existsSync(lastDiagnosticScreenshotPath))return {ok:false,message:'Сначала сделай скриншот приложения.'};
  const base=path.join(path.dirname(lastDiagnosticScreenshotPath),path.parse(lastDiagnosticScreenshotPath).name);
  const reportPath=base+'.md',jsonPath=base+'.json';
@@ -925,7 +936,7 @@ safeHandle('diagnostic-github-send',async(_event,description)=>{
  const result=await diagnosticGitHub.sendDiagnostic({screenshotPath:lastDiagnosticScreenshotPath,reportPath,jsonPath,layoutPath:lastDiagnosticLayoutPath,description:String(description||''),appVersion:app.getVersion()});
  log('info','Диагностика интерфейса отправлена в приватный GitHub-репозиторий. Обращение #'+result.issueNumber+'.');
  return result;
-});
+}));
 
 const primary=app.requestSingleInstanceLock();
 if(!primary)app.quit();
