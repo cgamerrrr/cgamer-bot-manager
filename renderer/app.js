@@ -260,6 +260,42 @@ function rowEditor(type,row={}){
  const remove=document.createElement('button');remove.className='btn secondary';remove.type='button';remove.textContent='Удалить';remove.onclick=()=>el.remove();el.append(remove);return el;
 }
 function readRows(id){return Array.from($(id).children,row=>Object.fromEntries(Array.from(row.querySelectorAll('[data-field]'),el=>[el.dataset.field,el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value])));}
+let scheduleRows=[];
+function readSchedules(){return scheduleRows.map(row=>({...row,days:[...row.days]}));}
+function renderSchedules(rows){
+ scheduleRows=Array.isArray(rows)?rows.map(row=>({id:String(row.id),action:row.action==='stop'?'stop':'start',time:/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(row.time)?row.time:'09:00',days:Array.isArray(row.days)?[...row.days]:[],enabled:row.enabled===true,lastRun:String(row.lastRun||'')})):[];
+ const target=$('scheduleList');
+ if(!scheduleRows.length){target.replaceChildren(Object.assign(document.createElement('div'),{className:'empty',textContent:'Расписаний пока нет.'}));return;}
+ const dayNames=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+ target.replaceChildren(...scheduleRows.map(row=>{
+  const item=document.createElement('div');item.className='editor-row schedule-row';item.dataset.scheduleId=row.id;
+  const copy=document.createElement('div');copy.className='schedule-copy';
+  const title=document.createElement('b');title.textContent=(row.action==='start'?'Запуск':'Остановка')+' · '+row.time;
+  const days=document.createElement('small');days.textContent=row.days.slice().sort((a,b)=>a-b).map(day=>dayNames[day]).join(', ')+' · '+(row.lastRun?'последнее выполнение '+row.lastRun:'ещё не выполнялось');
+  copy.append(title,days);
+  const enabledLabel=document.createElement('label');enabledLabel.className='check';const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=row.enabled;enabled.dataset.scheduleEnabled=row.id;const enabledText=document.createElement('span');enabledText.textContent='Вкл.';enabledLabel.append(enabled,enabledText);
+  const remove=document.createElement('button');remove.type='button';remove.className='btn secondary';remove.textContent='Удалить';remove.dataset.scheduleRemove=row.id;
+  item.append(copy,enabledLabel,remove);return item;
+ }));
+}
+$('addSchedule').addEventListener('click',()=>{
+ if(scheduleRows.length>=30)return toast('Достигнут лимит расписаний (30).');
+ const days=Array.from($('scheduleDays').querySelectorAll('input:checked'),input=>Number(input.value));
+ if(!days.length){$('scheduleStatus').textContent='Выбери хотя бы один день недели.';return;}
+ const time=$('scheduleTime').value;if(!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time)){$('scheduleStatus').textContent='Укажи корректное время.';return;}
+ scheduleRows.push({id:'schedule-'+Date.now().toString(36),action:$('scheduleAction').value==='stop'?'stop':'start',time,days,enabled:true,lastRun:''});
+ renderSchedules(scheduleRows);$('scheduleStatus').textContent='Расписание добавлено. Нажми «Сохранить автоматизацию», чтобы сохранить его.';
+});
+$('scheduleList').addEventListener('change',event=>{
+ const id=event.target.dataset.scheduleEnabled;if(!id)return;
+ const row=scheduleRows.find(item=>item.id===id);if(row)row.enabled=event.target.checked;
+ $('scheduleStatus').textContent='Изменение готово к сохранению.';
+});
+$('scheduleList').addEventListener('click',event=>{
+ const id=event.target.dataset.scheduleRemove;if(!id)return;
+ scheduleRows=scheduleRows.filter(row=>row.id!==id);renderSchedules(scheduleRows);$('scheduleStatus').textContent='Расписание удалено из черновика. Сохрани автоматизацию.';
+});
+
 function addRow(id,type,max){if($(id).children.length>=max)return toast('Достигнут лимит записей.');$(id).append(rowEditor(type));}
 $('addCustom').onclick=()=>addRow('customCommands','command',50);
 $('addTimer').onclick=()=>addRow('timers','timer',10);
@@ -273,6 +309,7 @@ function populateExtra(s){
  $('customCommands').replaceChildren(...(s.customCommands||[]).map(x=>rowEditor('command',x)));
  $('timers').replaceChildren(...(s.timers||[]).map(x=>rowEditor('timer',x)));
  $('eventRules').replaceChildren(...(s.eventRules||[]).map(x=>rowEditor('event',x)));
+ renderSchedules(s.schedules||[]);
  document.documentElement.dataset.theme=s.theme||'dark';
 }
 async function saveAppearance(){document.documentElement.dataset.theme=$('theme').value;if(!ready)return;try{const r=await window.cgamer.saveAppearance({theme:$('theme').value,zoom:Number($('zoom').value)});if(!r.ok)toast(r.message);}catch{toast('Не удалось сохранить внешний вид.');}}
@@ -455,6 +492,7 @@ $('saveSettings').addEventListener('click', async () => {
   const input = {
     commandsEnabled:quickValues.commandsEnabled,timersEnabled:quickValues.timersEnabled,
     customCommands:readRows('customCommands'),timers:readRows('timers'),eventRules:readRows('eventRules'),
+    schedules:readSchedules(),
     commandRoles:Object.fromEntries(Array.from(document.querySelectorAll('[data-role]'),x=>[x.dataset.role,x.value])),
     antiSpam:$('antiSpam').checked,ignoreLinks:$('ignoreLinks').checked,wordFilterEnabled:$('wordFilterEnabled').checked,blockedWords:$('blockedWords').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),greetEnabled:$('greetEnabled').checked,greetText:$('greetText').value,
     translationToChat:$('translationToChat').checked,translationMinLength:Number($('translationMinLength').value),translationIgnoredUsers:$('translationIgnoredUsers').value.split(',').map(x=>x.trim()),
