@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   onPlatformChatClear: cb=>ipcRenderer.on('platform-chat-clear',(_e,v)=>cb(v)),
   onTwitchSignedOut: cb=>ipcRenderer.on('twitch-signed-out',()=>cb()),
   quickSettings: value=>ipcRenderer.invoke('quick-settings',value),
+  saveCommandModules: disabled=>ipcRenderer.invoke('command-modules-save',disabled),
   twitchDiagnostic: ()=>ipcRenderer.invoke('twitch-diagnostic'),
   settingsBackup: ()=>ipcRenderer.invoke('settings-backup'),
   initial: () => ipcRenderer.invoke('get-initial'),
