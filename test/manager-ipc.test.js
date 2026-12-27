@@ -37,7 +37,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
  };
  try{
   require('../main');
-  const listenersImmediatelyAfterRequire={events:app.eventNames().map(String),beforeQuit:app.listenerCount('before-quit'),secondInstance:app.listenerCount('second-instance'),singleInstanceLockCalls};
+  listenersImmediatelyAfterRequire={events:app.eventNames().map(String),beforeQuit:app.listenerCount('before-quit'),secondInstance:app.listenerCount('second-instance'),singleInstanceLockCalls};
   await new Promise(r=>setImmediate(r));
   const readyDeadline=Date.now()+5000;
   const findMainShutdownHandler=()=>app.listeners('before-quit').find(listener=>{const source=Function.prototype.toString.call(listener);return source.includes('quitReady')&&source.includes('stopAndWait');});
