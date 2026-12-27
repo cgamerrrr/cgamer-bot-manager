@@ -862,3 +862,22 @@ button:disabled{cursor:not-allowed}
 .manager-event-unread{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;border:1px solid rgba(50,207,255,.28);background:rgba(50,207,255,.10);color:var(--ui-accent);font-size:10px;font-weight:700;letter-spacing:.02em}
 #managerEventUnreadCount{font-variant-numeric:tabular-nums}
 #managerEventMarkAllRead:disabled{opacity:.48;cursor:not-allowed}
+
+
+/* v1.27 — readable daily and monthly analytics tables */
+.stats-table-wrap{width:100%;max-width:100%;overflow:auto;overscroll-behavior-x:contain;border:1px solid var(--line);border-radius:14px;background:var(--panel);scrollbar-width:thin;scrollbar-color:var(--purple) transparent}
+.stats-table-wrap:focus-visible{outline:2px solid var(--purple);outline-offset:3px}
+.stats-data-table{width:100%;min-width:1180px;border-collapse:separate;border-spacing:0;font-size:12px;font-variant-numeric:tabular-nums}
+.stats-data-table th,.stats-data-table td{padding:13px 14px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+.stats-data-table thead th{position:sticky;top:0;z-index:2;background:var(--panel2);color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.035em;text-transform:uppercase}
+.stats-data-table tbody tr:last-child th,.stats-data-table tbody tr:last-child td{border-bottom:0}
+.stats-data-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--panel2) 48%,transparent)}
+.stats-data-table tbody tr:hover{background:color-mix(in srgb,var(--purple) 9%,var(--panel))}
+.stats-data-table .stats-sticky-col{position:sticky;left:0;z-index:1;min-width:142px;text-align:left;font-weight:700;background:var(--panel)}
+.stats-data-table thead .stats-sticky-col{z-index:3;background:var(--panel2)}
+.stats-data-table tbody tr:nth-child(even) .stats-sticky-col{background:var(--panel2)}
+.stats-data-table .stats-date-cell{color:var(--text);text-transform:capitalize}
+.stats-data-table .stats-number-cell{color:var(--text)}
+.stats-data-table.monthly-stats-table{min-width:1050px}
+.stats-data-table.monthly-stats-table .stats-sticky-col{min-width:170px}
+@media(max-width:700px){.stats-data-table th,.stats-data-table td{padding:11px 12px}.stats-data-table .stats-sticky-col{min-width:125px}}
