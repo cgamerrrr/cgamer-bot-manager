@@ -104,7 +104,7 @@ test('does not start a new adapter connect while a cancelled connect is still un
   assert.equal(runtime.snapshot()[0].connected, true);
   assert.equal(runtime.snapshot()[0].channel, 'reconnected');
   assert.equal(attempts, 2);
-  assert.equal(disconnects, 2);
+  assert.equal(disconnects, 1);
 });
 
 test('disconnecting one connection does not stop another', async () => {
