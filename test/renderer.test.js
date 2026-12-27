@@ -64,3 +64,14 @@ test('platform dashboard and multichat: account actions, filters, text-safe rend
   $('platformFilter').value='all';$('platformFilter').dispatchEvent(new w.Event('change'));assert.doesNotMatch($('multiChatFeed').textContent,/hello/);
  }finally{w.close();}
 });
+
+
+test('responsive UI stylesheet keeps desktop and compact layouts constrained',()=>{
+ const css=fs.readFileSync(path.join(dir,'polish.css'),'utf8');
+ assert.match(css,/grid-template-columns:\s*264px\s+minmax\(0,1fr\)/);
+ assert.match(css,/@media\s*\(max-width:\s*820px\)/);
+ assert.match(css,/@media\s*\(max-width:\s*600px\)/);
+ assert.match(css,/overscroll-behavior-x:\s*contain/);
+ assert.match(css,/button:focus-visible/);
+ assert.match(css,/grid-template-columns:\s*minmax\(0,1fr\)/);
+});
