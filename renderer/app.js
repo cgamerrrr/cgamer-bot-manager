@@ -263,7 +263,7 @@ function readRows(id){return Array.from($(id).children,row=>Object.fromEntries(A
 let scheduleRows=[];
 function readSchedules(){return scheduleRows.map(row=>({...row,days:[...row.days]}));}
 function renderSchedules(rows){
- scheduleRows=Array.isArray(rows)?rows.map(row=>({id:String(row.id),action:row.action==='stop'?'stop':'start',time:/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(row.time)?row.time:'09:00',days:Array.isArray(row.days)?[...row.days]:[],enabled:row.enabled===true,lastRun:String(row.lastRun||'')})):[];
+ scheduleRows=Array.isArray(rows)?rows.map(row=>({id:String(row.id),action:row.action==='stop'?'stop':'start',time:/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.time)?row.time:'09:00',days:Array.isArray(row.days)?[...row.days]:[],enabled:row.enabled===true,lastRun:String(row.lastRun||'')})):[];
  const target=$('scheduleList');
  if(!scheduleRows.length){target.replaceChildren(Object.assign(document.createElement('div'),{className:'empty',textContent:'Расписаний пока нет.'}));return;}
  const dayNames=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
@@ -282,7 +282,7 @@ $('addSchedule').addEventListener('click',()=>{
  if(scheduleRows.length>=30)return toast('Достигнут лимит расписаний (30).');
  const days=Array.from($('scheduleDays').querySelectorAll('input:checked'),input=>Number(input.value));
  if(!days.length){$('scheduleStatus').textContent='Выбери хотя бы один день недели.';return;}
- const time=$('scheduleTime').value;if(!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time)){$('scheduleStatus').textContent='Укажи корректное время.';return;}
+ const time=$('scheduleTime').value;if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)){$('scheduleStatus').textContent='Укажи корректное время.';return;}
  scheduleRows.push({id:'schedule-'+Date.now().toString(36),action:$('scheduleAction').value==='stop'?'stop':'start',time,days,enabled:true,lastRun:''});
  renderSchedules(scheduleRows);$('scheduleStatus').textContent='Расписание добавлено. Нажми «Сохранить автоматизацию», чтобы сохранить его.';
 });
