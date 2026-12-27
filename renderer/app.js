@@ -336,7 +336,7 @@ function aggregateMonthlyStats(rows){
  const additive=['messages','commands','translations','follows','subscriptions','resubscriptions','giftedSubscriptions','giftBombs','cheers','bits','raids','raidViewers'];
  const grouped={};
  for(const [day,values] of Object.entries(rows||{})){
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))continue;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))continue;
   const month=day.slice(0,7),entry=grouped[month]||(grouped[month]={days:0,participantsPeak:0});
   entry.days++;
   for(const key of additive){const value=Number(values?.[key]);if(Number.isFinite(value)&&value>=0)entry[key]=(entry[key]||0)+value;}
