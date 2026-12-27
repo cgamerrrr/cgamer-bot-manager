@@ -31,6 +31,17 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
    $('managerEventCategory').value='all';$('managerEventCategory').dispatchEvent(new w.Event('change'));
   assert.match($('managerEventFeed').textContent,/connected/);
   $('clearManagerEvents').click();assert.match($('managerEventFeed').textContent,/Нет событий/);
+  managerEventCb({id:4,type:'connection.changed',time:'2026-12-25T08:02:00.000Z',payload:{state:'disconnected'}});
+  assert.equal($('managerEventUnreadCount').textContent,'Непрочитано: 1');
+  $('managerEventUnreadOnly').checked=true;$('managerEventUnreadOnly').dispatchEvent(new w.Event('change'));
+  assert.match($('managerEventFeed').textContent,/disconnected/);
+  $('managerEventFeed').querySelector('[data-event-id="4"]').click();
+  assert.equal($('managerEventUnreadCount').textContent,'Непрочитано: 0');
+  assert.match($('managerEventFeed').textContent,/Нет событий/);
+  $('managerEventUnreadOnly').checked=false;$('managerEventUnreadOnly').dispatchEvent(new w.Event('change'));
+  managerEventCb({id:5,type:'twitch.follow',time:'2026-12-25T08:03:00.000Z',payload:{username:'newviewer'}});
+  $('managerEventMarkAllRead').click();assert.equal($('managerEventUnreadCount').textContent,'Непрочитано: 0');
+
   $('quickTranslationEnabled').click();await wait();
   assert.equal(patches.length,1);assert.equal(patches[0].translationEnabled,true);assert.equal($('translationEnabled').checked,true);assert.match($('translationStatus').textContent,/включён/);
   $('quickCommandsEnabled').click();await wait();assert.equal(patches[1].commandsEnabled,false);
