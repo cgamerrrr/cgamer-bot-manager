@@ -144,11 +144,30 @@ function renderViewerAnalytics(data){
  const summary=data&&typeof data==='object'?data:{};
  const overview=document.createElement('p');overview.className='analytics-summary';overview.textContent='Участников в истории: '+Number(summary.trackedViewers||0).toLocaleString('ru-RU')+' · активны за 7 дней: '+Number(summary.activeLast7Days||0).toLocaleString('ru-RU')+' · сообщений всего: '+Number(summary.totalMessages||0).toLocaleString('ru-RU');
  const rows=Array.isArray(summary.topViewers)?summary.topViewers:[];
- if(!rows.length){target.replaceChildren(overview,Object.assign(document.createElement('div'),{className:'empty',textContent:'Рейтинг появится после сообщений зрителей.'}));return;}
- const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');
- for(const label of ['Зритель','Сообщения за 7 дней','Всего сообщений','Последняя активность']){const th=document.createElement('th');th.textContent=label;head.append(th);}table.append(head);
- for(const viewer of rows){const row=document.createElement('tr');for(const value of [viewer.username,Number(viewer.last7Days||0).toLocaleString('ru-RU'),Number(viewer.totalMessages||0).toLocaleString('ru-RU'),viewer.lastSeen?new Date(viewer.lastSeen).toLocaleString('ru-RU'):'—']){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}table.append(row);}
- const wrapper=document.createElement('div');wrapper.style.overflowX='auto';wrapper.append(table);target.replaceChildren(overview,wrapper);
+ const tools=document.createElement('div');tools.className='viewer-tools';
+ const search=document.createElement('input');search.type='search';search.placeholder='Найти зрителя…';search.setAttribute('aria-label','Поиск зрителя в рейтинге');
+ const exportButton=document.createElement('button');exportButton.type='button';exportButton.className='btn secondary';exportButton.textContent='Экспорт CSV';
+ tools.append(search,exportButton);
+ const filteredRows=()=>rows.filter(viewer=>String(viewer.username||'').toLocaleLowerCase('ru').includes(search.value.trim().toLocaleLowerCase('ru')));
+ function csvEscape(value){return '"'+String(value??'').replace(/"/g,'""')+'"';}
+ function exportRows(){
+  const visible=filteredRows();
+  const lines=[['Зритель','Сообщения за 7 дней','Всего сообщений','Последняя активность'],...visible.map(viewer=>[viewer.username,Number(viewer.last7Days||0),Number(viewer.totalMessages||0),viewer.lastSeen?new Date(viewer.lastSeen).toISOString():''])];
+  const csv='\\ufeff'+lines.map(line=>line.map(csvEscape).join(',')).join('\\r\\n');
+  try{const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='cgamer-viewer-analytics.csv';link.click();URL.revokeObjectURL(url);}
+  catch{toast('Не удалось экспортировать рейтинг.');}
+ }
+ function draw(){
+  const visible=filteredRows();
+  const table=document.createElement('table');table.className='data-table';const head=document.createElement('tr');
+  for(const label of ['Зритель','Сообщения за 7 дней','Всего сообщений','Последняя активность']){const th=document.createElement('th');th.textContent=label;head.append(th);}table.append(head);
+  for(const viewer of visible){const row=document.createElement('tr');for(const value of [viewer.username,Number(viewer.last7Days||0).toLocaleString('ru-RU'),Number(viewer.totalMessages||0).toLocaleString('ru-RU'),viewer.lastSeen?new Date(viewer.lastSeen).toLocaleString('ru-RU'):'—']){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}table.append(row);}
+  const wrapper=document.createElement('div');wrapper.className='viewer-table-wrap';wrapper.append(table);
+  const empty=document.createElement('div');empty.className='empty';empty.textContent=rows.length?'По запросу ничего не найдено.':'Рейтинг появится после сообщений зрителей.';
+  target.replaceChildren(overview,tools,visible.length?wrapper:empty);
+ }
+ search.addEventListener('input',draw);exportButton.addEventListener('click',exportRows);
+ draw();
 }
 function addManagerEvent(event){
  if(event?.type==='viewer.analytics.updated'&&event.payload)renderViewerAnalytics(event.payload);
