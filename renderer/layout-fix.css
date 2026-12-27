@@ -168,3 +168,86 @@ html,body{width:100%!important;min-width:320px!important;margin:0!important;over
 .screenshot-region-stage{z-index:1!important;touch-action:none!important}
 .screenshot-region-stage>img{object-fit:fill!important}
 .screenshot-region-selection{pointer-events:none!important}
+
+/* v1.27.0-beta — command cards: prevent auto-fit from creating narrow columns.
+   The command label and its controls need a predictable amount of horizontal space. */
+#page-commands .command-grid{
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:14px!important;
+ align-items:stretch!important;
+}
+#page-commands .command-item{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr) minmax(112px,128px) minmax(112px,128px)!important;
+ align-items:center!important;
+ gap:12px!important;
+ min-width:0!important;
+ min-height:104px!important;
+ padding:16px!important;
+}
+#page-commands .command-item .check{
+ display:flex!important;
+ align-items:flex-start!important;
+ gap:10px!important;
+ min-width:0!important;
+ margin:0!important;
+}
+#page-commands .command-item .check input{flex:0 0 auto!important;margin-top:3px!important}
+#page-commands .command-item .check span{
+ display:grid!important;
+ gap:7px!important;
+ min-width:0!important;
+ text-align:left!important;
+ line-height:1.45!important;
+}
+#page-commands .command-item code{
+ display:block!important;
+ max-width:100%!important;
+ white-space:normal!important;
+ overflow-wrap:anywhere!important;
+ word-break:normal!important;
+ font-size:13px!important;
+ line-height:1.4!important;
+}
+#page-commands .command-item .check small{
+ display:block!important;
+ min-width:0!important;
+ color:var(--ui-muted,#8e9bb4)!important;
+ font-size:11px!important;
+ line-height:1.5!important;
+ overflow-wrap:anywhere!important;
+}
+#page-commands .command-item>label:not(.check){
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ align-content:center!important;
+ gap:7px!important;
+ width:100%!important;
+ min-width:0!important;
+ color:var(--ui-muted,#8e9bb4)!important;
+ font-size:10px!important;
+ line-height:1.35!important;
+}
+#page-commands .command-item input[type=number],
+#page-commands .command-item select{
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ min-height:38px!important;
+ margin:0!important;
+}
+#page-commands .form-actions{margin:18px 0 22px!important}
+@media(max-width:1050px){
+ #page-commands .command-grid{grid-template-columns:minmax(0,1fr)!important}
+ #page-commands .command-item{grid-template-columns:minmax(0,1fr) minmax(120px,150px) minmax(120px,150px)!important}
+}
+@media(max-width:620px){
+ #page-commands .command-item{grid-template-columns:minmax(0,1fr) minmax(100px,120px)!important}
+ #page-commands .command-item .check{grid-column:1/-1!important}
+}
+@media(max-width:390px){
+ #page-commands .command-item{grid-template-columns:minmax(0,1fr)!important}
+ #page-commands .command-item .check{grid-column:1!important}
+}
