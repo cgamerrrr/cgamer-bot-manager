@@ -100,11 +100,10 @@
 <div class="settings-card platform-card"><div class="setting-title"><div><b><span class="platform-tag vk">VK Play Live</span> Отдельный аккаунт бота</b><p id="vkBotAccountStatus" role="status">Токен аккаунта-бота не сохранён</p></div></div>
 <label for="vkBotChannel">Канал, в который будет подключаться бот</label><input id="vkBotChannel" maxlength="80" placeholder="Имя канала (не URL)"><label for="vkBotToken">Access token аккаунта-бота</label><input id="vkBotToken" type="password" autocomplete="off" maxlength="4096" placeholder="Access token бота">
 <div class="actions wrap-actions"><button class="btn primary" id="vkBotConnect" disabled>Проверить и подключить бота</button><button class="btn danger" id="vkBotLogout" disabled>Отключить бота</button></div><p class="translation-hint">Токен бота хранится отдельно от токена владельца канала. Проверка подтверждает токен API, но пока не определяет имя пользователя и не включает отправку/получение чата.</p></div>
-<div class="settings-card platform-card">
-<div class="setting-title"><div><b><span class="platform-tag goodgame">GoodGame</span> Публичный чат · гостевой режим</b><p id="goodgameStatus" role="status">Чат не подключён</p></div><button class="btn secondary" id="goodgameOpen">Сайт GoodGame</button></div>
-<label for="goodgameChannel">ID чата GoodGame</label><input id="goodgameChannel" inputmode="numeric" maxlength="12" placeholder="Например, 5 (из /chat/5)">
-<div class="actions wrap-actions"><button class="btn primary" id="goodgameStart">Подключить чат</button><button class="btn secondary" id="goodgameStop" disabled>Остановить</button></div>
-<p class="translation-hint">Официальный WebSocket-протокол чата v2. Гостевой режим — только чтение; отправка сообщений и команды отключены. Укажи числовой ID из ссылки goodgame.ru/chat/ID.</p>
+<div class="settings-card platform-card goodgame-unified-card">
+<div class="setting-title"><div><b><span class="platform-tag goodgame">GoodGame</span> Подключение канала по ссылке</b><p id="goodgameStatus" role="status">Добавь ссылку GoodGame в блок «Каналы авторов» ниже — числовой ID вводить не нужно.</p></div><button class="btn secondary" id="goodgameOpen">Сайт GoodGame</button></div>
+<p class="translation-hint">Единый способ подключения: вставь ссылку вида https://goodgame.ru/channel/ИМЯ в поле «Ссылка на канал», нажми «Добавить канал», затем «Подключить» в появившейся строке. Гостевой режим принимает публичные сообщения только для чтения.</p>
+<div hidden aria-hidden="true"><label for="goodgameChannel">ID чата GoodGame</label><input id="goodgameChannel" inputmode="numeric" maxlength="12"><button id="goodgameStart" type="button">Подключить чат</button><button id="goodgameStop" type="button" disabled>Остановить</button></div>
 </div>
 <div class="settings-card platform-card">
 <div class="setting-title"><div><b><span class="platform-tag youtube">YouTube</span> OAuth · Live Chat</b><p id="youtubeAccountStatus" role="status">Аккаунт не подключён</p></div><button class="btn secondary" id="youtubeDocs">Документация</button></div>
