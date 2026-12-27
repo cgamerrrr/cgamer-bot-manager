@@ -248,19 +248,49 @@ function renderDashboardPlatforms(){
 function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5';const dashboardState=$('dashboardProcessState');if(dashboardState)dashboardState.textContent=running?'● Бот работает':'○ Бот остановлен';document.querySelectorAll('[data-dashboard-action="startBtn"]').forEach(button=>button.disabled=running);document.querySelectorAll('[data-dashboard-action="stopBtn"],[data-dashboard-action="restartBtn"]').forEach(button=>button.disabled=!running||s.connectionState==='stopping');}
 function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>{const active=p===target;p.classList.toggle('active',active);p.style.display=active?'block':'none';p.style.position='relative';p.style.inset='auto';p.style.marginBlockStart='0';});document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});const main=document.querySelector('.main');if(main)main.scrollTop=0;target.scrollTop=0;document.documentElement.scrollTop=0;document.body.scrollTop=0;window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'Бот и аналитика',platforms:'Интеграции',multichat:'Мультичат',admin:'Администрирование'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
- function displayDiagnosticScreenshot(result,altText='Предварительный просмотр скриншота окна'){
- window.latestDiagnosticReportReady=false;
- window.diagnosticScreenshotCount=(window.diagnosticScreenshotCount||0)+1;
+const diagnosticScreenshotQueue=[];
+function renderDiagnosticScreenshotQueue(){
+ const preview=$('diagnosticScreenshotPreview');if(!preview)return;
+ preview.replaceChildren();
+ if(!diagnosticScreenshotQueue.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Очередь скриншотов пока пуста.';preview.append(empty);}
+ diagnosticScreenshotQueue.forEach((item,index)=>{
+  const card=document.createElement('figure');card.className='diagnostic-shot-item';card.dataset.shot=String(index);
+  const image=document.createElement('img');image.src=item.dataUrl;image.alt=(item.altText||'Скриншот')+' №'+(index+1);
+  const caption=document.createElement('figcaption');caption.textContent='Скриншот №'+(index+1)+' · '+new Date(item.metadata?.capturedAt||Date.now()).toLocaleTimeString('ru-RU');
+  const actions=document.createElement('div');actions.className='diagnostic-shot-actions';
+  const left=document.createElement('button');left.type='button';left.className='btn secondary';left.textContent='← Влево';left.dataset.shotAction='left';left.disabled=index===0;
+  const right=document.createElement('button');right.type='button';right.className='btn secondary';right.textContent='Вправо →';right.dataset.shotAction='right';right.disabled=index===diagnosticScreenshotQueue.length-1;
+  const remove=document.createElement('button');remove.type='button';remove.className='btn danger';remove.textContent='Удалить';remove.dataset.shotAction='remove';
+  actions.append(left,right,remove);card.append(image,caption,actions);preview.append(card);
+ });
+ window.diagnosticScreenshotCount=diagnosticScreenshotQueue.length;
  const sendButton=$('sendDiagnosticReport');if(sendButton)sendButton.disabled=true;
- window.latestDiagnosticScreenshot=true;window.latestDiagnosticMeta=result.metadata||null;
- const preview=$('diagnosticScreenshotPreview');preview.querySelector('.empty')?.remove();
- const card=document.createElement('figure');card.className='diagnostic-shot-item';card.dataset.shot=String(window.diagnosticScreenshotCount);
- const image=document.createElement('img');image.src=result.dataUrl;image.alt=altText+' №'+window.diagnosticScreenshotCount;
- const caption=document.createElement('figcaption');caption.textContent='Скриншот №'+window.diagnosticScreenshotCount+' · '+new Date(result.metadata?.capturedAt||Date.now()).toLocaleTimeString('ru-RU');
- card.append(image,caption);preview.append(card);
- const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='В очереди: '+window.diagnosticScreenshotCount+' скриншот(ов) · Последний создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px'+(m.captureMode==='selected-region'?' · Выделенная область':m.captureMode==='scroll-sequence'?' · Верх / середина / низ':' · Всё окно');}
+ const saveButton=$('saveDiagnosticReport');if(saveButton)saveButton.disabled=!diagnosticScreenshotQueue.length;
+ const meta=$('diagnosticScreenshotMeta');
+ const latest=diagnosticScreenshotQueue[diagnosticScreenshotQueue.length-1];
+ if(meta&&latest?.metadata){const m=latest.metadata;meta.textContent='В очереди: '+diagnosticScreenshotQueue.length+' скриншот(ов) · Последний создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px'+(m.captureMode==='selected-region'?' · Выделенная область':m.captureMode==='scroll-sequence'?' · Верх / середина / низ':' · Всё окно');}
+}
+async function syncDiagnosticScreenshotQueue(){
+ const result=await window.cgamer.updateDiagnosticScreenshotQueue(diagnosticScreenshotQueue.map(item=>item.fileName));
+ if(!result?.ok)throw Error(result?.message||'Не удалось обновить очередь скриншотов.');
+}
+function displayDiagnosticScreenshot(result,altText='Предварительный просмотр скриншота окна'){
+ if(!result?.fileName||!result?.dataUrl)return;
+ window.latestDiagnosticReportReady=false;window.latestDiagnosticScreenshot=true;window.latestDiagnosticMeta=result.metadata||null;
+ diagnosticScreenshotQueue.push({fileName:result.fileName,dataUrl:result.dataUrl,metadata:result.metadata||null,altText});
+ renderDiagnosticScreenshotQueue();
  $('saveDiagnosticReport').disabled=false;
 }
+$('diagnosticScreenshotPreview')?.addEventListener('click',async event=>{
+ const button=event.target.closest('button[data-shot-action]');if(!button)return;
+ const card=button.closest('.diagnostic-shot-item'),index=Number(card?.dataset.shot);if(!Number.isInteger(index)||!diagnosticScreenshotQueue[index])return;
+ if(button.dataset.shotAction==='remove')diagnosticScreenshotQueue.splice(index,1);
+ else if(button.dataset.shotAction==='left'&&index>0)[diagnosticScreenshotQueue[index-1],diagnosticScreenshotQueue[index]]=[diagnosticScreenshotQueue[index],diagnosticScreenshotQueue[index-1]];
+ else if(button.dataset.shotAction==='right'&&index<diagnosticScreenshotQueue.length-1)[diagnosticScreenshotQueue[index+1],diagnosticScreenshotQueue[index]]=[diagnosticScreenshotQueue[index],diagnosticScreenshotQueue[index+1]];
+ else return;
+ try{await syncDiagnosticScreenshotQueue();renderDiagnosticScreenshotQueue();window.latestDiagnosticReportReady=false;updateDiagnosticSendButton?.();$('diagnosticReportStatus').textContent='Порядок очереди обновлён. Подготовь пакет заново.';}
+ catch(error){toast(error.message||'Не удалось изменить очередь.');}
+});
 async function startRegionScreenshot(){
  const status=$('diagnosticReportStatus'),overlay=$('screenshotRegionOverlay'),stage=$('screenshotRegionStage'),shot=$('screenshotRegionImage'),selection=$('screenshotRegionSelection'),confirm=$('confirmRegionScreenshot'),cancel=$('cancelRegionScreenshot');
  status.textContent='Подготавливаю прокручиваемую страницу для выбора области…';
@@ -424,11 +454,9 @@ $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
    const result=await window.cgamer.selectDiagnosticScreenshot();
    if(result?.canceled){status.textContent='Выбор изображения отменён.';return;}
    if(!result?.ok)throw Error(result?.message||'Не удалось загрузить изображение.');
-   const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
-   const image=document.createElement('img');image.src=result.dataUrl;image.alt='Предварительный просмотр выбранного скриншота';preview.append(image);
-   const meta=$('diagnosticScreenshotMeta');if(meta)meta.textContent='Выбран файл: '+result.fileName+' · Изменён: '+new Date(result.modifiedAt||Date.now()).toLocaleString('ru-RU')+' · Версия приложения: '+(result.metadata?.version||'текущая')+' · Билд: '+(result.metadata?.buildInfo?.buildNumber??'—');
+   displayDiagnosticScreenshot(result,'Выбранный скриншот');
    await captureLayoutDiagnostic();
-   $('saveDiagnosticReport').disabled=false;status.textContent='Изображение и диагностика интерфейса готовы. Проверь предпросмотр.';
+   status.textContent='Изображение добавлено в очередь. Проверь предпросмотр.';
   }catch(error){status.textContent=error.message||'Не удалось загрузить изображение.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
