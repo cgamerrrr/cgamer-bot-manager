@@ -240,8 +240,16 @@ function renderDashboardPlatforms(){
  const kickStates={waiting:['Ожидание событий','Локальный приём запущен','blue'],receiving:['Приём активен','Подписанные события поступают','green'],stopped:['Приём остановлен','Можно запустить в настройках','']};
  const kickView=kickStates[kick.listenerStatus]||[kick.hasToken?'Аккаунт привязан':'Не подключён',kick.hasToken?(kick.username||'Kick OAuth сохранён'):'Подключи Kick-аккаунт',kick.hasToken?'blue':''];
  setDashboardPlatform('Kick',kickView[0],kickView[1],kickView[2]);
- const ggStates={connecting:['Подключение…','Соединение с GoodGame','blue'],joining:['Вход в чат…','Присоединение к каналу','blue'],receiving:['Чат активен','Сообщения поступают','green'],reconnecting:['Переподключение','Восстановление соединения','blue'],error:['Ошибка чата',gg.lastError||'Не удалось подключиться','red'],stopped:['Чат остановлен','Публичный чат не запущен','']};
- const ggView=ggStates[gg.status]||ggStates.stopped;
+ const ggChannels=(s.channels||[]).filter(item=>item.platform==='goodgame');
+ const ggReceiving=ggChannels.filter(item=>item.status==='receiving');
+ const ggBusy=ggChannels.filter(item=>['resolving','connecting','joining','reconnecting','connected'].includes(item.status));
+ const ggErrors=ggChannels.filter(item=>item.status==='error');
+ let ggView;
+ if(ggReceiving.length)ggView=['Активно: '+ggReceiving.length+' канал(а)','Гостевой приём сообщений · только чтение','green'];
+ else if(ggBusy.length)ggView=['Подключение: '+ggBusy.length+' канал(а)','Проверь статусы в списке каналов','blue'];
+ else if(ggErrors.length)ggView=['Ошибка: '+ggErrors.length+' канал(а)','Открой список каналов для подробностей','red'];
+ else if(ggChannels.length)ggView=['Добавлено: '+ggChannels.length+' канал(а)','Нажми «Подключить» в нужной строке',''];
+ else {const legacy={connecting:['Подключение…','Отдельный ручной чат','blue'],joining:['Вход в чат…','Отдельный ручной чат','blue'],receiving:['Чат активен','Отдельный ручной чат · только чтение','green'],reconnecting:['Переподключение','Отдельный ручной чат','blue'],error:['Ошибка чата',gg.lastError||'Отдельный ручной чат','red'],stopped:['Не подключён','Добавь GoodGame в список каналов ниже','']};ggView=legacy[gg.status]||legacy.stopped;}
  setDashboardPlatform('Goodgame',ggView[0],ggView[1],ggView[2]);
  setDashboardPlatform('Vk',vk.hasToken?'API-токен сохранён':'Не подключён',vk.hasToken?(vk.channel||'Канал задан'):'Добавь API-токен в настройках',vk.hasToken?'blue':'');
 }
@@ -1043,7 +1051,7 @@ function applyPlatformState(state){
  $('vkAccountStatus').textContent=vk.hasToken?'✓ API-токен владельца проверен · '+vk.channel:'Токен владельца канала не сохранён';$('vkAccountStatus').classList.toggle('connected',!!vk.hasToken);
  $('vkBotAccountStatus').textContent=vkBot.hasToken?'✓ API-токен аккаунта-бота проверен · '+vkBot.channel:'Токен аккаунта-бота не сохранён';$('vkBotAccountStatus').classList.toggle('connected',!!vkBot.hasToken);
  $('goodgameStatus').classList.toggle('connected',goodgame.status==='receiving');
- $('goodgameStatus').textContent=({connecting:'Подключение к серверу GoodGame…',joining:'Входим в публичный чат…',receiving:'Получение сообщений активно (только чтение).',reconnecting:'Связь потеряна. Автоматическое переподключение…',error:goodgame.lastError||'Ошибка подключения GoodGame.',stopped:'Чат не подключён.'})[goodgame.status]||'Чат не подключён.';
+ $('goodgameStatus').textContent=({connecting:'Отдельный чат: подключение к серверу GoodGame…',joining:'Отдельный чат: вход в публичный чат…',receiving:'Отдельный чат активен (только чтение). Каналы из списка ниже подключаются независимо.',reconnecting:'Отдельный чат: восстановление соединения…',error:'Ошибка отдельного подключения: '+(goodgame.lastError||'проверь журнал'),stopped:'Отдельный ручной чат не запущен. Это не влияет на подключения GoodGame в списке каналов ниже.'})[goodgame.status]||'Отдельный ручной чат не запущен. Смотри состояние каждого канала в списке ниже.';
  $('goodgameStop').disabled=platformBusy||!goodgame.status||goodgame.status==='stopped';
  $('goodgameStart').disabled=platformBusy||['connecting','joining','receiving','reconnecting'].includes(goodgame.status);
  $('youtubeAccountStatus').textContent=youtube.hasToken?'✓ Аккаунт авторизован: '+youtube.username+' · '+youtube.channelId:(youtube.authStatus==='pending'?'Ожидаем вход Google…':youtube.authStatus==='error'?(youtube.authMessage||'Ошибка авторизации YouTube'): 'Аккаунт не подключён');$('youtubeAccountStatus').classList.toggle('connected',!!youtube.hasToken);
