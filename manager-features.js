@@ -7,7 +7,7 @@ function safeName(v){return String(v||'').trim().replace(/[^\p{L}\p{N} _-]/gu,''
 function normalizeChannels(rows=[]){
  const seen=new Set();return (Array.isArray(rows)?rows:[]).slice(0,10).map(x=>({name:String(x?.name||'').trim().slice(0,40),channel:String(x?.channel||'').toLowerCase().trim(),enabled:x?.enabled!==false})).filter(x=>SAFE_CHANNEL.test(x.channel)&&!seen.has(x.channel)&&(seen.add(x.channel),true));
 }
-function normalizeProfiles(input={}){
+function normalizeProfiles(input={},options={}){
  const rows=Array.isArray(input.profiles)?input.profiles.slice(0,20):[];
  const used=new Set();
  const profiles=rows.map((p,i)=>{
@@ -15,8 +15,8 @@ function normalizeProfiles(input={}){
   let id=requested,suffix=2;while(used.has(id)){const tail='-'+suffix++;id=requested.slice(0,50-tail.length)+tail;}used.add(id);
   return {id,name:safeName(p?.name),settings:sanitizeSettings(p?.settings||{}),channels:normalizeChannels(p?.channels)};
  });
- if(!profiles.length)profiles.push({id:'default',name:'Основной',settings:{},channels:[]});
- const activeId=profiles.some(p=>p.id===input.activeId)?input.activeId:profiles[0].id;
+ if(!profiles.length&&!options.allowEmpty)profiles.push({id:'default',name:'Основной',settings:{},channels:[]});
+ const activeId=profiles.length?(profiles.some(p=>p.id===input.activeId)?input.activeId:profiles[0].id):'';
  return {profiles,activeId};
 }
 function sanitizeSettings(s,depth=0){
