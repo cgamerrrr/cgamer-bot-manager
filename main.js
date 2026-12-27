@@ -821,7 +821,7 @@ safeHandle('diagnostic-screenshot',async()=>{
  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
  const filePath=path.join(folder,'cgamer-ui-'+stamp+'.png');
- fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);diagnosticScreenshotPaths.push(filePath);
+ fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);
  log('info','Создан скриншот для диагностики интерфейса.');
  const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height}};
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),metadata};
@@ -837,7 +837,7 @@ safeHandle('diagnostic-screenshot-crop',async(_event,dataUrl,captureMode='select
   const stamp=new Date().toISOString().replace(/[:.]/g,'-');
   const mode=['selected-region','scroll-sequence'].includes(captureMode)?captureMode:'selected-region';
   const filePath=path.join(folder,'cgamer-ui-'+(mode==='scroll-sequence'?'scroll-':'region-')+stamp+'.png');
-  fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;
+  fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);
   const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height},captureMode:mode};
   log('info','Создан скриншот выделенной области интерфейса.');
   return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),metadata};
@@ -910,7 +910,7 @@ safeHandle('diagnostic-report-save',async(_event,description)=>{
   safeDescription,'',
   '## Безопасность',
   'Проверь все скриншоты на наличие токенов, паролей и личных данных перед отправкой.'
- ].join('\\n');
+ ].join('\n');
  fs.writeFileSync(reportPath,report,'utf8');
  fs.writeFileSync(jsonPath,JSON.stringify({format:'cgamer-ui-diagnostic',schema:2,capturedAt,app:{name:'CGamer Bot Manager',version:app.getVersion()},build:buildInfo,screenshots:screenshotNames.map(item=>path.basename(item.file)),description:safeDescription},null,2),'utf8');
  lastDiagnosticReportPath=reportPath;lastDiagnosticJsonPath=jsonPath;
