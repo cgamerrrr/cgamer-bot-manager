@@ -419,10 +419,40 @@ $('saveSettings').addEventListener('click', async () => {
   } catch { toast('Не удалось сохранить настройки.'); }
   finally { saving=false;lockQuick(); }
 });
+let configProfiles=[];
+function renderConfigProfiles(rows){
+ configProfiles=Array.isArray(rows)?rows:[];
+ const select=$('configProfileSelect'),selected=select.value;
+ select.replaceChildren(new Option(configProfiles.length?'Выбери профиль':'Нет сохранённых профилей',''),...configProfiles.map(p=>new Option(p.name,p.id)));
+ if(configProfiles.some(p=>p.id===selected))select.value=selected;
+ $('applyConfigProfile').disabled=!select.value;
+ $('deleteConfigProfile').disabled=!select.value;
+}
+$('configProfileSelect').addEventListener('change',()=>{const enabled=!!$('configProfileSelect').value;$('applyConfigProfile').disabled=!enabled;$('deleteConfigProfile').disabled=!enabled;});
+$('saveConfigProfile').addEventListener('click',async()=>{
+ const name=$('configProfileName').value.trim();if(!name){$('configProfileStatus').textContent='Сначала укажи название профиля.';return;}
+ $('saveConfigProfile').disabled=true;
+ try{const r=await window.cgamer.configProfilesSave(name);$('configProfileStatus').textContent=r.message;if(r.ok){$('configProfileName').value='';renderConfigProfiles(r.profiles);$('configProfileSelect').value=r.profiles.at(-1)?.id||'';$('configProfileSelect').dispatchEvent(new Event('change'));}}
+ catch{$('configProfileStatus').textContent='Не удалось сохранить профиль.';}
+ finally{$('saveConfigProfile').disabled=false;}
+});
+$('applyConfigProfile').addEventListener('click',async()=>{
+ const id=$('configProfileSelect').value;if(!id)return;
+ $('applyConfigProfile').disabled=true;
+ try{const r=await window.cgamer.configProfilesApply(id);$('configProfileStatus').textContent=r.message;if(r.ok){const s=r.settings||{};for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])if($(key)&&s[key]!==undefined)$(key).value=s[key];for(const key of ['autoReconnect','notificationsEnabled'])if($(key))$(key).checked=!!s[key];renderCommands(s);populateExtra(s);syncQuick(s);syncProviderFields();}}
+ catch{$('configProfileStatus').textContent='Не удалось применить профиль.';}
+ finally{$('applyConfigProfile').disabled=!$('configProfileSelect').value;}
+});
+$('deleteConfigProfile').addEventListener('click',async()=>{
+ const id=$('configProfileSelect').value;if(!id)return;
+ if(!window.confirm('Удалить выбранный профиль конфигурации?'))return;
+ try{const r=await window.cgamer.configProfilesDelete(id);$('configProfileStatus').textContent=r.message;if(r.ok)renderConfigProfiles(r.profiles);}
+ catch{$('configProfileStatus').textContent='Не удалось удалить профиль.';}
+});
 $('backupBtn').addEventListener('click',async()=>{const r=await window.cgamer.backup();toast(r.message)});$('folderBtn').addEventListener('click',()=>window.cgamer.openDataFolder());$('openFolder').addEventListener('click',()=>window.cgamer.openDataFolder());$('clearLogs').addEventListener('click',()=>{clearedLogId=logEntries.at(-1)?.id||0;renderLogs();});
 window.cgamer.onLog(addLog);window.cgamer.onStatus(updateStatus);window.cgamer.onManagerEvent(addManagerEvent);
 window.cgamer.initial().then(data => {
-  updateStatus(data.status); updateUpdateUI(data.update);
+  updateStatus(data.status); updateUpdateUI(data.update);renderConfigProfiles(data.configProfiles?.profiles||[]);
   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])$(key).value=data.settings[key];
   renderEventSubAccounts(data.settings.eventSubAccounts,data.settings.activeEventSubUsername);
   for(const key of ['autoReconnect','notificationsEnabled'])$(key).checked=data.settings[key];
