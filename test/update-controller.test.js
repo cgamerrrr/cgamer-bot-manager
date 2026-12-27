@@ -90,10 +90,10 @@ test('stable channel never offers beta and beta channel only offers newer prerel
   const f=fake();
   f.app.getVersion=()=> '1.27.0-beta.646';
   f.controller.start();
+  assert.match(f.controller.getState().message,/стабильные версии/);
   await nextTick();
   assert.equal(f.updater.isUpdateSupported({version:'1.27.0-beta.647'}),false);
   assert.equal(f.updater.isUpdateSupported({version:'1.24.0'}),false);
-  assert.match(f.controller.getState().message,/стабильные версии/);
   f.updater.emit('update-not-available',{version:'1.24.0'});
   assert.match(f.controller.getState().message,/тестовая версия/);
   f.controller.setChannel('beta');
