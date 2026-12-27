@@ -17,6 +17,14 @@ test('command aliases share disable and cooldown; settings normalize logins',()=
  assert.equal(commandPolicy('!рулетка',settings).enabled,true);
  assert.equal(commandPolicy('!дуэль',settings).cooldown,1500);
 });
+test('command modules can be disabled independently of individual commands',()=>{
+ const settings=normalizeRuntime({disabledCommandModules:['economy','games','invalid']});
+ assert.deepEqual(settings.disabledCommandModules,['economy','games']);
+ assert.equal(commandPolicy('!fish',settings).enabled,false);
+ assert.equal(commandPolicy('!рулетка',settings).enabled,false);
+ assert.equal(commandPolicy('!погода',settings).enabled,true);
+ assert.equal(commandPolicy('!top',settings).module,'rankings');
+});
 test('reconnect retries failed startup, doubles delay, resets online and cancels on auth failure',async()=>{
  let next;const events=[];let tries=0;let ctrl;
  ctrl=createReconnectController({connect:async()=>{tries++;if(tries<3)throw Error('offline');ctrl.connected();},emit:(state,detail)=>events.push([state,detail]),schedule:(fn,delay)=>{next={fn,delay};return next;},cancel:()=>{next=null;}});
