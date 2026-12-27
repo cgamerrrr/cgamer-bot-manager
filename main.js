@@ -1014,5 +1014,5 @@ app.on('before-quit', e => {
  try{botShutdown=Promise.resolve(stopAndWait()).catch(()=>{try{bot?.kill();}catch{}});}
  catch{try{bot?.kill();}catch{}botShutdown=Promise.resolve();}
  Promise.allSettled([...shutdownTasks,botShutdown]).then(finishShutdown,finishShutdown);
-});
+});}
 app.on('window-all-closed', () => {});
