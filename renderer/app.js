@@ -479,7 +479,18 @@ $('rollbackSettingsBtn').onclick=async()=>{
  const button=$('rollbackSettingsBtn');button.disabled=true;
  try{
   const result=await window.cgamer.settingsRollback();$('updateDetail').textContent=result.message||'';
-  if(result.ok&&result.settings){const s=result.settings;renderCommands(s);populateExtra(s);syncQuick(s);syncCommandModules(s);syncProviderFields();}
+  if(result.ok&&result.settings){
+   const s=result.settings;
+   for(const key of ['botUsername','twitchChannel','translationProvider','libreEndpoint'])if($(key))$(key).value=s[key]??'';
+   renderEventSubAccounts(s.eventSubAccounts,s.activeEventSubUsername);
+   for(const key of ['autoReconnect','notificationsEnabled','autoStartBot','autoRestartBot','launchAtLogin','startMinimized'])if($(key))$(key).checked=key==='autoRestartBot'?s[key]!==false:!!s[key];
+   renderCommands(s);populateExtra(s);syncQuick(s);syncCommandModules(s);syncProviderFields();
+   $('updateChannel').value=s.updateChannel==='beta'?'beta':'latest';
+   $('updateChannelHint').textContent=$('updateChannel').value==='beta'?'Тестовый канал: доступны предварительные сборки. Возможны ошибки.':'Стабильный канал получает только проверенные официальные версии.';
+   savedTranslation={translationEnabled:!!s.translationEnabled,translationTarget:s.translationTarget||savedTranslation.translationTarget};
+   $('translationEnabled').checked=!!s.translationEnabled;
+   $('translationTarget').value=savedTranslation.translationTarget;
+  }
   toast(result.message||'Откат настроек завершён.');
  }catch{toast('Не удалось восстановить настройки.');}
  finally{button.disabled=false;}
