@@ -620,7 +620,7 @@ safeHandle('command-modules-save',(_e,disabledModules)=>{
  const previous=settings,next=normalizeRuntime({...settings,disabledCommandModules:disabledModules});
  settings={...settings,disabledCommandModules:next.disabledCommandModules};
  try{saveSettings();}catch{settings=previous;return {ok:false,message:'Не удалось сохранить модули.'};}
- const live=sendLive('runtime-settings',normalizeRuntime(settings));
+ const live=!!bot?.connected&&sendLive('runtime-settings',normalizeRuntime(settings));
  emitManagerEvent('bot.modules.changed',{disabled:next.disabledCommandModules});
  return {ok:true,message:live?'Модули бота обновлены без перезапуска.':'Модули сохранены. Для применения запусти или перезапусти бота.',disabledModules:next.disabledCommandModules};
 });
