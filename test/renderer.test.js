@@ -31,7 +31,7 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   $('quickTranslationEnabled').click();await wait();
   assert.equal(patches.length,1);assert.equal(patches[0].translationEnabled,true);assert.equal($('translationEnabled').checked,true);assert.match($('translationStatus').textContent,/включён/);
   $('quickCommandsEnabled').click();await wait();assert.equal(patches[1].commandsEnabled,false);
-  $('runDiagnostic').click();await wait();assert.match($('diagnosticResult').textContent,/42 мс/);
+  $('runDiagnostic').click();await wait();assert.match($('diagnosticResult').textContent,/42 мс/);assert.match($('diagnosticResult').textContent,/GoodGame/);assert.match($('diagnosticResult').textContent,/VK Видео Live/);assert.match($('diagnosticResult').textContent,/только чтение/);
   $('settingsBackup').click();await wait();assert.equal(backups,1);
   assert.equal(w.document.querySelector('[data-field=activityWindow]').value,'5');
   assert.match($('allLogs').textContent,/Сохранённое событие/);
