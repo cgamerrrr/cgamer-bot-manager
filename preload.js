@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   saveDiagnosticScreenshotCrop: (dataUrl,mode) => ipcRenderer.invoke('diagnostic-screenshot-crop',dataUrl,mode),
   saveLayoutDiagnostic: data => ipcRenderer.invoke('diagnostic-layout-save',data),
   selectDiagnosticScreenshot: () => ipcRenderer.invoke('diagnostic-image-select'),
+  updateDiagnosticScreenshotQueue: fileNames => ipcRenderer.invoke('diagnostic-screenshot-queue-update',fileNames),
   saveDiagnosticReport: description => ipcRenderer.invoke('diagnostic-report-save',description),
   openDiagnosticsFolder: () => ipcRenderer.invoke('diagnostics-folder-open'),
   diagnosticGitHubState: () => ipcRenderer.invoke('diagnostic-github-state'),
