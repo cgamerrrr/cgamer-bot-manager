@@ -36,6 +36,15 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal((await call('quick-settings',{commandsEnabled:false})).ok,true);
   assert.equal((await call('quick-settings',{oauth:'bad'})).ok,false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).commandsEnabled,false);
+  const savedProfile=await call('config-profiles-save',{name:'Стрим'});
+  assert.equal(savedProfile.ok,true);assert.equal(savedProfile.profiles.profiles.length,1);
+  const configProfiles=JSON.parse(fs.readFileSync(path.join(dir,'configuration-profiles.json'),'utf8'));
+  assert.equal(configProfiles.profiles[0].name,'Стрим');assert.ok(configProfiles.profiles[0].settings);
+  assert.doesNotMatch(JSON.stringify(configProfiles),/oauthEncrypted|providerKeys|secret123456|provider-secret/);
+  const appliedProfile=await call('config-profiles-apply',configProfiles.profiles[0].id);
+  assert.equal(appliedProfile.ok,true);assert.equal(appliedProfile.settings.botUsername,'demo_bot');
+  const deletedProfile=await call('config-profiles-delete',configProfiles.profiles[0].id);
+  assert.equal(deletedProfile.ok,true);assert.equal(deletedProfile.profiles.profiles.length,0);
   assert.equal((await call('settings-backup')).ok,true);
   const settingsAudit=(await call('get-initial')).managerEvents.filter(event=>event.type==='settings.changed');assert.ok(settingsAudit.length);assert.ok(settingsAudit.at(-1).payload.keys.includes('commandsEnabled'));assert.doesNotMatch(JSON.stringify(settingsAudit),/secret123456|provider-secret|oauthEncrypted|providerKeys/);
   for(const name of fs.readdirSync(path.join(dir,'backups'))){const raw=fs.readFileSync(path.join(dir,'backups',name),'utf8');assert.doesNotMatch(raw,/oauthEncrypted|providerKeys|secret123456|provider-secret/);}
