@@ -819,6 +819,30 @@ safeHandle('diagnostic-screenshot',async()=>{
  log('info','Создан скриншот для диагностики интерфейса.');
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL()};
 });
+safeHandle('diagnostic-layout-save',async(_event,input={})=>{
+ try{
+  const source=input&&typeof input==='object'?input:{};
+  const safe={
+   capturedAt:String(source.capturedAt||new Date().toISOString()).slice(0,40),
+   appVersion:app.getVersion(),
+   viewport:source.viewport&&typeof source.viewport==='object'?{
+    innerWidth:Number(source.viewport.innerWidth)||0,innerHeight:Number(source.viewport.innerHeight)||0,devicePixelRatio:Number(source.viewport.devicePixelRatio)||1,
+    visualViewport:source.viewport.visualViewport&&typeof source.viewport.visualViewport==='object'?{width:Number(source.viewport.visualViewport.width)||0,height:Number(source.viewport.visualViewport.height)||0,scale:Number(source.viewport.visualViewport.scale)||1}:null
+   }:null,
+   activePage:String(source.activePage||'').slice(0,80),
+   activeNavigation:Array.isArray(source.activeNavigation)?source.activeNavigation.map(x=>String(x).slice(0,40)).slice(0,20):[],
+   layout:source.layout&&typeof source.layout==='object'?source.layout:{},
+   stylesheets:Array.isArray(source.stylesheets)?source.stylesheets.slice(0,30).map(x=>({href:String(x?.href||'').slice(0,200),disabled:!!x?.disabled})):[],
+   note:'Содержимое DOM, тексты чата, сообщения, OAuth-токены и API-ключи не собираются.'
+  };
+  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-'),fileName='cgamer-layout-'+stamp+'.json',filePath=path.join(folder,fileName);
+  const output=JSON.stringify(safe,null,2);if(output.length>30000)return {ok:false,message:'Отчёт диагностики слишком большой.'};
+  fs.writeFileSync(filePath,output,'utf8');clipboard.writeText(output);
+  log('info','Сохранена безопасная диагностика геометрии интерфейса.');
+  return {ok:true,fileName,folder,message:'Отчёт сохранён и скопирован.'};
+ }catch{return {ok:false,message:'Не удалось сохранить диагностику интерфейса.'};}
+});
 safeHandle('diagnostic-image-select',async()=>{
  const result=await dialog.showOpenDialog(win,{title:'Выбери скриншот интерфейса',properties:['openFile'],filters:[{name:'Изображения',extensions:['png','jpg','jpeg','webp']}]});
  if(result.canceled||!result.filePaths?.[0])return {ok:false,canceled:true};
