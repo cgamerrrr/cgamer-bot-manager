@@ -310,7 +310,7 @@ async function startRegionScreenshot(){
   const step1=Math.round(middle*scaleY),step2=Math.round((max-middle)*scaleY),totalH=Math.max(viewH,step1+step2+Math.max(0,viewH-step2));
   const canvas=document.createElement('canvas');canvas.width=Math.max(1,width);canvas.height=Math.max(1,Math.min(16000,viewH+Math.round(max*scaleY)));
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось собрать снимок страницы.');
-  const segments=[{img:frames[0],srcY:0,destY:0,h:Math.min(viewH,step1)},{img:frames[1],srcY:Math.max(0,step1),destY:step1,h:Math.min(viewH-step1,step2)},{img:frames[2],srcY:Math.max(0,step2),destY:step1+step2,h:Math.max(0,viewH-step2)}];
+  const segments=[{img:frames[0],srcY:0,destY:0,h:Math.min(viewH,step1)},{img:frames[1],srcY:0,destY:step1,h:Math.min(viewH,step2)},{img:frames[2],srcY:0,destY:step1+step2,h:viewH}];
   for(const seg of segments)if(seg.h>0)ctx.drawImage(seg.img,left,top+seg.srcY,width,seg.h,0,seg.destY,width,seg.h);
   dataUrl=canvas.toDataURL('image/png');
  }else{
