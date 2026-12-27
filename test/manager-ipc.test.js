@@ -6,7 +6,7 @@ const {EventEmitter}=require('node:events');
 const Module=require('node:module');
 test('real main IPC: quick switch, secret-free backups, diagnostic and persistent log across initial load',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-main-')),handlers=new Map();
- let quitCalled=false,quitCalls=0,quitCallStacks=[],shutdownInvocationErrors=[],mainShutdownHandler=null,listenersImmediatelyAfterRequire=null;
+ let quitCalled=false,quitCalls=0,quitCallStacks=[],shutdownInvocationErrors=[],mainShutdownHandler=null,listenersImmediatelyAfterRequire=null,mainRequireError=null;
  const app=new EventEmitter(),appLifecycleTrace=[],electronLoadTrace=[];
  const originalAppOn=app.on.bind(app),originalAppRemoveListener=app.removeListener.bind(app),originalAppRemoveAllListeners=app.removeAllListeners.bind(app);
  app.on=(event,...listeners)=>{appLifecycleTrace.push({action:'on',event,stack:new Error('listener registered').stack});return originalAppOn(event,...listeners);};
@@ -87,9 +87,9 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   // A second quit request must complete shutdown even if an earlier async stop is still pending.
   if(!quitCalled)invokeShutdown();
   const shutdownDeadline=Date.now()+10000;
-  while(!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
+  while(!mainRequireError&&!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
   try{
-   assert.equal(quitCalled,true,`application should complete its asynchronous shutdown (quitCalls=${quitCalls}, handler=${Boolean(mainShutdownHandler)}, listenerCount=${app.listenerCount('before-quit')}, handlerSource=${String(mainShutdownHandler).slice(0,900)}, invocationErrors=${JSON.stringify(shutdownInvocationErrors)}, quitCallStacks=${JSON.stringify(quitCallStacks)}, immediatelyAfterRequire=${JSON.stringify(listenersImmediatelyAfterRequire)}, lifecycleTrace=${JSON.stringify(appLifecycleTrace)}, electronLoads=${JSON.stringify(electronLoadTrace)})`);
+   assert.equal(quitCalled,true,`application should complete its asynchronous shutdown (quitCalls=${quitCalls}, handler=${Boolean(mainShutdownHandler)}, listenerCount=${app.listenerCount('before-quit')}, handlerSource=${String(mainShutdownHandler).slice(0,900)}, invocationErrors=${JSON.stringify(shutdownInvocationErrors)}, quitCallStacks=${JSON.stringify(quitCallStacks)}, mainRequireError=${JSON.stringify(mainRequireError)}, immediatelyAfterRequire=${JSON.stringify(listenersImmediatelyAfterRequire)}, lifecycleTrace=${JSON.stringify(appLifecycleTrace)}, electronLoads=${JSON.stringify(electronLoadTrace)})`);
    const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
   }finally{
    Module._load=load;
