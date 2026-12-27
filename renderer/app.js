@@ -254,10 +254,11 @@ document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show
   try{
    const result=await window.cgamer.captureDiagnosticScreenshot();
    if(!result?.ok)throw Error(result?.message||'Не удалось сделать скриншот.');
-   window.latestDiagnosticScreenshot=true;
+   window.latestDiagnosticScreenshot=true;window.latestDiagnosticMeta=result.metadata||null;
    const preview=$('diagnosticScreenshotPreview');preview.replaceChildren();
    const image=document.createElement('img');image.src=result.dataUrl;image.alt='Предварительный просмотр скриншота окна';preview.append(image);
-   $('saveDiagnosticReport').disabled=false;status.textContent='Скриншот сохранён: '+result.fileName;
+   const meta=$('diagnosticScreenshotMeta');if(meta&&result.metadata){const m=result.metadata;meta.textContent='Создан: '+new Date(m.capturedAt).toLocaleString('ru-RU')+' · Версия: '+m.version+' · Билд: '+(m.buildInfo?.buildNumber??'—')+' · Commit: '+(m.buildInfo?.commit||'—')+' · Размер: '+m.imageSize.width+' × '+m.imageSize.height+' px';}
+   $('saveDiagnosticReport').disabled=false;status.textContent='Проверь скриншот и сведения перед подготовкой обращения.';
   }catch(error){status.textContent=error.message||'Не удалось сделать скриншот.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
@@ -296,7 +297,8 @@ $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
   try{
    const result=await window.cgamer.saveDiagnosticReport($('diagnosticDescription').value);
    if(!result?.ok)throw Error(result?.message||'Не удалось сохранить обращение.');
-   status.textContent='Обращение сохранено: '+result.fileName;toast('Обращение и скриншот сохранены.');
+   status.textContent='Подготовлены файлы: '+result.fileName+', '+result.jsonFileName+' и PNG. Открой папку и приложи их в приватной форме GitHub.';
+   toast('Диагностика подготовлена. Файлы готовы к прикреплению.');
   }catch(error){status.textContent=error.message||'Не удалось сохранить обращение.';toast(status.textContent);}
   finally{button.disabled=false;}
  });
