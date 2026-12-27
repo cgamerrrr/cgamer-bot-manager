@@ -98,16 +98,17 @@ function createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal = as
       message, content: buffer.toString('base64'), branch
     }, { headers: { ...headers(token), 'Content-Type': 'application/json' }, timeout: 60000, maxRedirects: 0 });
   }
-  async function sendDiagnostic({ screenshotPath, reportPath, jsonPath, layoutPath, description, appVersion }) {
+  async function sendDiagnostic({ screenshotPath, screenshotPaths, reportPath, jsonPath, layoutPath, description, appVersion }) {
     const token = readToken();
     if (!token) throw new Error('Сначала подключи GitHub в настройках диагностики.');
     const identity = await validateToken(token);
-    const required = [screenshotPath, reportPath, jsonPath];
+    const screenshots = Array.isArray(screenshotPaths) && screenshotPaths.length ? screenshotPaths.filter(file => file && fs.existsSync(file)) : [screenshotPath];
+    const required = [...screenshots, reportPath, jsonPath];
     if (required.some(file => !file || !fs.existsSync(file))) throw new Error('Не найдены файлы диагностики. Сделай скриншот и подготовь обращение заново.');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const folder = 'diagnostics/' + stamp;
     const files = [
-      { path: screenshotPath, name: 'screenshot' + (path.extname(screenshotPath).toLowerCase() || '.png') },
+      ...screenshots.map((file, index) => ({ path: file, name: 'screenshots/screenshot-' + String(index + 1).padStart(2, '0') + (path.extname(file).toLowerCase() || '.png') })),
       { path: reportPath, name: 'description.md' },
       { path: jsonPath, name: 'report.json' }
     ];
