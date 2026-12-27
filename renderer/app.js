@@ -236,6 +236,32 @@ function populateExtra(s){
 }
 async function saveAppearance(){document.documentElement.dataset.theme=$('theme').value;if(!ready)return;try{const r=await window.cgamer.saveAppearance({theme:$('theme').value,zoom:Number($('zoom').value)});if(!r.ok)toast(r.message);}catch{toast('Не удалось сохранить внешний вид.');}}
 $('theme').onchange=saveAppearance;$('zoom').onchange=saveAppearance;
+
+// Конструктор оформления: настройки темы хранятся локально и не затрагивают параметры бота.
+(()=>{
+ const root=document.documentElement, presets=['cyber','premium','glass','minimal','purple'];
+ const defaults={preset:'cyber',accent:'#32cfff',density:'comfortable',glow:true};
+ let state={...defaults};
+ try{const saved=JSON.parse(localStorage.getItem('cgamer.uiAppearance')||'null');if(saved&&presets.includes(saved.preset))state={...defaults,...saved};}catch{}
+ function apply(){
+  root.dataset.uiPreset=state.preset;root.dataset.uiDensity=state.density;root.dataset.uiGlow=state.glow?'on':'off';
+  root.style.setProperty('--ui-accent',state.accent);
+  root.style.setProperty('--ui-accent-strong',state.accent);
+  const color=$('uiAccentColor'),density=$('uiDensity'),glow=$('uiGlow');
+  if(color)color.value=state.accent;if(density)density.value=state.density;if(glow)glow.checked=state.glow;
+  document.querySelectorAll('[data-ui-preset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.uiPreset===state.preset)));
+  const labels={cyber:'Cyber Style',premium:'Premium Dark',glass:'Glass Style',minimal:'Minimal',purple:'Purple Dream'};
+  const status=$('appearanceStatus');if(status)status.textContent=labels[state.preset]+' · настройки применены';
+ }
+ function persist(){apply();try{localStorage.setItem('cgamer.uiAppearance',JSON.stringify(state));}catch{}}
+ document.querySelectorAll('[data-ui-preset]').forEach(button=>button.addEventListener('click',()=>{state.preset=button.dataset.uiPreset;persist();}));
+ $('uiAccentColor').addEventListener('input',event=>{state.accent=event.target.value;persist();});
+ $('uiDensity').addEventListener('change',event=>{state.density=event.target.value;persist();});
+ $('uiGlow').addEventListener('change',event=>{state.glow=event.target.checked;persist();});
+ $('resetAppearance').addEventListener('click',()=>{state={...defaults};persist();toast('Оформление сброшено.');});
+ apply();
+})();
+
 const quickKeys=['commandsEnabled','timersEnabled','translationEnabled','greetEnabled','antiSpam','notificationsEnabled'];
 const quickId=key=>'quick'+key[0].toUpperCase()+key.slice(1);
 let quickValues={},quickBusy=false,saving=false;
