@@ -15,6 +15,8 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
  const wait=()=>new Promise(r=>setImmediate(r)), $=id=>w.document.getElementById(id);
  try{
   w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
+  // Let the mocked initial() promise finish rendering analytics before querying its controls.
+  await wait();
   metricsCb({messages:123,participants:17,commands:9,latency:54});
   assert.equal($('dashboardMessages').textContent,'123');assert.equal($('dashboardParticipants').textContent,'17');assert.equal($('dashboardCommands').textContent,'9');assert.equal($('dashboardLatency').textContent,'54 мс');
   const viewerSearch=$('viewerAnalytics').querySelector('input[type=search]');assert.ok(viewerSearch);viewerSearch.value='beta';viewerSearch.dispatchEvent(new w.Event('input'));assert.match($('viewerAnalytics').textContent,/beta/);assert.doesNotMatch($('viewerAnalytics').textContent,/alpha/);$('viewerAnalytics').querySelector('button').click();assert.equal(csvExports,1);assert.ok(csvBlob);const csvBytes=await new Promise((resolve,reject)=>{const reader=new w.FileReader();reader.onload=()=>resolve(Buffer.from(reader.result));reader.onerror=()=>reject(reader.error||new Error('CSV read failed'));reader.readAsArrayBuffer(csvBlob);});assert.equal(csvBytes.subarray(0,3).toString('hex'),'efbbbf');csvText=csvBytes.toString('utf8');assert.match(csvText,/\r\n/);assert.match(csvText,/\"beta\"/);
