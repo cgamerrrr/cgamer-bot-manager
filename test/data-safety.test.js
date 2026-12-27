@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateProfiles } = require('../data-safety');
+const { validateProfiles, preferences } = require('../data-safety');
 
 test('validates legacy viewer profile keys', () => {
   const profiles = { viewer_1: { level: 1, xp: 5, coins: 100 } };
@@ -22,4 +22,13 @@ test('rejects malformed namespaced keys and unsafe viewer names', () => {
   assert.throws(() => validateProfiles({ '@v1::twitch:primary:viewer': {} }), /Неверная запись профиля/);
   assert.throws(() => validateProfiles({ '@v1:twitch:twitch:primary:constructor': {} }), /Неверная запись профиля/);
   assert.throws(() => validateProfiles({ viewer: { coins: -1 } }), /Неверные числовые данные профиля/);
+});
+
+test('preferences normalize weekly bot schedules and reject invalid entries',()=>{
+ const value=preferences({schedules:[
+  {id:'weekday-start',action:'start',days:[1,2,2,7],time:'08:30',enabled:true},
+  {id:'bad-time',action:'stop',days:[1],time:'25:90',enabled:true},
+  {id:'no-days',action:'stop',days:[],time:'10:00',enabled:true}
+ ]});
+ assert.deepEqual(value.schedules,[{id:'weekday-start',action:'start',days:[1,2],time:'08:30',lastRun:'',enabled:true},{id:'bad-time',action:'stop',days:[1],time:'09:00',lastRun:'',enabled:true}]);
 });
