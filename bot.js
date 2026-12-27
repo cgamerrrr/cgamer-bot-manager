@@ -531,6 +531,8 @@ const { createUtilityCommands } = require('./chat-utility-commands');
 const { currencyCommand, convertCommand, weatherCommand, timeCommand } = createUtilityCommands({
   axios, say, cleanText, formatNumber
 });
+const { createRandomEventCommands } = require('./chat-random-events');
+const { luckCommand, rouletteCommand, fortuneCommand, duelCommand } = createRandomEventCommands({ say });
 
 // ==================================================
 // ПОМОЩЬ
@@ -578,7 +580,8 @@ const dispatchChatCommand = createChatCommandDispatcher({
     fishCommand, dailyCommand, shopCommand, rewardListCommand, addRewardCommand,
     removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand,
     topCommand, levelTopCommand, fishTopCommand, weatherCommand, timeCommand,
-    currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand
+    currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand,
+    luckCommand, rouletteCommand, fortuneCommand, duelCommand
   },
   say,
   parseLanguageAndText,
