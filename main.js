@@ -638,6 +638,19 @@ safeHandle('command-modules-save',(_e,disabledModules)=>{
  emitManagerEvent('bot.modules.changed',{disabled:next.disabledCommandModules});
  return {ok:true,message:live?'Модули бота обновлены без перезапуска.':'Модули сохранены. Для применения запусти или перезапусти бота.',disabledModules:next.disabledCommandModules};
 });
+safeHandle('settings-rollback',()=>{
+ if(bot&&bot.exitCode===null)return {ok:false,message:'Перед откатом настроек останови бота.'};
+ const file=path.join(dataDir,'settings-before-update.json');
+ if(!fs.existsSync(file))return {ok:false,message:'Нет копии настроек, созданной перед обновлением.'};
+ if(!automaticSettingsBackup())return {ok:false,message:'Не удалось сохранить текущие настройки перед откатом.'};
+ let restored;try{restored=preferences(readJson(file,2*1024*1024));}catch{return {ok:false,message:'Копия настроек повреждена или имеет неверный формат.'};}
+ const previous=settings;
+ settings={...settings,...restored};
+ try{saveSettings();refreshSecrets();}catch{settings=previous;return {ok:false,message:'Не удалось восстановить настройки. Текущая конфигурация сохранена.'};}
+ emitManagerEvent('settings.rollback',{source:'settings-before-update.json'});
+ log('warn','Настройки восстановлены из копии перед обновлением. Версия приложения не изменялась.');
+ return {ok:true,message:'Настройки восстановлены из копии перед обновлением. Версия приложения не изменялась.',settings:preferences(settings)};
+});
 safeHandle('settings-backup',()=>{
  if(!automaticSettingsBackup())return {ok:false,message:'Не удалось создать копию.'};
  return {ok:true,message:'Копия настроек без токенов и ключей сохранена в папке backups.'};
