@@ -167,3 +167,39 @@ test('GoodGame reconnects when a WebSocket never opens',()=>{
  assert.equal(manager.snapshot().status,'connecting');
  manager.stop();
 });
+
+
+test('GoodGame resolves a channel handle automatically before joining as a guest',async()=>{
+ const handlers={},sent=[];
+ class MockSocket{
+  constructor(url){this.url=url;this.readyState=0;this.listeners={};handlers.socket=this;}
+  addEventListener(name,fn){this.listeners[name]=fn;}
+  send(raw){sent.push(JSON.parse(raw));}
+  close(){this.readyState=3;this.listeners.close?.();}
+  emit(name,data){this.listeners[name]?.(data);}
+ }
+ const manager=createGoodGameChat({
+  WebSocketImpl:MockSocket,
+  resolveChannelId:async handle=>{assert.equal(handle,'ExampleChannel');return '456';},
+  setTimeoutFn:()=>1,clearTimeoutFn:()=>{},setIntervalFn:()=>1,clearIntervalFn:()=>{}
+ });
+ const result=await manager.start({handle:'ExampleChannel'});
+ assert.equal(result.ok,true);
+ assert.equal(manager.snapshot().channelId,'456');
+ assert.equal(manager.snapshot().status,'connecting');
+ const socket=handlers.socket;socket.readyState=1;socket.emit('open');
+ assert.ok(sent.some(frame=>frame.type==='join'&&frame.data.channel_id==='456'));
+ manager.stop();
+});
+
+test('GoodGame reports an unresolved public channel without opening a socket',async()=>{
+ let sockets=0;
+ class MockSocket{constructor(){sockets++;}}
+ const manager=createGoodGameChat({WebSocketImpl:MockSocket,resolveChannelId:async()=>''});
+ const result=await manager.start({handle:'MissingChannel'});
+ assert.equal(result.ok,false);
+ assert.match(result.message,/не вернул ID чата/i);
+ assert.equal(sockets,0);
+ assert.equal(manager.snapshot().status,'error');
+ manager.shutdown();
+});
