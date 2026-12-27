@@ -88,3 +88,6 @@ main.main>.page>*{min-width:0;max-width:100%}
 #diagnosticDescription{width:100%;min-width:0;resize:vertical;padding:12px;border:1px solid var(--ui-border);border-radius:10px;color:var(--ui-text);background:var(--ui-panel);font:inherit}
 .admin-diagnostic-status{color:var(--ui-muted);font-size:11px;overflow-wrap:anywhere}
 .admin-diagnostic-steps{margin:0;padding-left:22px;color:var(--ui-muted);font-size:12px;line-height:1.9}
+
+.admin-diagnostic-meta{padding:10px 12px;border:1px solid var(--ui-border);border-radius:10px;background:rgba(5,10,20,.22);color:var(--ui-muted);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+#openDiagnosticIssue:disabled{opacity:.45;cursor:not-allowed}
