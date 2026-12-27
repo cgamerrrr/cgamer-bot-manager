@@ -643,7 +643,7 @@ safeHandle('settings-rollback',()=>{
  const file=path.join(dataDir,'settings-before-update.json');
  if(!fs.existsSync(file))return {ok:false,message:'Нет копии настроек, созданной перед обновлением.'};
  if(!automaticSettingsBackup())return {ok:false,message:'Не удалось сохранить текущие настройки перед откатом.'};
- let restored;try{restored=preferences(readJson(file,2*1024*1024));}catch{return {ok:false,message:'Копия настроек повреждена или имеет неверный формат.'};}
+ let restored;try{restored=importPreferences(readJson(file,2*1024*1024));}catch{return {ok:false,message:'Копия настроек повреждена или имеет неверный формат.'};}
  const previous=settings;
  settings={...settings,...restored};
  try{saveSettings();refreshSecrets();}catch{settings=previous;return {ok:false,message:'Не удалось восстановить настройки. Текущая конфигурация сохранена.'};}
