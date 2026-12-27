@@ -973,14 +973,19 @@ app.on('before-quit', e => {
  if(quitting)return;
  quitting=true;
  let shutdownFinished=false;
+ let shutdownFallback;
  const finishShutdown=()=>{
   if(shutdownFinished)return;
-  shutdownFinished=true;clearTimeout(shutdownFallback);
-  flushJournal();flushManagerEvents();
-  try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}
-  quitReady=true;app.quit();
+  shutdownFinished=true;
+  if(shutdownFallback)clearTimeout(shutdownFallback);
+  // A persistence failure must never prevent the application from exiting.
+  try{flushJournal();}catch{}
+  try{flushManagerEvents();}catch{}
+  try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{try{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}catch{}}
+  quitReady=true;
+  try{app.quit();}catch{}
  };
- const shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},8000);
+ shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},4000);
  const shutdownTasks=[];
  for(const shutdown of [
   ()=>platformRuntime?.shutdown(),
