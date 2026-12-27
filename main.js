@@ -882,6 +882,17 @@ safeHandle('diagnostic-image-select',async()=>{
  log('info','Добавлено изображение для диагностики интерфейса.');
  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),modifiedAt:fs.statSync(filePath).mtime.toISOString(),metadata:{version:app.getVersion(),buildInfo:readBuildInfo()}};
 });
+safeHandle('diagnostic-screenshot-queue-update',async(_event,fileNames)=>{
+ if(!Array.isArray(fileNames)||fileNames.length>40||fileNames.some(name=>typeof name!=='string'||path.basename(name)!==name))return {ok:false,message:'Некорректный список скриншотов.'};
+ const requested=fileNames.map(name=>diagnosticScreenshotPaths.find(file=>path.basename(file)===name)).filter(Boolean);
+ if(requested.length!==fileNames.length||new Set(requested).size!==requested.length)return {ok:false,message:'Один из скриншотов больше недоступен.'};
+ const keep=new Set(requested);
+ for(const file of diagnosticScreenshotPaths){if(!keep.has(file)){try{if(fs.existsSync(file))fs.unlinkSync(file);}catch{}}}
+ diagnosticScreenshotPaths.splice(0,diagnosticScreenshotPaths.length,...requested);
+ lastDiagnosticScreenshotPath=requested[requested.length-1]||null;
+ lastDiagnosticReportPath=null;lastDiagnosticJsonPath=null;
+ return {ok:true,count:requested.length};
+});
 safeHandle('diagnostic-report-save',async(_event,description)=>{
  const screenshots=diagnosticScreenshotPaths.filter(file=>file&&fs.existsSync(file));
  if(!screenshots.length)return {ok:false,message:'Сначала сделай хотя бы один скриншот.'};
