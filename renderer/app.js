@@ -260,6 +260,7 @@ async function startRegionScreenshot(){
  status.textContent='Снимаю всё окно для выбора области…';
  const full=await window.cgamer.captureDiagnosticScreenshot();
  if(!full?.ok)throw Error(full?.message||'Не удалось сделать скриншот.');
+ await captureLayoutDiagnostic();showPage('admin');
  shot.src=full.dataUrl;await new Promise((resolve,reject)=>{if(shot.complete&&shot.naturalWidth)resolve();else{shot.onload=resolve;shot.onerror=reject;}});
  overlay.hidden=false;confirm.disabled=true;selection.hidden=true;
  let start=null,current=null;
@@ -283,7 +284,7 @@ async function startRegionScreenshot(){
    canvas.getContext('2d').drawImage(shot,sx,sy,canvas.width,canvas.height,0,0,canvas.width,canvas.height);
    const result=await window.cgamer.saveDiagnosticScreenshotCrop(canvas.toDataURL('image/png'));
    if(!result?.ok)throw Error(result?.message||'Не удалось сохранить выделенную область.');
-   cleanup();displayDiagnosticScreenshot(result,'Предварительный просмотр выделенной области');await captureLayoutDiagnostic();
+   cleanup();displayDiagnosticScreenshot(result,'Предварительный просмотр выделенной области');
    status.textContent='Выделенная область сохранена. Проверь предпросмотр и сведения.';
   }catch(error){status.textContent=error.message||'Не удалось обрезать скриншот.';toast(status.textContent);confirm.disabled=false;}
  };
@@ -345,7 +346,10 @@ $('selectDiagnosticScreenshot').addEventListener('click',async()=>{
  $('openDiagnosticIssue').addEventListener('click',async()=>{await window.cgamer.openDiagnosticsFolder();await window.cgamer.openDiagnosticIssue();});
  const topShotButton=$('topScreenshotButton'),topShotMenu=$('topScreenshotMenu');
 topShotButton.addEventListener('click',()=>{topShotMenu.hidden=!topShotMenu.hidden;topShotButton.setAttribute('aria-expanded',String(!topShotMenu.hidden));});
-$('topScreenshotFull').addEventListener('click',()=>{topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');$('captureDiagnosticScreenshot').click();});
+$('topScreenshotFull').addEventListener('click',async()=>{topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');try{
+ const result=await window.cgamer.captureDiagnosticScreenshot();if(!result?.ok)throw Error(result?.message||'Не удалось сделать скриншот.');
+ await captureLayoutDiagnostic();showPage('admin');displayDiagnosticScreenshot(result);$('diagnosticReportStatus').textContent='Скриншот всего приложения готов. Проверь предпросмотр и сведения.';
+ }catch(error){toast(error.message||'Не удалось сделать скриншот.');}});
 $('topScreenshotRegion').addEventListener('click',async()=>{topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');try{await startRegionScreenshot();}catch(error){$('diagnosticReportStatus').textContent=error.message||'Не удалось сделать скриншот.';toast($('diagnosticReportStatus').textContent);}});
 document.addEventListener('pointerdown',event=>{if(!topShotMenu.hidden&&!topShotMenu.contains(event.target)&&!topShotButton.contains(event.target)){topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');}});
 $('openDiagnosticsFolder').addEventListener('click',()=>window.cgamer.openDiagnosticsFolder());
