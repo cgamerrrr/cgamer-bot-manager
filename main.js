@@ -988,31 +988,62 @@ app.whenReady().then(() => {
   platformRuntime.register({id:'goodgame:primary',platform:'goodgame',adapter:{connect:config=>goodGameChat.start(config),disconnect:()=>goodGameChat.stop(),send:async()=>({ok:false,message:'Отправка недоступна: гостевой чат GoodGame работает только на чтение.'})},capabilities:{chatRead:true,chatWrite:false}});
   channelConnections=createChannelConnections({registry:channelRegistry,runtime:platformRuntime,adapterFactories:{goodgame:(channel,connectionId)=>{
     const chat=createGoodGameChat({resolveChannelId:async handle=>{
-      const extractId=payload=>{
-        const candidates=[payload,...(Array.isArray(payload)?payload:Object.values(payload&&typeof payload==='object'?payload:{}))];
-        for(const item of candidates){
-          if(!item||typeof item!=='object')continue;
-          const id=normalizeGoodGameChannelId(item.channel_id??item.stream_id??item.id);
-          if(id)return id;
+      const headers={'Accept':'application/json','User-Agent':'CGamer-Bot-Manager/1.27'};
+      const unwrap=payload=>payload?.data??payload;
+      const normalizeId=value=>normalizeGoodGameChannelId(value);
+      const streamReference=payload=>{
+        const seen=new Set(), queue=[{value:unwrap(payload),depth:0,nested:false}];
+        while(queue.length){
+          const current=queue.shift(), value=current.value;
+          if(!value||typeof value!=='object'||seen.has(value)||current.depth>7)continue;
+          seen.add(value);
+          if(Array.isArray(value)){for(const item of value)queue.push({value:item,depth:current.depth+1,nested:current.nested});continue;}
+          const key=String(value.channel_key??value.channelkey??value.stream_key??value.streamkey??'').trim();
+          const directId=normalizeId(value.channel_id??value.stream_id??(current.nested?value.id:''));
+          if(directId||key)return {id:directId,key};
+          for(const [name,child] of Object.entries(value)){
+            if(!child||typeof child!=='object')continue;
+            const streamLike=/channel|stream/i.test(name);
+            queue.push({value:child,depth:current.depth+1,nested:current.nested||streamLike});
+          }
         }
+        return null;
+      };
+      const resolveKey=async key=>{
+        if(!key)return '';
+        try{
+          const current=await axios.get('https://goodgame.ru/api/4/stream/'+encodeURIComponent(key)+'/',{headers,timeout:15000});
+          const ref=streamReference(current?.data);
+          if(ref?.id)return ref.id;
+        }catch{}
+        try{
+          const legacy=await axios.get('https://goodgame.ru/api/getchannelstatus',{params:{id:key,fmt:'json'},headers,timeout:15000});
+          const ref=streamReference(legacy?.data);
+          if(ref?.id)return ref.id;
+        }catch{}
         return '';
       };
-      // Current public API v4 returns the numeric chat channel ID as "id".
-      const headers={'Accept':'application/json','User-Agent':'CGamer-Bot-Manager/1.27'};
-      // Official API v4 documents the stream lookup with a trailing slash.
-      try{
-        const current=await axios.get('https://goodgame.ru/api/4/stream/'+encodeURIComponent(handle)+'/',{headers,timeout:15000});
-        const id=extractId(current?.data?.data??current?.data);
-        if(id)return id;
-      }catch{}
-      // Official legacy endpoint accepts the symbolic channel key and returns stream_id.
-      try{
-        const legacy=await axios.get('https://goodgame.ru/api/getchannelstatus',{params:{id:handle,fmt:'json'},headers,timeout:15000});
-        const id=extractId(legacy?.data?.data??legacy?.data);
-        if(id)return id;
-      }catch{}
-      return '';
-    },onChat:entry=>platformRuntime.publish(connectionId,{...entry,connectionId}),onChange:publishPlatforms});
+      if(handle.startsWith('user:')){
+        const userId=handle.slice(5);
+        // Resolve the profile first: the numeric user ID is not the chat channel ID.
+        for(const endpoint of [
+          'https://goodgame.ru/api/4/user/'+encodeURIComponent(userId)+'/view',
+          'https://goodgame.ru/api/4/users/'+encodeURIComponent(userId)
+        ]){
+          try{
+            const profile=await axios.get(endpoint,{headers,timeout:15000});
+            const ref=streamReference(profile?.data);
+            if(ref?.id)return ref.id;
+            if(ref?.key){
+              const id=await resolveKey(ref.key);
+              if(id)return id;
+            }
+          }catch{}
+        }
+        return '';
+      }
+      return await resolveKey(handle);
+    }    },onChat:entry=>platformRuntime.publish(connectionId,{...entry,connectionId}),onChange:publishPlatforms});
     return {adapter:{connect:config=>chat.start({...config,handle:channel.handle}),disconnect:()=>chat.stop(),send:async()=>({ok:false,message:'Публичный чат GoodGame доступен только для чтения.'})},capabilities:{chatRead:true,chatWrite:false},channel:channel.handle,getStatus:()=>chat.snapshot(),cleanup:()=>chat.shutdown()};
   }},onChange:publishPlatforms});
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
