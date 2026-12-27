@@ -625,7 +625,7 @@ function updateUpdateUI(u) {
     u.status === 'available' ? 'Доступно обновление' :
     u.status === 'downloading' ? `Загрузка обновления: ${u.percent || 0}%` :
     u.status === 'downloaded' ? 'Обновление загружено' :
-    u.status === 'current' ? 'Приложение обновлено' :
+    u.status === 'current' ? 'Проверка завершена' :
     u.status === 'error' ? 'Ошибка обновления' :
     u.status === 'dev' ? 'Режим разработки' : 'Проверка обновлений';
   $('updateDetail').textContent = u.message || '';
