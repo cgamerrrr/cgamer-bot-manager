@@ -19,7 +19,7 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   assert.equal($('dashboardMessages').textContent,'123');assert.equal($('dashboardParticipants').textContent,'17');assert.equal($('dashboardCommands').textContent,'9');assert.equal($('dashboardLatency').textContent,'54 мс');
   const viewerSearch=$('viewerAnalytics').querySelector('input[type=search]');assert.ok(viewerSearch);viewerSearch.value='beta';viewerSearch.dispatchEvent(new w.Event('input'));assert.match($('viewerAnalytics').textContent,/beta/);assert.doesNotMatch($('viewerAnalytics').textContent,/alpha/);$('viewerAnalytics').querySelector('button').click();assert.equal(csvExports,1);
   $('openQuickActions').click();$('quickActionsQuery').value='oauth';$('quickActionsQuery').dispatchEvent(new w.Event('input'));
-  assert.match($('quickActionsList').textContent,/OAuth-токен вручную/i);$('closeQuickActions').click();
+  assert.match($('quickActionsList').textContent,/OAuth-токен вручную/i);$('quickActionsQuery').value='!рулетка';$('quickActionsQuery').dispatchEvent(new w.Event('input'));await wait();assert.match($('quickActionsList').textContent,/!рулетка/i);$('closeQuickActions').click();
   assert.equal($('appVersion').textContent,'Версия '+require('../package.json').version);assert.equal($('quickTranslationEnabled').disabled,false);
   const commandGrid=$('commandGrid');for(const command of ['!повезет','!рулетка','!удача','!дуэль'])assert.ok(commandGrid.querySelector(`[data-command="${command}"]`),`missing ${command} in Commands UI`);
   assert.match($('managerEventFeed').textContent,/connected/);
