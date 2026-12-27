@@ -10,6 +10,15 @@
 <div class="note" id="setupPrompt" hidden>Первый запуск: добавь логин и OAuth-токен аккаунта бота, укажи канал и проверь подключение. <button class="text-btn" data-goto="bot">Открыть подключение бота →</button></div><div class="cards"><article class="card status-card"><div class="card-head"><span>СОСТОЯНИЕ БОТА</span><span class="card-symbol">◉</span></div><div class="metric" id="mainStatus">Остановлен</div><div class="submetric" id="statusDetail">Ожидает запуска</div><div class="status-line"><span id="mainDot" class="dot"></span><span id="statusLabel">Не подключён</span></div></article>
 <article class="card"><div class="card-head"><span>КАНАЛ TWITCH</span><span class="card-symbol">◌</span></div><div class="metric" id="channelName">cgamer__</div><div class="submetric" id="botName">Аккаунт бота: cgamer_bot</div><div class="status-line"><span class="dot green"></span><span>Канал задан в конфигурации</span></div></article>
 <article class="card"><div class="card-head"><span>ПРОФИЛИ ЗРИТЕЛЕЙ</span><span class="card-symbol">♙</span></div><div class="metric" id="profileState">—</div><div class="submetric">Файл данных fish_data.json</div><div class="status-line"><span class="dot blue"></span><span>Локальное хранение</span></div></article></div>
+<section class="dashboard-live-control" aria-labelledby="dashboardControlTitle">
+ <div class="section-row row-between"><div><h3 id="dashboardControlTitle">Быстрое управление</h3><p>Запускай, перезапускай или останавливай отдельный процесс бота прямо с главной.</p></div><span class="control-state" id="dashboardProcessState">Состояние загружается…</span></div>
+ <div class="control-panel"><div class="control-copy"><div class="control-icon">▶</div><div><b>Управление процессом</b><p>Бот работает отдельно от окна приложения. Закрытие окна зависит от настроек системного трея.</p></div></div><div class="actions">
+  <button class="btn primary" type="button" data-dashboard-action="startBtn">▶ Запустить</button>
+  <button class="btn secondary" type="button" data-dashboard-action="restartBtn">↻ Перезапустить</button>
+  <button class="btn danger" type="button" data-dashboard-action="stopBtn">■ Остановить</button>
+ </div></div>
+ <div class="settings-card dashboard-diagnostic"><div class="setting-title"><div><b>Глобальная диагностика подключений</b><p>Активно проверяет OAuth, IRC и вход в канал Twitch; для остальных платформ показывает последнее известное состояние и реальные ограничения интеграций.</p></div><button class="btn secondary" type="button" data-dashboard-action="runDiagnostic">Проверить все</button></div><div class="diagnostic-result" id="dashboardDiagnosticResult" role="status" aria-live="polite">Проверка ещё не запускалась.</div></div>
+</section>
 <section class="dashboard-platforms" aria-labelledby="dashboardPlatformsTitle">
  <div class="section-row row-between"><div><h3 id="dashboardPlatformsTitle">Подключённые платформы</h3><p>Текущее состояние интеграций и чатов. Нажми на карточку, чтобы открыть настройки платформы.</p></div><button class="text-btn" data-goto="platforms">Все платформы →</button></div>
  <div class="platform-overview-grid">
