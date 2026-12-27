@@ -37,12 +37,15 @@ test('cleans up an adapter when connect resolves after disconnect', async () => 
   runtime.register({ id: 'kick:slow', platform: 'kick', adapter: slow, capabilities: { chatRead: true, chatWrite: true } });
   const connecting = runtime.connect('kick:slow');
   await Promise.resolve();
-  await runtime.disconnect('kick:slow');
+  const disconnecting = runtime.disconnect('kick:slow');
+  await Promise.resolve();
+  assert.equal(disconnects, 0);
   finishConnect({ ok: true, channel: 'late-channel' });
-  const result = await connecting;
+  const [result, disconnected] = await Promise.all([connecting, disconnecting]);
   assert.equal(result.ok, false);
+  assert.equal(disconnected.ok, true);
   assert.equal(runtime.snapshot()[0].connected, false);
-  assert.equal(disconnects, 2);
+  assert.equal(disconnects, 1);
 });
 
 test('shutdown waits for in-flight connects and tears down late adapters', async () => {
@@ -65,7 +68,7 @@ test('shutdown waits for in-flight connects and tears down late adapters', async
   const [result] = await Promise.all([connecting, shuttingDown]);
   assert.equal(result.ok, false);
   assert.equal(shutdownFinished, true);
-  assert.equal(disconnects, 2);
+  assert.equal(disconnects, 1);
   assert.equal(runtime.register({ id: 'kick:late', platform: 'kick', adapter: adapter() }).ok, false);
   assert.equal((await runtime.connect('kick:shutdown')).ok, false);
 });
@@ -87,12 +90,15 @@ test('does not start a new adapter connect while a cancelled connect is still un
   runtime.register({ id: 'kick:retry', platform: 'kick', adapter: slow });
   const first = runtime.connect('kick:retry');
   await Promise.resolve();
-  await runtime.disconnect('kick:retry');
+  const disconnecting = runtime.disconnect('kick:retry');
+  await Promise.resolve();
   const blocked = await runtime.connect('kick:retry');
   assert.equal(blocked.ok, false);
   assert.equal(attempts, 1);
   finishFirst({ ok: true, channel: 'stale' });
-  assert.equal((await first).ok, false);
+  const [firstResult, disconnectResult] = await Promise.all([first, disconnecting]);
+  assert.equal(firstResult.ok, false);
+  assert.equal(disconnectResult.ok, true);
   const second = await runtime.connect('kick:retry');
   assert.equal(second.ok, true);
   assert.equal(runtime.snapshot()[0].connected, true);
