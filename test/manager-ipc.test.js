@@ -37,6 +37,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   assert.equal((await call('quick-settings',{oauth:'bad'})).ok,false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings.json'))).commandsEnabled,false);
   assert.equal((await call('settings-backup')).ok,true);
+  const settingsAudit=(await call('get-initial')).managerEvents.filter(event=>event.type==='settings.changed');assert.ok(settingsAudit.length);assert.ok(settingsAudit.at(-1).payload.keys.includes('commandsEnabled'));assert.doesNotMatch(JSON.stringify(settingsAudit),/secret123456|provider-secret|oauthEncrypted|providerKeys/);
   for(const name of fs.readdirSync(path.join(dir,'backups'))){const raw=fs.readFileSync(path.join(dir,'backups',name),'utf8');assert.doesNotMatch(raw,/oauthEncrypted|providerKeys|secret123456|provider-secret/);}
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'settings-before-update.json'))).format,'cgamer-preferences');
   const diag=await call('twitch-diagnostic');
