@@ -7,7 +7,13 @@ const Module=require('node:module');
 test('real main IPC: quick switch, secret-free backups, diagnostic and persistent log across initial load',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-main-')),handlers=new Map();
  let quitCalled=false,quitCalls=0,quitCallStacks=[],shutdownInvocationErrors=[],mainShutdownHandler=null;
- const app=new EventEmitter();Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){quitCalls++;quitCalled=true;quitCallStacks.push(new Error('app.quit called').stack);},isPackaged:false});
+ const app=new EventEmitter(),appLifecycleTrace=[],electronLoadTrace=[];
+ const originalAppOn=app.on.bind(app),originalAppRemoveListener=app.removeListener.bind(app),originalAppRemoveAllListeners=app.removeAllListeners.bind(app);
+ app.on=(event,...listeners)=>{appLifecycleTrace.push({action:'on',event,stack:new Error('listener registered').stack});return originalAppOn(event,...listeners);};
+ app.removeListener=(event,listener)=>{appLifecycleTrace.push({action:'removeListener',event,stack:new Error('listener removed').stack});return originalAppRemoveListener(event,listener);};
+ app.removeAllListeners=event=>{appLifecycleTrace.push({action:'removeAllListeners',event:event??'*',stack:new Error('listeners cleared').stack});return originalAppRemoveAllListeners(event);};
+ let singleInstanceLockCalls=0;
+ Object.assign(app,{getPath:()=>dir,getVersion:()=>require('../package.json').version,requestSingleInstanceLock:()=>{singleInstanceLockCalls++;return true;},whenReady:()=>Promise.resolve(),setLoginItemSettings(){},quit(){quitCalls++;quitCalled=true;quitCallStacks.push(new Error('app.quit called').stack);},isPackaged:false});
  class Window extends EventEmitter{constructor(){super();this.webContents=new EventEmitter();Object.assign(this.webContents,{send(){},setZoomFactor(){},setWindowOpenHandler(){}});}loadFile(){}isDestroyed(){return false;}}
  class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
  const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:x=>x},ipcMain:{handle:(k,v)=>handlers.set(k,v)},nativeImage:{createFromDataURL:()=>({})},safeStorage:{isEncryptionAvailable:()=>true,decryptString:x=>x.toString(),encryptString:x=>Buffer.from(x)},Notification:{isSupported:()=>false},dialog:{showMessageBox:async()=>({response:1})},shell:{},clipboard:{}};
@@ -24,13 +30,14 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
  fs.writeFileSync(path.join(dir,'events.json'),JSON.stringify([{time:'2026-12-23T10:00:00Z',level:'info',message:'Previous '+token}]));
  fs.writeFileSync(path.join(dir,'settings-before-update.json'),JSON.stringify({oauthEncrypted:'oldcipher',providerKeys:{deepl:'oldkey'},theme:'light'}));
  Module._load=function(request,...args){
-  if(request==='electron')return electron;
+  if(request==='electron'){electronLoadTrace.push({request,mainLoaded:!!require.cache[mainPath]});return electron;}
   if(request==='electron-updater')return {autoUpdater:{}};
   if(request==='axios')return {get:async()=>({data:{login:'demo_bot',scopes:['chat:read','chat:edit'],expires_in:120}})};
   return load.call(this,request,...args);
  };
  try{
   require('../main');
+  const listenersImmediatelyAfterRequire={events:app.eventNames().map(String),beforeQuit:app.listenerCount('before-quit'),secondInstance:app.listenerCount('second-instance'),singleInstanceLockCalls};
   await new Promise(r=>setImmediate(r));
   const readyDeadline=Date.now()+5000;
   const findMainShutdownHandler=()=>app.listeners('before-quit').find(listener=>{const source=Function.prototype.toString.call(listener);return source.includes('quitReady')&&source.includes('stopAndWait');});
@@ -82,7 +89,7 @@ test('real main IPC: quick switch, secret-free backups, diagnostic and persisten
   const shutdownDeadline=Date.now()+10000;
   while(!quitCalled&&Date.now()<shutdownDeadline)await new Promise(resolve=>setTimeout(resolve,25));
   try{
-   assert.equal(quitCalled,true,`application should complete its asynchronous shutdown (quitCalls=${quitCalls}, handler=${Boolean(mainShutdownHandler)}, listenerCount=${app.listenerCount('before-quit')}, handlerSource=${String(mainShutdownHandler).slice(0,900)}, invocationErrors=${JSON.stringify(shutdownInvocationErrors)}, quitCallStacks=${JSON.stringify(quitCallStacks)})`);
+   assert.equal(quitCalled,true,`application should complete its asynchronous shutdown (quitCalls=${quitCalls}, handler=${Boolean(mainShutdownHandler)}, listenerCount=${app.listenerCount('before-quit')}, handlerSource=${String(mainShutdownHandler).slice(0,900)}, invocationErrors=${JSON.stringify(shutdownInvocationErrors)}, quitCallStacks=${JSON.stringify(quitCallStacks)}, immediatelyAfterRequire=${JSON.stringify(listenersImmediatelyAfterRequire)}, lifecycleTrace=${JSON.stringify(appLifecycleTrace)}, electronLoads=${JSON.stringify(electronLoadTrace)})`);
    const raw=fs.readFileSync(path.join(dir,'events.json'),'utf8');assert.doesNotMatch(raw,/secret123456/);assert.match(raw,/Previous/);
   }finally{
    Module._load=load;
