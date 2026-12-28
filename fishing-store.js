@@ -7,11 +7,14 @@ const FISH = Object.freeze({
  'Золотой карп':{rarity:'Эпическая',points:7},
  'Лунная рыба':{rarity:'Легендарная',points:15}
 });
-function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\r\n]/g,'').trim().slice(0,max);}
+function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\r
+]/g,'').trim().slice(0,max);}
 function empty(){return {format:'cgamer-fishing-game',schema:1,players:{},recentCatches:[],seenEvents:[]};}
 function createFishingStore({file,now=Date.now,write=atomicJson}={}){
  if(!file)throw new TypeError('A fishing game data file is required.');
- let state=empty();\n let catalog=Object.fromEntries(Object.entries(FISH).map(([name,meta])=>[name,{displayName:name,emoji:'🐟',...meta}]));\n function setFishCatalog(value){if(!value||typeof value!=='object')return;catalog=Object.fromEntries(Object.keys(FISH).map(name=>{const item=value[name]&&typeof value[name]==='object'?value[name]:{};return [name,{displayName:clean(item.displayName,32)||name,emoji:clean(item.emoji,16)||'🐟',rarity:['Обычная','Редкая','Эпическая','Легендарная'].includes(item.rarity)?item.rarity:FISH[name].rarity,points:Number.isFinite(Number(item.points))?Math.max(0,Math.min(10000,Math.round(Number(item.points)))):FISH[name].points}];}));}
+ let state=empty();
+ let catalog=Object.fromEntries(Object.entries(FISH).map(([name,meta])=>[name,{displayName:name,emoji:'🐟',...meta}]));
+ function setFishCatalog(value){if(!value||typeof value!=='object')return;catalog=Object.fromEntries(Object.keys(FISH).map(name=>{const item=value[name]&&typeof value[name]==='object'?value[name]:{};return [name,{displayName:clean(item.displayName,32)||name,emoji:clean(item.emoji,16)||'🐟',rarity:['Обычная','Редкая','Эпическая','Легендарная'].includes(item.rarity)?item.rarity:FISH[name].rarity,points:Number.isFinite(Number(item.points))?Math.max(0,Math.min(10000,Math.round(Number(item.points)))):FISH[name].points}];}));}
  function load(){
   try{
    const saved=require('node:fs').existsSync(file)?JSON.parse(require('node:fs').readFileSync(file,'utf8')):null;
