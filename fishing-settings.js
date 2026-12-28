@@ -5,7 +5,10 @@ const DEFAULTS = Object.freeze({
   rewardKeywords: 'рыбалка, fishing, удочка, cast',
   cooldownSeconds: 30,
   command: '!рыбалка',
-  queueLimit: 50
+  queueLimit: 50,
+  castDurationMs: 2600,
+  biteDurationMs: 1600,
+  fishWeights: { 'Окунь': 35, 'Карась': 35, 'Щука': 18, 'Золотой карп': 9, 'Лунная рыба': 3 }
 });
 
 function normalizeFishingSettings(input = {}) {
@@ -22,7 +25,10 @@ function normalizeFishingSettings(input = {}) {
     rewardKeywords: keywords.length ? keywords.join(', ') : DEFAULTS.rewardKeywords,
     cooldownSeconds: clamp(source.cooldownSeconds, DEFAULTS.cooldownSeconds, 0, 3600),
     command: /^![a-zа-яё0-9_]{1,24}$/i.test(command) ? command : DEFAULTS.command,
-    queueLimit: clamp(source.queueLimit, DEFAULTS.queueLimit, 1, 500)
+    queueLimit: clamp(source.queueLimit, DEFAULTS.queueLimit, 1, 500),
+    castDurationMs: clamp(source.castDurationMs, DEFAULTS.castDurationMs, 500, 15000),
+    biteDurationMs: clamp(source.biteDurationMs, DEFAULTS.biteDurationMs, 300, 10000),
+    fishWeights: Object.fromEntries(Object.keys(DEFAULTS.fishWeights).map(name => [name, clamp(source.fishWeights?.[name], DEFAULTS.fishWeights[name], 0, 1000)]))
   };
 }
 
