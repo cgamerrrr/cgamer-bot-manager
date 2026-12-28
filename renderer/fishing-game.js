@@ -64,3 +64,9 @@ fishingSettingsForm?.addEventListener('submit',async event=>{
  finally{save.disabled=false;}
 });
 window.cgamer?.onFishingSettings?.(showFishingSettings);
+
+const queueSkipButton=document.getElementById('fishingQueueSkip');
+const queueClearButton=document.getElementById('fishingQueueClear');
+async function sendFishingQueueAction(action,button){if(!button)return;button.disabled=true;try{const result=await window.cgamer?.fishingQueueAction?.(action);if(!result?.ok){const status=document.getElementById('fishingQueueStatus');if(status)status.textContent=result?.message||'Открой игровой оверлей для управления очередью.';}else{const status=document.getElementById('fishingQueueStatus');if(status)status.textContent=action==='skip-current'?'Команда пропуска отправлена.':'Команда очистки отправлена.';}}catch{const status=document.getElementById('fishingQueueStatus');if(status)status.textContent='Не удалось отправить команду оверлею.';}finally{button.disabled=false;}}
+queueSkipButton?.addEventListener('click',()=>sendFishingQueueAction('skip-current',queueSkipButton));
+queueClearButton?.addEventListener('click',()=>sendFishingQueueAction('clear-queue',queueClearButton));
