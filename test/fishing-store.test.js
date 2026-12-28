@@ -35,3 +35,14 @@ test('deduplicates event IDs and rejects unknown fish',()=>{
   assert.equal(store.getStats().totalCatches,1);
  }finally{f.cleanup();}
 });
+
+test('rolls back in-memory progress when the save fails',()=>{
+ const f=fixture();
+ try{
+  const store=createFishingStore({file:f.file,write:()=>{throw new Error('disk full');}});
+  const result=store.recordCatch({username:'viewer',fishName:'Щука'});
+  assert.equal(result.ok,false);
+  assert.equal(store.getStats().totalCatches,0);
+  assert.equal(store.getStats().totalPlayers,0);
+ }finally{f.cleanup();}
+});
