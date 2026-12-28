@@ -1008,7 +1008,7 @@ $('updateChannel').addEventListener('change', async () => {
 
 // Платформы: никакие сохранённые токены не передаются renderer.
 let platformState={},platformBusy=false,multiEntries=[],multiCursor=0;
-function renderLinkedChannels(channels){
+function renderLinkedChannels(channels,credentials=[]){
  const target=$('linkedChannels');if(!target)return;
  const rows=Array.isArray(channels)?channels:[];
  if(!rows.length){target.replaceChildren(Object.assign(document.createElement('div'),{className:'empty',textContent:'Добавленных каналов пока нет.'}));return;}
@@ -1020,6 +1020,10 @@ function renderLinkedChannels(channels){
   const status=document.createElement('small');
   status.textContent=channel.status==='receiving'?'Чат подключён · '+(channel.statusMessage||'получение сообщений'):channel.status==='resolving'?'Определяем канал GoodGame…':channel.status==='connecting'?'Подключение…':channel.status==='reconnecting'?'Переподключение…':channel.status==='connected'?'Подключение запущено':channel.reason||'Ссылка добавлена · подключение не запущено';
   info.append(title,url,status);
+  if(channel.platform!=='goodgame'){
+   const credential=credentials.find(item=>item.connectionId===channel.id);
+   const credentialStatus=document.createElement('small');credentialStatus.textContent=credential?.hasToken?'Авторизация сохранена · подключение ещё не активировано':'Для независимого подключения потребуется токен аккаунта';info.append(credentialStatus);
+  }
   const actions=document.createElement('div');actions.className='linked-channel-actions';
   if(channel.connectable){
    const connect=document.createElement('button');connect.className='btn';connect.type='button';connect.textContent=['connected','receiving','connecting','joining','reconnecting'].includes(channel.status)?'Отключить':'Подключить';connect.dataset.channelAction=channel.id;connect.dataset.connected=['connected','receiving','connecting','joining','reconnecting'].includes(channel.status)?'true':'false';actions.append(connect);
@@ -1027,6 +1031,12 @@ function renderLinkedChannels(channels){
   const up=document.createElement('button');up.className='btn secondary';up.type='button';up.textContent='↑';up.title='Переместить выше';up.setAttribute('aria-label','Переместить канал выше');up.dataset.moveChannel=channel.id;up.dataset.direction='up';
   const down=document.createElement('button');down.className='btn secondary';down.type='button';down.textContent='↓';down.title='Переместить ниже';down.setAttribute('aria-label','Переместить канал ниже');down.dataset.moveChannel=channel.id;down.dataset.direction='down';
   actions.append(up,down);
+  if(channel.platform!=='goodgame'){
+   const token=document.createElement('input');token.type='password';token.autocomplete='off';token.placeholder='OAuth / API access token';token.setAttribute('aria-label','Токен авторизации для '+channel.handle);token.dataset.channelCredentialInput=channel.id;token.className='channel-credential-input';
+   const save=document.createElement('button');save.className='btn secondary';save.type='button';save.textContent='Сохранить токен';save.dataset.channelCredentialSave=channel.id;
+   actions.append(token,save);
+   if(credentials.some(item=>item.connectionId===channel.id&&item.hasToken)){const clear=document.createElement('button');clear.className='btn danger';clear.type='button';clear.textContent='Удалить токен';clear.dataset.channelCredentialRemove=channel.id;actions.append(clear);}
+  }
   const remove=document.createElement('button');remove.className='btn danger';remove.type='button';remove.textContent='Удалить';remove.dataset.removeChannel=channel.id;
   actions.append(remove);row.append(info,actions);return row;
  }));
@@ -1044,7 +1054,7 @@ function renderPlatformSendTargets(){
  status.textContent=!targets.length?'Нет активных подключений с поддержкой отправки.':select.value?'Доступно подключений для отправки: '+targets.length+'. Ответ будет отправлен только в выбранный канал.':'Выбери конкретный канал. При отключении выбранного канала отправка остановится до нового выбора.';
 }
 function applyPlatformState(state){
- if(!state)return;platformState=state;renderLinkedChannels(state.channels||[]);renderMultiChatStatus();renderDashboardPlatforms();renderPlatformSendTargets();
+ if(!state)return;platformState=state;renderLinkedChannels(state.channels||[],state.channelCredentials||[]);renderMultiChatStatus();renderDashboardPlatforms();renderPlatformSendTargets();
  const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},vkBot=vk.botAccount||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
  renderEventSubStatus(state.eventSubStatus||'stopped',state.eventSubUsername||$('eventSubAccountSelect')?.value||'');
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
@@ -1225,6 +1235,10 @@ $('exportMultiChat').onclick=()=>{
 };
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
 $('linkedChannels').addEventListener('click',event=>{
+ const saveCredential=event.target.closest('[data-channel-credential-save]');
+ if(saveCredential){const id=saveCredential.dataset.channelCredentialSave;const input=$('linkedChannels').querySelector('[data-channel-credential-input="'+CSS.escape(id)+'"]');const token=input?.value.trim()||'';if(!token){toast('Вставь токен авторизации.');return;}platformAction(()=>window.cgamer.channelCredentialSave({id,token}),()=>{if(input)input.value='';});return;}
+ const removeCredential=event.target.closest('[data-channel-credential-remove]');
+ if(removeCredential){platformAction(()=>window.cgamer.channelCredentialRemove(removeCredential.dataset.channelCredentialRemove));return;}
  const action=event.target.closest('[data-channel-action]');
  if(action){const id=action.dataset.channelAction;if(action.dataset.connected==='true'){platformAction(()=>window.cgamer.channelDisconnect(id));return;}
   const channel=(platformState.channels||[]).find(item=>item.id===id);if(channel?.platform!=='goodgame'){toast('Для этой платформы независимое подключение ещё не реализовано.');return;}
