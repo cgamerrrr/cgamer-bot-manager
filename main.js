@@ -20,6 +20,7 @@ const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
 const { createDiagnosticGitHub } = require('./diagnostic-github');
 const { normalizeTwitchEvent } = require('./twitch-events');
+const { createFishingStore } = require('./fishing-store');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
 const { createChannelRegistry } = require('./channel-registry');
@@ -91,6 +92,7 @@ const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
+const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
 const diagnosticGitHub = createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal: url => shell.openExternal(url) });
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
@@ -498,6 +500,8 @@ function safeHandle(channel,handler){
 }
 safeHandle('fishing-overlay-open',()=>openFishingOverlay());
 safeHandle('fishing-demo-cast',async(_event,name)=>{openFishingOverlay();const label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);await new Promise(resolve=>setTimeout(resolve,900));if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-demo-cast',label);return {ok:true};});
+safeHandle('fishing-catch-record',(_event,payload)=>{const result=fishingStore.recordCatch(payload||{});if(result.ok&&!result.duplicate&&win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);return result;});
+safeHandle('fishing-stats-get',()=>({ok:true,stats:fishingStore.getStats()}));
 function readBuildInfo(){
  try{
   const info=JSON.parse(fs.readFileSync(path.join(__dirname,'build-info.json'),'utf8'));
