@@ -18,7 +18,7 @@ function normalizeUnifiedMessage(input){
   messageId:clean(input.messageId,160)||null,
   type:clean(input.type,40)||'chat.message',
   ...(input.platform==='twitch'?{
-   twitchEmotes:Array.isArray(input.twitchEmotes)?input.twitchEmotes.slice(0,100).filter(item=>/^\\d{1,20}$/.test(String(item?.id||''))&&Number.isInteger(item.start)&&Number.isInteger(item.end)&&item.start>=0&&item.end>=item.start&&item.end<text.length).map(item=>({id:String(item.id),start:item.start,end:item.end})):[],
+   twitchEmotes:Array.isArray(input.twitchEmotes)?input.twitchEmotes.slice(0,100).filter(item=>/^\d{1,20}$/.test(String(item?.id||''))&&Number.isInteger(item.start)&&Number.isInteger(item.end)&&item.start>=0&&item.end>=item.start&&item.end<text.length).map(item=>({id:String(item.id),start:item.start,end:item.end})):[],
    twitchBadges:Array.isArray(input.twitchBadges)?input.twitchBadges.slice(0,30).filter(item=>/^[a-z0-9_-]{1,32}$/i.test(String(item?.name||''))&&/^[a-z0-9_-]{1,32}$/i.test(String(item?.version||''))).map(item=>({name:String(item.name),version:String(item.version)})):[]
   }:{})
  };
