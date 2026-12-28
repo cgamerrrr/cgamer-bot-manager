@@ -1236,7 +1236,7 @@ $('exportMultiChat').onclick=()=>{
 $('addChannel').onclick=()=>platformAction(()=>window.cgamer.channelAdd({url:$('channelUrl').value.trim()}),()=>{$('channelUrl').value='';});
 $('linkedChannels').addEventListener('click',event=>{
  const saveCredential=event.target.closest('[data-channel-credential-save]');
- if(saveCredential){const id=saveCredential.dataset.channelCredentialSave;const input=$('linkedChannels').querySelector('[data-channel-credential-input="'+CSS.escape(id)+'"]');const token=input?.value.trim()||'';if(!token){toast('Вставь токен авторизации.');return;}platformAction(()=>window.cgamer.channelCredentialSave({id,token}),()=>{if(input)input.value='';});return;}
+ if(saveCredential){const id=saveCredential.dataset.channelCredentialSave;const input=[...$('linkedChannels').querySelectorAll('[data-channel-credential-input]')].find(item=>item.dataset.channelCredentialInput===id);const token=input?.value.trim()||'';if(!token){toast('Вставь токен авторизации.');return;}platformAction(()=>window.cgamer.channelCredentialSave({id,token}),()=>{if(input)input.value='';});return;}
  const removeCredential=event.target.closest('[data-channel-credential-remove]');
  if(removeCredential){platformAction(()=>window.cgamer.channelCredentialRemove(removeCredential.dataset.channelCredentialRemove));return;}
  const action=event.target.closest('[data-channel-action]');
