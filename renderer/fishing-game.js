@@ -18,6 +18,22 @@ function renderFishingStats(stats){
 }
 window.cgamer?.fishingStatsGet?.().then(result=>renderFishingStats(result?.stats)).catch(()=>{});
 window.cgamer?.onFishingStats?.(renderFishingStats);
+const fishingDex=document.getElementById('fishingDex');
+function renderFishingDex(stats){
+ if(!fishingDex||!Array.isArray(stats?.fishDex))return;
+ fishingDex.replaceChildren();
+ stats.fishDex.forEach(fish=>{
+  const item=document.createElement('div');item.className='fishing-dex-item'+(fish.discovered?' discovered':' undiscovered');
+  const symbol=document.createElement('span');symbol.className='fishing-dex-symbol';symbol.textContent=fish.discovered?'🐟':'?';
+  const details=document.createElement('div');details.className='fishing-dex-details';
+  const name=document.createElement('b');name.textContent=fish.discovered?fish.name:'Неизвестная рыба';
+  const meta=document.createElement('small');meta.textContent=fish.discovered?fish.rarity+' · '+fish.points+' очк. · поймано: '+fish.totalCaught:'Поймай эту рыбу, чтобы открыть запись';
+  details.append(name,meta);item.append(symbol,details);fishingDex.append(item);
+ });
+}
+function renderFishingOverview(stats){renderFishingStats(stats);renderFishingDex(stats);}
+window.cgamer?.fishingStatsGet?.().then(result=>renderFishingOverview(result?.stats)).catch(()=>{});
+window.cgamer?.onFishingStats?.(renderFishingOverview);
 
 
 const fishingSettingsForm=document.getElementById('fishingSettingsForm');
