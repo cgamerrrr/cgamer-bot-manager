@@ -37,12 +37,15 @@ test('cleans up an adapter when connect resolves after disconnect', async () => 
   runtime.register({ id: 'kick:slow', platform: 'kick', adapter: slow, capabilities: { chatRead: true, chatWrite: true } });
   const connecting = runtime.connect('kick:slow');
   await Promise.resolve();
-  await runtime.disconnect('kick:slow');
+  const disconnecting = runtime.disconnect('kick:slow');
+  await Promise.resolve();
+  assert.equal(disconnects, 0);
   finishConnect({ ok: true, channel: 'late-channel' });
-  const result = await connecting;
+  const [result, disconnected] = await Promise.all([connecting, disconnecting]);
   assert.equal(result.ok, false);
+  assert.equal(disconnected.ok, true);
   assert.equal(runtime.snapshot()[0].connected, false);
-  assert.equal(disconnects, 2);
+  assert.equal(disconnects, 1);
 });
 
 test('shutdown waits for in-flight connects and tears down late adapters', async () => {
@@ -65,7 +68,7 @@ test('shutdown waits for in-flight connects and tears down late adapters', async
   const [result] = await Promise.all([connecting, shuttingDown]);
   assert.equal(result.ok, false);
   assert.equal(shutdownFinished, true);
-  assert.equal(disconnects, 2);
+  assert.equal(disconnects, 1);
   assert.equal(runtime.register({ id: 'kick:late', platform: 'kick', adapter: adapter() }).ok, false);
   assert.equal((await runtime.connect('kick:shutdown')).ok, false);
 });
@@ -87,18 +90,21 @@ test('does not start a new adapter connect while a cancelled connect is still un
   runtime.register({ id: 'kick:retry', platform: 'kick', adapter: slow });
   const first = runtime.connect('kick:retry');
   await Promise.resolve();
-  await runtime.disconnect('kick:retry');
+  const disconnecting = runtime.disconnect('kick:retry');
+  await Promise.resolve();
   const blocked = await runtime.connect('kick:retry');
   assert.equal(blocked.ok, false);
   assert.equal(attempts, 1);
   finishFirst({ ok: true, channel: 'stale' });
-  assert.equal((await first).ok, false);
+  const [firstResult, disconnectResult] = await Promise.all([first, disconnecting]);
+  assert.equal(firstResult.ok, false);
+  assert.equal(disconnectResult.ok, true);
   const second = await runtime.connect('kick:retry');
   assert.equal(second.ok, true);
   assert.equal(runtime.snapshot()[0].connected, true);
   assert.equal(runtime.snapshot()[0].channel, 'reconnected');
   assert.equal(attempts, 2);
-  assert.equal(disconnects, 2);
+  assert.equal(disconnects, 1);
 });
 
 test('disconnecting one connection does not stop another', async () => {
@@ -464,4 +470,46 @@ test('disconnect after shutdown does not invoke adapter teardown again', async (
   assert.equal(result.ok, true);
   assert.equal(disconnectAttempts, 1);
   assert.equal(runtime.snapshot()[0].status, 'disconnected');
+});
+
+
+test('preserves safe Twitch native emote and badge metadata through runtime normalization', () => {
+  const message = normalizeMessage('twitch', 'twitch:primary', {
+    username: 'viewer',
+    text: 'Kappa hello',
+    twitchEmotes: [
+      { id: '25', start: 0, end: 4 },
+      { id: '1902', start: 6, end: 10 },
+      { id: 'bad-id', start: 0, end: 4 },
+      { id: '26', start: -1, end: 2 },
+      { id: '27', start: 0, end: 99 }
+    ],
+    twitchBadges: [
+      { name: 'moderator', version: '1' },
+      { name: 'subscriber', version: '12' },
+      { name: '../unsafe', version: '1' }
+    ],
+    roles: { moderator: true, vip: true }
+  });
+  assert.deepEqual(message.twitchEmotes, [
+    { id: '25', start: 0, end: 4 },
+    { id: '1902', start: 6, end: 10 }
+  ]);
+  assert.deepEqual(message.twitchBadges, [
+    { name: 'moderator', version: '1' },
+    { name: 'subscriber', version: '12' }
+  ]);
+  assert.equal(message.roles.moderator, true);
+  assert.equal(message.roles.vip, true);
+});
+
+test('does not add Twitch-only metadata to other platform messages', () => {
+  const message = normalizeMessage('goodgame', 'goodgame:primary', {
+    username: 'viewer',
+    text: 'hello',
+    twitchEmotes: [{ id: '25', start: 0, end: 4 }],
+    twitchBadges: [{ name: 'moderator', version: '1' }]
+  });
+  assert.equal(Object.hasOwn(message, 'twitchEmotes'), false);
+  assert.equal(Object.hasOwn(message, 'twitchBadges'), false);
 });
