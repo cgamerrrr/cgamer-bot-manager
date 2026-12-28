@@ -42,11 +42,24 @@ test('fishing redemption matching recognizes channel reward names',()=>{
 test('fishing settings are normalized and bounded',()=>{
  const {normalizeFishingSettings}=require('../fishing-settings');
  assert.deepEqual(normalizeFishingSettings({bitsMinimum:0,cooldownSeconds:99999,command:'bad command',queueLimit:900}),{
-  bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыбалка',queueLimit:500
+  bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыбалка',queueLimit:500,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3}
  });
 });
 test('fishing reward matching uses configured keywords',()=>{
  const {isFishingReward}=require('../fishing-settings');
  assert.equal(isFishingReward('рыбка',{rewardKeywords:'рыбка, cast'}),true);
  assert.equal(isFishingReward('Большое спасибо',{rewardKeywords:'рыбалка, cast'}),false);
+});
+
+test('weighted fish selection follows configured weights and can disable a fish',()=>{
+ const weights={'Окунь':0,'Карась':0,'Щука':1,'Золотой карп':0,'Лунная рыба':0};
+ assert.equal(chooseFish(()=>0,weights).name,'Щука');
+});
+test('fish settings clamp animation durations and weights',()=>{
+ const {normalizeFishingSettings}=require('../fishing-settings');
+ const value=normalizeFishingSettings({castDurationMs:1,biteDurationMs:99999,fishWeights:{'Окунь':-5,'Карась':1200}});
+ assert.equal(value.castDurationMs,500);
+ assert.equal(value.biteDurationMs,10000);
+ assert.equal(value.fishWeights['Окунь'],0);
+ assert.equal(value.fishWeights['Карась'],1000);
 });
