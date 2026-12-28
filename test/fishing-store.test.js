@@ -1,0 +1,37 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const {createFishingStore}=require('../fishing-store');
+function fixture(){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-fishing-'));
+ const file=path.join(dir,'game.json');
+ return {file,cleanup:()=>fs.rmSync(dir,{recursive:true,force:true})};
+}
+test('records catches, builds a leaderboard and persists the fish collection',()=>{
+ const f=fixture();let time=Date.parse('2026-12-28T12:00:00Z');
+ try{
+  const store=createFishingStore({file:f.file,now:()=>time++,write:(file,value)=>fs.writeFileSync(file,JSON.stringify(value))});
+  assert.equal(store.recordCatch({username:'viewer1',fishName:'Щука',platform:'twitch'}).ok,true);
+  store.recordCatch({username:'viewer2',fishName:'Окунь',platform:'twitch'});
+  store.recordCatch({username:'viewer1',fishName:'Золотой карп',platform:'twitch'});
+  const stats=store.getStats();
+  assert.equal(stats.totalCatches,3);assert.equal(stats.totalPlayers,2);
+  assert.equal(stats.leaderboard[0].username,'viewer1');assert.equal(stats.leaderboard[0].points,10);
+  const restored=createFishingStore({file:f.file,now:()=>time});
+  assert.equal(restored.getStats().totalCatches,3);
+  assert.equal(restored.getStats().leaderboard[0].fish['Золотой карп'],1);
+ }finally{f.cleanup();}
+});
+test('deduplicates event IDs and rejects unknown fish',()=>{
+ const f=fixture();
+ try{
+  const store=createFishingStore({file:f.file,write:(file,value)=>fs.writeFileSync(file,JSON.stringify(value))});
+  assert.equal(store.recordCatch({username:'viewer',fishName:'???'}).ok,false);
+  assert.equal(store.recordCatch({username:'viewer',fishName:'Окунь',eventId:'evt-1'}).duplicate,false);
+  assert.equal(store.recordCatch({username:'viewer',fishName:'Окунь',eventId:'evt-1'}).duplicate,true);
+  assert.equal(store.getStats().totalCatches,1);
+ }finally{f.cleanup();}
+});
