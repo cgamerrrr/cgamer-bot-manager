@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   openFishingOverlay: ()=>ipcRenderer.invoke('fishing-overlay-open'),
   fishingDemoCast: name=>ipcRenderer.invoke('fishing-demo-cast',name),
   fishingQueueAction: action=>ipcRenderer.invoke('fishing-queue-action',action),
+  onFishingQueueAction: cb=>ipcRenderer.on('fishing-queue-action',(_e,v)=>cb(v)),
   onFishingChat: cb=>ipcRenderer.on('fishing-chat',(_e,v)=>cb(v)),
   onFishingEvent: cb=>ipcRenderer.on('fishing-event',(_e,v)=>cb(v)),
   fishingRecordCatch: payload=>ipcRenderer.invoke('fishing-catch-record',payload),
