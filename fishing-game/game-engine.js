@@ -18,6 +18,7 @@
   const total=entries.reduce((sum,item)=>sum+Math.max(0,item.weight||1),0);let roll=Math.max(0,Math.min(.999999999,Number(random())||0))*total;
   for(const item of entries){roll-=Math.max(0,item.weight||1);if(roll<0)return item;}return entries[entries.length-1]||FISH[0];
  }
+ function createCooldownTracker({limit=5000}={}){const entries=new Map(),max=Math.max(1,Math.min(50000,Math.floor(Number(limit)||5000)));return Object.freeze({allow(key,time=Date.now(),cooldownMs=30000){const now=Number(time),duration=Math.max(0,Number(cooldownMs)||0);for(const [entry,stamp] of entries)if(now-stamp>=duration)entries.delete(entry);const previous=entries.get(String(key));if(previous!==undefined&&now-previous<duration)return false;entries.delete(String(key));entries.set(String(key),now);while(entries.size>max)entries.delete(entries.keys().next().value);return true;},clear(){entries.clear();},get size(){return entries.size;}});}
  function createQueue(){const entries=[];return {add(name){const clean=sanitizeName(name);if(entries.some(item=>item.name.toLocaleLowerCase('ru-RU')===clean.toLocaleLowerCase('ru-RU')))return false;entries.push({name:clean});return true;},next(){return entries.shift()||null;},list(){return entries.map(item=>({...item}));},get size(){return entries.length;}};}
- return Object.freeze({FISH,sanitizeName,isFishingCommand,isHookCommand,viewerIdentityKey,isFishingRedemption,chooseFish,createQueue});
+ return Object.freeze({FISH,sanitizeName,isFishingCommand,isHookCommand,viewerIdentityKey,isFishingRedemption,chooseFish,createCooldownTracker,createQueue});
 });
