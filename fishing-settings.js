@@ -26,7 +26,8 @@ function normalizeFishingSettings(input={}){
  const customFish=Array.isArray(source.customFish)?source.customFish.slice(0,50):[];
  for(const raw of customFish){
   if(!raw||typeof raw!=='object')continue;
-  const id=cleanText(raw.id,24).toLowerCase().replace(/[^a-z0-9_-]/g,'');
+  const id=String(raw.id??'').trim().toLowerCase();
+  if(!/^[a-z0-9_-]{1,24}$/.test(id))continue;
   if(!id||Object.hasOwn(fishCatalog,id)||Object.keys(fishCatalog).length>=55)continue;
   const displayName=cleanText(raw.displayName,32);
   if(!displayName)continue;
