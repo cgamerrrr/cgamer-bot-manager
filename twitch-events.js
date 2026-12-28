@@ -7,7 +7,8 @@ const EVENT_TYPES = new Set([
   'twitch.subscription.gift-bomb',
   'twitch.cheer',
   'twitch.raid',
-  'twitch.follow'
+  'twitch.follow',
+  'twitch.channel-points-redemption'
 ]);
 
 function cleanText(value, max = 200) {
@@ -38,6 +39,8 @@ function normalizeTwitchEvent(type, payload = {}) {
       return { type, payload: { ...base, viewers: safeCount(payload.viewers, 1000000) } };
     case 'twitch.follow':
       return { type, payload: { ...base, followedAt: cleanText(payload.followedAt, 40) } };
+    case 'twitch.channel-points-redemption':
+      return { type, payload: { ...base, redemptionId: cleanText(payload.redemptionId, 128), rewardId: cleanText(payload.rewardId, 128), rewardTitle: cleanText(payload.rewardTitle, 100), rewardCost: safeCount(payload.rewardCost, 10000000), userInput: cleanText(payload.userInput, 200), redeemedAt: cleanText(payload.redeemedAt, 40) } };
     default:
       return null;
   }
