@@ -17,5 +17,5 @@
   for(const item of entries){roll-=Math.max(0,item.weight||1);if(roll<0)return item;}return entries[entries.length-1]||FISH[0];
  }
  function createQueue(){const entries=[];return {add(name){const clean=sanitizeName(name);if(entries.some(item=>item.name.toLocaleLowerCase('ru-RU')===clean.toLocaleLowerCase('ru-RU')))return false;entries.push({name:clean});return true;},next(){return entries.shift()||null;},list(){return entries.map(item=>({...item}));},get size(){return entries.length;}};}
- return Object.freeze({FISH,sanitizeName,isFishingCommand,isFishingRedemption,chooseFish,createQueue});
+ return Object.freeze({FISH,sanitizeName,isFishingCommand,isHookCommand,isFishingRedemption,chooseFish,createQueue});
 });
