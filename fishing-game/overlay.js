@@ -82,7 +82,7 @@ function tryHook(message){
 function addFromChat(message){
  if(!message||!['twitch','goodgame','youtube','kick','vk'].includes(String(message.platform||'').toLowerCase()))return;
  const text=String(message.text||'').trim();
- const command=text.split(/[ \\t]/)[0].toLocaleLowerCase('ru-RU');
+ const command=text.split(/\s+/,1)[0].toLocaleLowerCase('ru-RU');
  if(game.isHookCommand(command)){if(tryHook(message))return;return;}
  if(![settings.command.toLocaleLowerCase('ru-RU'),'!fish','!cast'].includes(command))return;
  const name=String(message.username||message.displayName||'Зритель');
