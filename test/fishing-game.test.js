@@ -38,3 +38,15 @@ test('fishing redemption matching recognizes channel reward names',()=>{
  assert.equal(isFishingRedemption('Удочка для зрителя'),true);
  assert.equal(isFishingRedemption('Спасибо за стрим'),false);
 });
+
+test('fishing settings are normalized and bounded',()=>{
+ const {normalizeFishingSettings}=require('../fishing-settings');
+ assert.deepEqual(normalizeFishingSettings({bitsMinimum:0,cooldownSeconds:99999,command:'bad command',queueLimit:900}),{
+  bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыбалка',queueLimit:500
+ });
+});
+test('fishing reward matching uses configured keywords',()=>{
+ const {isFishingReward}=require('../fishing-settings');
+ assert.equal(isFishingReward('Лови рыбку',{rewardKeywords:'рыбка, cast'}),true);
+ assert.equal(isFishingReward('Большое спасибо',{rewardKeywords:'рыбалка, cast'}),false);
+});
