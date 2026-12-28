@@ -97,7 +97,8 @@ const dataDir = app.getPath('userData');
 const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
 const fishingSettingsPath=path.join(dataDir,'fishing-settings.json');
 let fishingSettings=(()=>{try{return normalizeFishingSettings(readJson(fishingSettingsPath));}catch{return normalizeFishingSettings();}})();
-fishingStore.setFishCatalog(fishingSettings.fishCatalog);\ntry{atomicJson(fishingSettingsPath,fishingSettings);}catch{log('warn','Не удалось сохранить настройки рыбалки по умолчанию.');}
+fishingStore.setFishCatalog(fishingSettings.fishCatalog);
+try{atomicJson(fishingSettingsPath,fishingSettings);}catch{log('warn','Не удалось сохранить настройки рыбалки по умолчанию.');}
 const diagnosticGitHub = createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal: url => shell.openExternal(url) });
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
