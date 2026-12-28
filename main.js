@@ -544,6 +544,8 @@ safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input)
 safeHandle('channel-credential-save',async(_e,input={})=>{
  const channel=channelRegistry.list().find(item=>item.id===String(input.id||''));
  if(!channel)return {ok:false,message:'Сначала добавь канал в список.'};
+ const connection=platformRuntime?.snapshot().find(item=>item.id==='channel:'+channel.id.toLowerCase());
+ if(connection&&connection.status!=='disconnected'&&connection.status!=='error')return {ok:false,message:'Сначала отключи этот канал, затем обнови его токен.'};
  let username=input.username||'';
  if(channel.platform==='twitch'){
   const validation=await validateTwitchToken(axios,input.token,'',['chat:read','chat:edit']);
