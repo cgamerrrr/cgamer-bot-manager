@@ -28,14 +28,14 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   let username=clean(input.username,24).replace(/^@/,'')||'Рыбак';if(['__proto__','prototype','constructor'].includes(username.toLowerCase()))username='Рыбак';
   const fishName=clean(input.fishName,40),fish=catalog[fishName];if(!fish)return {ok:false,message:'Неизвестная рыба.'};
   const eventId=clean(input.eventId,128);if(eventId&&state.seenEvents.includes(eventId))return {ok:true,duplicate:true,stats:snapshot()};
-  const platform=['twitch','goodgame','youtube','kick','vk'].includes(input.platform)?input.platform:'twitch',time=new Date(now()).toISOString(),previousState=state,players={...state.players};
+  const requestedPlatform=String(input.platform||'twitch').trim().toLowerCase(),platform=['twitch','goodgame','youtube','kick','vk'].includes(requestedPlatform)?requestedPlatform:'twitch',time=new Date(now()).toISOString(),previousState=state,players={...state.players};
   const playerKey=platform+':'+username.toLocaleLowerCase('ru-RU'),existing=players[playerKey];
   const player={...(existing||{username,platform,catches:0,points:0,rareCatches:0,lastCatchAt:'',fish:{}}),username,platform,fish:{...(existing?.fish||{})}};
   player.catches=Math.min(100000000,(Number(player.catches)||0)+1);player.points=Math.min(1000000000,(Number(player.points)||0)+fish.points);if(fish.rarity!=='Обычная')player.rareCatches=Math.min(100000000,(Number(player.rareCatches)||0)+1);
   player.lastCatchAt=time;player.fish[fishName]=Math.min(100000000,(Number(player.fish[fishName])||0)+1);players[playerKey]=player;
   const recentCatches=[...state.recentCatches,{username,fishName,displayName:fish.displayName,emoji:fish.emoji,rarity:fish.rarity,points:fish.points,platform,time}].slice(-500),seenEvents=eventId?[...state.seenEvents,eventId].slice(-2000):state.seenEvents;
   state={...state,players,recentCatches,seenEvents};try{write(file,state);}catch{state=previousState;return {ok:false,message:'Не удалось сохранить улов.'};}
-  return {ok:true,duplicate:false,catch:{username,fishName,displayName:fish.displayName,emoji:fish.emoji,rarity:fish.rarity,points:fish.points,time},stats:snapshot()};
+  return {ok:true,duplicate:false,catch:{username,platform,fishName,displayName:fish.displayName,emoji:fish.emoji,rarity:fish.rarity,points:fish.points,time},stats:snapshot()};
  }
  load();return Object.freeze({recordCatch,getStats:snapshot,setFishCatalog});
 }
