@@ -1,0 +1,51 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const {createFishingQueueStore,normalizeQueue}=require('../fishing-queue-store');
+function fixture(){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-fishing-queue-'));return {file:path.join(dir,'queue.json'),cleanup:()=>fs.rmSync(dir,{recursive:true,force:true})};}
+test('persists queue order and platform identity across application restarts',()=>{
+ const f=fixture();
+ try{
+  const store=createFishingQueueStore({file:f.file});
+  const saved=store.save([{id:'fish-4',name:'ViewerA',platform:'twitch',active:true},{id:'fish-8',name:'ViewerB',platform:'goodgame',active:false}]);
+  assert.equal(saved.ok,true);
+  const restored=createFishingQueueStore({file:f.file}).load();
+  assert.deepEqual(restored,[{id:'fish-4',name:'ViewerA',platform:'twitch',active:false},{id:'fish-8',name:'ViewerB',platform:'goodgame',active:false}]);
+ }finally{f.cleanup();}
+});
+test('normalizes malformed queue entries without merging different platforms',()=>{
+ const queue=normalizeQueue([
+  {id:'fish-1',name:' SameViewer ',platform:'TWITCH'},
+  {id:'fish-2',name:'sameviewer',platform:'twitch'},
+  {id:'fish-2',name:'SameViewer',platform:'goodgame'},
+  {id:'bad id',name:'<b>Clean</b>',platform:'unknown'},
+  null,{id:'fish-5',name:'   ',platform:'youtube'}
+ ]);
+ assert.equal(queue.length,3);
+ assert.deepEqual(queue.map(item=>item.platform),['twitch','goodgame','twitch']);
+ assert.equal(queue[0].id,'fish-1');
+ assert.notEqual(queue[1].id,queue[0].id);
+ assert.equal(queue[2].name,'bClean/b');
+ assert.ok(queue.every(item=>item.active===false));
+});
+test('keeps the live queue in memory when disk persistence fails',()=>{
+ const f=fixture();
+ try{
+  const store=createFishingQueueStore({file:f.file,write:()=>{throw Error('disk full');}});
+  const result=store.save([{id:'fish-3',name:'Viewer',platform:'youtube'}]);
+  assert.equal(result.ok,false);
+  assert.equal(store.snapshot()[0].name,'Viewer');
+ }finally{f.cleanup();}
+});
+test('ignores corrupted or unsupported queue files safely',()=>{
+ const f=fixture();
+ try{
+  fs.writeFileSync(f.file,'not json');
+  assert.deepEqual(createFishingQueueStore({file:f.file}).load(),[]);
+  fs.writeFileSync(f.file,JSON.stringify({format:'wrong',schema:1,queue:[{id:'fish-1',name:'Viewer'}]}));
+  assert.deepEqual(createFishingQueueStore({file:f.file}).load(),[]);
+ }finally{f.cleanup();}
+});
