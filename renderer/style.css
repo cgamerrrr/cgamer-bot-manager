@@ -608,3 +608,6 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{min-width:0}
 .multi-chat-head .platform-tag{display:inline-flex;align-items:center;gap:6px;min-height:23px;padding:3px 8px;border-radius:7px;font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap}
 .platform-tag-icon{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;background:rgba(255,255,255,.2);font-size:10px;font-weight:900;line-height:1;color:#fff}
 .multi-chat-emote{max-height:28px;max-width:112px;vertical-align:middle;object-fit:contain}
+
+/* Per-channel encrypted credential controls */
+.channel-credential-input{width:min(260px,100%);min-width:160px;padding:9px 10px;color:var(--text);background:#0d1424;border:1px solid #33435f;border-radius:8px;font:inherit;font-size:11px}.linked-channel-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;max-width:560px}.linked-channel-actions .btn{white-space:nowrap}@media(max-width:700px){.linked-channel-actions{width:100%;max-width:none;justify-content:stretch}.channel-credential-input{width:100%;min-width:0;flex:1}}
