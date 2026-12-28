@@ -187,7 +187,7 @@ test('a silent updater response times out with a visible error and can be retrie
     unschedule: () => {},
     setTimeoutFn: fn => { timeoutCallback = fn; return { unref() {} }; },
     clearTimeoutFn: () => { timeoutCleared = true; },
-    checkTimeoutMs: 100
+    checkTimeoutMs: 60 * 1000
   });
   controller.start();
   await nextTick();
