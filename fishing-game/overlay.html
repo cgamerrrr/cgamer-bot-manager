@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CGamer Fishing Overlay</title><link rel="stylesheet" href="overlay.css"></head>
+<body><main class="scene" aria-label="Визуальная игра Рыбалка">
+<canvas id="water" aria-hidden="true"></canvas>
+<div class="sky"></div><div class="sun"></div><div class="far-hills"></div><div class="near-hills"></div><div class="lake"></div><div class="shore"></div>
+<div class="title"><span>CGAMER</span><strong>FISHING CLUB</strong><small>ЧАТ РЫБАЧИТ — СТРИМ ЖИВЁТ</small></div>
+<div class="weather" id="weather">☀ ЯСНО</div>
+<div class="dock"><div class="dock-post"></div><div class="dock-board"></div><div class="angler">🎣</div><div class="rod-line" id="rodLine"></div><div class="bobber" id="bobber"></div></div>
+<div class="water-shine"></div><div class="catch-toast" id="catchToast" aria-live="polite"></div>
+<section class="hud"><div class="hud-head"><b>СЕЙЧАС ЛОВИТ</b><span id="queueCount">0 в очереди</span></div><div id="queue" class="queue"><span class="empty">Ожидаем рыбаков из чата…</span></div><div class="hud-foot"><span id="status">Забрасываем удочку…</span><b id="caughtCount">УЛОВ: 0</b></div></section>
+<div class="watermark">CGAMER BOT MANAGER <i>•</i> FISHING GAME</div>
+</main><script src="overlay.js"></script></body></html>
