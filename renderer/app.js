@@ -1139,7 +1139,7 @@ async function loadMultiChatEmotes(){
 }
 function renderMultiChatMessage(value,twitchEmotes=[]){
  const fragment=document.createDocumentFragment(),text=String(value||'');
- const native=Array.isArray(twitchEmotes)?twitchEmotes.filter(item=>/^\\d{1,20}$/.test(String(item?.id||''))&&Number.isInteger(item.start)&&Number.isInteger(item.end)&&item.start>=0&&item.end>=item.start&&item.end<text.length).sort((a,b)=>a.start-b.start):[];
+ const native=Array.isArray(twitchEmotes)?twitchEmotes.filter(item=>/^\d{1,20}$/.test(String(item?.id||''))&&Number.isInteger(item.start)&&Number.isInteger(item.end)&&item.start>=0&&item.end>=item.start&&item.end<text.length).sort((a,b)=>a.start-b.start):[];
  let cursor=0;
  for(const emote of native){
   if(emote.start<cursor)continue;
