@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   fishingQueueAction: action=>ipcRenderer.invoke('fishing-queue-action',action),
   fishingQueueUpdate: queue=>ipcRenderer.send('fishing-queue-update',queue),
   onFishingQueueUpdated: cb=>ipcRenderer.on('fishing-queue-updated',(_e,v)=>cb(v)),
+  onFishingQueueRestore: cb=>ipcRenderer.on('fishing-queue-restore',(_e,v)=>cb(v)),
   onFishingQueueAction: cb=>ipcRenderer.on('fishing-queue-action',(_e,v)=>cb(v)),
   onFishingChat: cb=>ipcRenderer.on('fishing-chat',(_e,v)=>cb(v)),
   onFishingEvent: cb=>ipcRenderer.on('fishing-event',(_e,v)=>cb(v)),
