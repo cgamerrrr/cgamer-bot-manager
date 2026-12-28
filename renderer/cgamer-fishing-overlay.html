@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CGamer Fishing · OBS</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,Segoe UI,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+#scene{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;perspective:900px;pointer-events:none}
+.river{position:absolute;bottom:-8%;left:-12%;width:124%;height:62%;border-radius:50% 50% 0 0;background:linear-gradient(180deg,rgba(26,176,205,.15),rgba(4,39,77,.72));transform:rotateX(58deg);box-shadow:0 -8px 42px rgba(48,210,255,.16);overflow:hidden}
+.river:before,.river:after{content:"";position:absolute;inset:12% -20%;border-top:2px solid rgba(139,242,255,.32);border-radius:50%;transform:rotate(-8deg);animation:ripple 5s linear infinite}
+.river:after{inset:32% -10%;animation-delay:-2.5s;opacity:.5}
+@keyframes ripple{from{transform:translateX(-12%) rotate(-8deg)}to{transform:translateX(12%) rotate(-8deg)}}
+.fish{position:absolute;bottom:17%;font-size:clamp(48px,8vw,100px);filter:drop-shadow(0 10px 12px #001b38);transform:rotate(-8deg) rotateY(18deg);animation:swim 3s ease-in-out infinite}
+@keyframes swim{0%,100%{translate:-18px 0;rotate:-5deg}50%{translate:18px -12px;rotate:5deg}}
+.splash{position:absolute;bottom:28%;width:180px;height:55px;border:3px solid rgba(130,240,255,.8);border-left-color:transparent;border-right-color:transparent;border-radius:50%;opacity:0;transform:scale(.4);transition:.35s}
+#card{position:absolute;left:50%;bottom:8%;transform:translate(-50%,25px) scale(.94);width:min(680px,88vw);padding:18px 24px;border:1px solid rgba(133,226,255,.5);border-radius:20px;background:linear-gradient(135deg,rgba(5,24,49,.92),rgba(8,67,94,.88));box-shadow:0 16px 60px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.12);text-align:center;opacity:0;transition:opacity .35s,transform .35s;backdrop-filter:blur(10px)}
+#card.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.kicker{font-size:12px;letter-spacing:.22em;color:#83eaff;text-transform:uppercase;font-weight:800}
+#catch{font-size:clamp(24px,4vw,42px);font-weight:900;color:#fff;margin:6px 0;text-shadow:0 3px 18px rgba(73,214,255,.3)}
+#meta{font-size:clamp(13px,1.8vw,18px);color:#d7f7ff}
+#who{font-size:14px;color:#9edbea;margin-top:8px}
+.legendary #card{border-color:#f4d47b;background:linear-gradient(135deg,rgba(50,30,8,.95),rgba(94,62,13,.9))}
+.legendary .kicker{color:#ffe28b}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="scene"><div class="river"></div><div class="fish" id="fish">🐟</div><div class="splash" id="splash"></div></div>
+<section id="card" aria-live="polite"><div class="kicker">CGAMER · УЛОВ</div><div id="catch">Рыбалка готова</div><div id="meta">Напиши в чате !рыбалка</div><div id="who">Интерактивная рыбалка Twitch</div></section>
+<script>
+(()=>{const card=document.querySelector('#card'),fish=document.querySelector('#fish'),splash=document.querySelector('#splash');let hideTimer;
+const icons={обычная:'🐟',редкая:'🐠',легендарная:'🐉'};
+function show(data){const rarity=String(data.rarity||'обычная').toLowerCase();fish.textContent=icons[rarity]||'🐟';document.querySelector('#catch').textContent=data.fish||'Улов!';document.querySelector('#meta').textContent='+'+(Number(data.coins)||0)+' монет  ·  +'+(Number(data.xp)||0)+' XP  ·  '+rarity;document.querySelector('#who').textContent='🎣 '+(data.username||'Рыбак');document.body.classList.toggle('legendary',rarity==='легендарная');card.classList.add('show');splash.style.opacity='1';splash.style.transform='scale(1.5)';clearTimeout(hideTimer);hideTimer=setTimeout(()=>{card.classList.remove('show');splash.style.opacity='0';splash.style.transform='scale(.4)'},6500)}
+const stream=new EventSource('/overlay/events');stream.addEventListener('catch',e=>{try{show(JSON.parse(e.data))}catch{}});stream.onerror=()=>{};
+window.addEventListener('message',e=>{if(e.data&&e.data.type==='cgamer-fishing-catch')show(e.data.payload)});
+})();
+</script>
+</body>
+</html>
