@@ -38,6 +38,29 @@ window.cgamer?.fishingStatsGet?.().then(result=>renderFishingOverview(result?.st
 window.cgamer?.onFishingStats?.(renderFishingOverview);
 
 
+const customFishList=document.getElementById('customFishEditorList');
+const customFishCount=document.getElementById('customFishCount');
+function customFishRow(fish={},index=0){
+ const row=document.createElement('div');row.className='fishing-fish-editor fishing-custom-fish';row.dataset.customFish='1';
+ const heading=document.createElement('div');heading.className='fishing-custom-heading';
+ const title=document.createElement('b');title.textContent=fish.displayName||'Новая рыба';
+ const remove=document.createElement('button');remove.type='button';remove.className='btn secondary';remove.textContent='Удалить';remove.addEventListener('click',()=>{row.remove();updateCustomFishCount();});
+ heading.append(title,remove);row.append(heading);
+ const fields=[['ID','id',fish.id||'','text'],['Название','displayName',fish.displayName||'','text'],['Эмодзи','emoji',fish.emoji||'🐟','text'],['Редкость','rarity',fish.rarity||'Обычная','select'],['Очки','points',String(fish.points??1),'number'],['Вес выпадения','weight',String(fish.weight??10),'number']];
+ for(const [label,name,value,type] of fields){
+  const wrap=document.createElement('label');wrap.textContent=label;let input;
+  if(type==='select'){input=document.createElement('select');for(const rarity of ['Обычная','Редкая','Эпическая','Легендарная']){const option=document.createElement('option');option.value=rarity;option.textContent=rarity;input.append(option);}input.value=value;}
+  else{input=document.createElement('input');input.type=type;input.value=value;if(name==='id')input.maxLength=24;if(name==='displayName')input.maxLength=32;if(name==='emoji')input.maxLength=16;if(name==='points'){input.min=0;input.max=10000;}if(name==='weight'){input.min=0;input.max=1000;}}
+  input.name='customFish_'+index+'_'+name;input.dataset.field=name;input.required=true;wrap.append(input);row.append(wrap);
+ }
+ row.querySelector('[data-field="displayName"]').addEventListener('input',event=>{title.textContent=event.target.value||'Новая рыба';});
+ return row;
+}
+function updateCustomFishCount(){const count=customFishList?.querySelectorAll('[data-custom-fish]').length||0;if(customFishCount)customFishCount.textContent=count+' / 50';const add=document.getElementById('addCustomFish');if(add)add.disabled=count>=50;}
+function renderCustomFishEditor(items){if(!customFishList)return;customFishList.replaceChildren();items.slice(0,50).forEach((fish,index)=>customFishList.append(customFishRow(fish,index)));updateCustomFishCount();}
+function collectCustomFish(){return Array.from(customFishList?.querySelectorAll('[data-custom-fish]')||[]).map(row=>{const value={};row.querySelectorAll('[data-field]').forEach(input=>{value[input.dataset.field]=input.type==='number'?Number(input.value):input.value.trim();});return value;});}
+document.getElementById('addCustomFish')?.addEventListener('click',()=>{const count=customFishList?.querySelectorAll('[data-custom-fish]').length||0;if(count>=50)return;customFishList.append(customFishRow({id:'fish_'+(Date.now().toString(36)),displayName:'Новая рыба',emoji:'🐟',rarity:'Обычная',points:1,weight:10},count));updateCustomFishCount();});
+
 const fishingSettingsForm=document.getElementById('fishingSettingsForm');
 const fishingSaveStatus=document.getElementById('fishingSaveStatus');
 function showFishingSettings(value){
@@ -47,7 +70,7 @@ function showFishingSettings(value){
   if(field)field.value=value[key];
  }
  const catalog=value.fishCatalog||{};
- const customField=fishingSettingsForm.elements.namedItem('customFishJson');if(customField)customField.value=JSON.stringify(Array.isArray(value.customFish)?value.customFish:[],null,2);
+ renderCustomFishEditor(Array.isArray(value.customFish)?value.customFish:[]);
  for(const [id,fields] of Object.entries({perch:['Окунь','Окунь'],crucian:['Карась','Карась'],pike:['Щука','Щука'],golden:['Золотой карп','Золотой карп'],moon:['Лунная рыба','Лунная рыба']})){
   const item=catalog[fields[0]]||{};
   for(const [suffix,key] of [['Name','displayName'],['Emoji','emoji'],['Rarity','rarity'],['Points','points']]){const field=fishingSettingsForm.elements.namedItem('fish'+suffix+id[0].toUpperCase()+id.slice(1));if(field)field.value=item[key]??({displayName:fields[1],emoji:'🐟',rarity:'Обычная',points:1}[key]);}
@@ -61,7 +84,9 @@ window.cgamer?.fishingSettingsGet?.().then(result=>showFishingSettings(result?.s
 fishingSettingsForm?.addEventListener('submit',async event=>{
  event.preventDefault();
  const values=Object.fromEntries(new FormData(fishingSettingsForm).entries());
- let customFish=[];try{customFish=JSON.parse(values.customFishJson||'[]');if(!Array.isArray(customFish))throw new Error('Ожидается JSON-массив рыб.');}catch(error){fishingSaveStatus.textContent='Ошибка каталога: '+error.message;return;}
+ const customFish=collectCustomFish();
+ if(customFish.some(fish=>!(/^[a-z0-9_-]{1,24}$/i.test(fish.id))||!fish.displayName||!Number.isFinite(fish.points)||fish.points<0||fish.points>10000||!Number.isFinite(fish.weight)||fish.weight<0||fish.weight>1000)){fishingSaveStatus.textContent='Проверь ID (латиница, цифры, _ или -), название, очки и вес каждой пользовательской рыбы.';return;}
+ if(new Set(customFish.map(fish=>fish.id.toLowerCase())).size!==customFish.length){fishingSaveStatus.textContent='ID пользовательских рыб должны быть уникальными.';return;}
  const save=fishingSettingsForm.querySelector('button[type="submit"]');
  save.disabled=true;
  try{
