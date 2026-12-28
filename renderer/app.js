@@ -1099,16 +1099,43 @@ function addPlatformChat(entry){
  if(!entry||!Number.isSafeInteger(entry.id)||entry.id<=multiCursor||multiEntries.some(x=>x.id===entry.id)||!['twitch','kick','youtube','goodgame'].includes(entry.platform))return;
  multiEntries.push(entry);multiEntries.sort((a,b)=>a.id-b.id);multiEntries=multiEntries.slice(-300);renderMultiChatChannels();renderPlatformChat();
 }
-const multiChatEmotes=new Map();let multiChatEmotesLoaded=false;
+const multiChatEmotes=new Map();let multiChatEmotesLoaded=false;let multiChatEmotesLoading=null;let multiChatEmoteImageErrors=0;
 async function loadMultiChatEmotes(){
- if(multiChatEmotesLoaded)return;multiChatEmotesLoaded=true;
- const sources=[
-  {name:'GoodGame',url:'https://goodgame.ru/api/4/smiles',goodgame:true},
-  {name:'7TV',url:'https://7tv.io/v3/emote-sets/global',cdn:id=>'https://cdn.7tv.app/emote/'+encodeURIComponent(id)+'/2x.webp'},
-  {name:'BetterTTV',url:'https://api.betterttv.net/3/cached/emotes/global',cdn:id=>'https://cdn.betterttv.net/emote/'+encodeURIComponent(id)+'/2x'}
- ];
- const results=await Promise.all(sources.map(async source=>{try{const response=await fetch(source.url,{headers:{Accept:'application/json'},cache:'no-store'});if(!response.ok)throw new Error(source.name+' HTTP '+response.status);const data=await response.json();const list=Array.isArray(data)?data:Array.isArray(data?.emotes)?data.emotes:[];let count=0;for(const emote of list){const rawName=String(emote?.key||emote?.name||emote?.code||'').trim(),name=rawName.replace(/^:+|:+$/g,'');const id=String(emote?.id||'').trim();const url=source.goodgame?(emote?.animated&&emote?.images?.gif?emote.images.gif:emote?.images?.small):id?source.cdn(id):'';if(name&&url&&!multiChatEmotes.has(name)){multiChatEmotes.set(name,url);count++;}}return source.name+': '+count;}catch(error){console.warn('[MultiChat emotes]',source.name,error);return source.name+': ошибка загрузки';}}));
- console.info('[MultiChat emotes]',results.join(' · '));renderPlatformChat();
+ if(multiChatEmotesLoaded)return;
+ if(multiChatEmotesLoading)return multiChatEmotesLoading;
+ multiChatEmotesLoading=(async()=>{
+  const sources=[
+   {name:'GoodGame',url:'https://goodgame.ru/api/4/smiles',goodgame:true},
+   {name:'7TV',url:'https://7tv.io/v3/emote-sets/global',cdn:id=>'https://cdn.7tv.app/emote/'+encodeURIComponent(id)+'/2x.webp'},
+   {name:'BetterTTV',url:'https://api.betterttv.net/3/cached/emotes/global',cdn:id=>'https://cdn.betterttv.net/emote/'+encodeURIComponent(id)+'/2x'}
+  ];
+  let goodgameOk=false;const summaries=[];
+  for(let attempt=1;attempt<=3&&!goodgameOk;attempt++){
+   const results=await Promise.all(sources.map(async source=>{
+    try{
+     const response=await fetch(source.url,{headers:{Accept:'application/json'},cache:'no-store'});
+     if(!response.ok)throw new Error(source.name+' HTTP '+response.status);
+     const data=await response.json(),list=Array.isArray(data)?data:Array.isArray(data?.emotes)?data.emotes:[];
+     let count=0;
+     for(const emote of list){
+      const rawName=String(emote?.key||emote?.name||emote?.code||'').trim(),name=rawName.replace(/^:+|:+$/g,'');
+      const id=String(emote?.id||'').trim();
+      const url=source.goodgame?(emote?.animated&&emote?.images?.gif?emote.images.gif:emote?.images?.small):id?source.cdn(id):'';
+      if(name&&url&&!multiChatEmotes.has(name)){multiChatEmotes.set(name,url);count++;}
+     }
+     if(source.goodgame)goodgameOk=true;
+     return source.name+': '+count+' · загружено';
+    }catch(error){console.warn('[MultiChat emotes]',source.name,error);return source.name+': ошибка загрузки';}
+   }));
+   summaries.push('попытка '+attempt+' — '+results.join(' · '));
+   if(!goodgameOk&&attempt<3)await new Promise(resolve=>setTimeout(resolve,1500));
+  }
+  multiChatEmotesLoaded=goodgameOk;
+  console.info('[MultiChat emotes]',summaries.join(' | '),'· всего в каталоге:',multiChatEmotes.size);
+  if(!goodgameOk)console.warn('[MultiChat emotes] GoodGame каталог не загрузился после 3 попыток; повторная попытка будет при следующем открытии мультичата.');
+  renderPlatformChat();
+ })();
+ try{await multiChatEmotesLoading;}finally{multiChatEmotesLoading=null;}
 }
 function renderMultiChatMessage(value){
  const fragment=document.createDocumentFragment(),text=String(value||''),pattern=/(^|[^A-Za-z0-9_-])(:?([A-Za-z0-9_-]{2,30}):?)(?=$|[^A-Za-z0-9_-])/g;let cursor=0,match;
@@ -1118,7 +1145,7 @@ function renderMultiChatMessage(value){
   if(tokenStart>cursor)fragment.append(document.createTextNode(text.slice(cursor,tokenStart)));
   const image=document.createElement('img'),fallback=match[2];
   image.className='multi-chat-emote';image.src=url;image.alt=name;image.title=name;image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
-  image.addEventListener('error',()=>image.replaceWith(document.createTextNode(fallback)),{once:true});
+  image.addEventListener('error',()=>{multiChatEmoteImageErrors++;console.warn('[MultiChat emotes] Не загрузилось изображение:',name,url,'· ошибок:',multiChatEmoteImageErrors);image.replaceWith(document.createTextNode(fallback));},{once:true});
   fragment.append(image);cursor=tokenEnd;
  }
  if(cursor<text.length)fragment.append(document.createTextNode(text.slice(cursor)));return fragment;
