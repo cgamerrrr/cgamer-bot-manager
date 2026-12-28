@@ -24,6 +24,7 @@ const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
 const { createChannelRegistry } = require('./channel-registry');
 const { createChannelConnections } = require('./channel-connections');
+const { createChannelCredentials } = require('./channel-credentials');
 const { createYouTubeAccounts } = require('./youtube-accounts');
 const { createGoodGameChat } = require('./goodgame-chat');
 const normalizeGoodGameChannelId = value => /^[1-9]\d{0,11}$/.test(String(value ?? '').trim()) ? String(value).trim() : '';
@@ -95,7 +96,7 @@ const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 const configProfilesPath = path.join(dataDir, 'configuration-profiles.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
-let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, channelConnections=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
+let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, channelConnections=null, channelCredentials=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
 let twitchPlatformSendSequence=0;
 const pendingTwitchPlatformSends=new Map();
 const unifiedChat=createUnifiedChatStore({limit:300});
@@ -120,7 +121,7 @@ function requestTwitchPlatformSend(text){
   child.send({type:'twitch-platform-send',requestId,text:message},error=>{if(error){const finish=pendingTwitchPlatformSends.get(requestId);if(finish){pendingTwitchPlatformSends.delete(requestId);finish(false);}}});
  });
 }
-function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames(),eventSubStatus},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),connections:platformRuntime?.snapshot()||[],channels:channelConnections?.snapshot()||channelRegistry.list()};}
+function platformSnapshot(){return {channelCredentials:channelCredentials?.list()||[],twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames(),eventSubStatus},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),connections:platformRuntime?.snapshot()||[],channels:channelConnections?.snapshot()||channelRegistry.list()};}
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
 function publishIncomingChat(entry){
  const id=entry?.connectionId||entry?.platform+':primary';
@@ -467,7 +468,7 @@ const updates = createUpdateController({
     atomicJson(path.join(dataDir,'settings-before-update.json'),safePreferences(settings,secretValues));
     if(!automaticSettingsBackup())throw Error('Не удалось создать копию настроек; установка отменена.');
     flushJournal();flushManagerEvents();
-    platformAccounts?.shutdown();quitting=true;quitReady=true;
+    platformAccounts?.shutdown();channelCredentials?.shutdown();quitting=true;quitReady=true;
   }
 });
 function safeHandle(channel,handler){
@@ -538,9 +539,25 @@ safeHandle('config-profiles-delete',(_e,id)=>{
 safeHandle('stats-export',async()=>{const stats=readDailyStats(path.join(dataDir,'stream-statistics.json'));const result=await dialog.showSaveDialog(win,{title:'Экспорт статистики',defaultPath:'cgamer-stream-statistics.csv',filters:[{name:'CSV',extensions:['csv']}]});if(result.canceled||!result.filePath)return {ok:false,message:'Экспорт отменён.'};fs.writeFileSync(result.filePath,toCsv(stats),'utf8');return {ok:true,message:'Статистика экспортирована в CSV.'};});
 safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAccounts.connect(input.platform,input);if(result.ok)clearPlatformChat(input.platform);return result;});
 safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input);if(result.ok)publishPlatforms();return result;});
+safeHandle('channel-credential-save',(_e,input={})=>{
+ const channel=channelRegistry.list().find(item=>item.id===String(input.id||''));
+ if(!channel)return {ok:false,message:'Сначала добавь канал в список.'};
+ const result=channelCredentials?.save(channel.id,{platform:channel.platform,username:input.username||'',channel:channel.handle,token:input.token});
+ if(result?.ok)publishPlatforms();
+ return result||{ok:false,message:'Защищённое хранилище авторизаций недоступно.'};
+});
+safeHandle('channel-credential-remove',async(_e,id)=>{
+ const channel=channelRegistry.list().find(item=>item.id===String(id||''));
+ if(!channel)return {ok:false,message:'Канал не найден.'};
+ const active=platformRuntime?.snapshot().find(item=>item.id==='channel:'+channel.id.toLowerCase());
+ if(active?.connected){const stopped=await channelConnections?.disconnect(channel.id);if(!stopped?.ok)return stopped;}
+ const result=channelCredentials?.remove(channel.id)||{ok:false,message:'Хранилище авторизаций недоступно.'};
+ if(result.ok)publishPlatforms();
+ return result;
+});
 safeHandle('channel-connect',async(_e,input={})=>{const result=await channelConnections?.connect(input.id,{channelId:input.channelId});if(result?.ok)clearPlatformChat('goodgame');publishPlatforms();return result||{ok:false,message:'Менеджер каналов недоступен.'};});
 safeHandle('channel-disconnect',async(_e,id)=>{const result=await channelConnections?.disconnect(id);publishPlatforms();return result||{ok:false,message:'Менеджер каналов недоступен.'};});
-safeHandle('channel-remove',async(_e,id)=>{const result=await channelConnections?.remove(id)||channelRegistry.remove(id);if(result.ok)publishPlatforms();return result;});
+safeHandle('channel-remove',async(_e,id)=>{const result=await channelConnections?.remove(id)||channelRegistry.remove(id);if(result.ok){channelCredentials?.remove(String(id||''));publishPlatforms();}return result;});
 safeHandle('channel-reorder',(_e,input={})=>{const result=channelRegistry.move(input.id,input.direction);if(result.ok)publishPlatforms();return result;});
 safeHandle('youtube-connect',(_e,input={})=>youtubeAccounts.beginAuth(input));
 safeHandle('youtube-chat-start',()=>platformRuntime.connect('youtube:primary'));
@@ -970,6 +987,7 @@ if(!primary)app.quit();
 else {app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.show();win.focus();}});
 app.whenReady().then(() => {
   loadSettings();
+  channelCredentials=createChannelCredentials({file:path.join(dataDir,'channel-credentials.json'),safeStorage,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
   platformAccounts=createPlatformAccounts({axios,safeStorage,file:path.join(dataDir,'platform-accounts.json'),onChat:publishIncomingChat,onChange:publishPlatforms,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
   youtubeAccounts=createYouTubeAccounts({axios,safeStorage,file:path.join(dataDir,'youtube-account.json'),onChat:publishIncomingChat,onChange:publishPlatforms,openExternal:url=>shell.openExternal(url)});
   goodGameChat=createGoodGameChat({onChat:publishIncomingChat,onChange:publishPlatforms});
@@ -1103,6 +1121,7 @@ app.on('before-quit', e => {
   ()=>platformAccounts?.shutdown(),
   ()=>youtubeAccounts?.shutdown(),
   ()=>channelConnections?.shutdown(),
+  ()=>channelCredentials?.shutdown(),
   ()=>goodGameChat?.shutdown()
  ]){
   try{shutdownTasks.push(Promise.resolve(shutdown()));}catch{}
