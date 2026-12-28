@@ -43,7 +43,8 @@ test('fishing settings are normalized and bounded',()=>{
  const {normalizeFishingSettings}=require('../fishing-settings');
  assert.deepEqual(normalizeFishingSettings({bitsMinimum:0,cooldownSeconds:99999,command:'bad command',queueLimit:900}),{
   bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыбалка',queueLimit:500,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
-  fishCatalog:require('../fishing-settings').DEFAULTS.fishCatalog
+  fishCatalog:require('../fishing-settings').DEFAULTS.fishCatalog,
+  customFish:[]
  });
 });
 test('fishing reward matching uses configured keywords',()=>{
@@ -69,4 +70,21 @@ test('all-zero fish weights restore defaults so the game cannot become unwinnabl
  const {normalizeFishingSettings,DEFAULTS}=require('../fishing-settings');
  const value=normalizeFishingSettings({fishWeights:{'Окунь':0,'Карась':0,'Щука':0,'Золотой карп':0,'Лунная рыба':0}});
  assert.deepEqual(value.fishWeights,DEFAULTS.fishWeights);
+});
+
+test('custom fish are normalized with safe IDs, metadata and configurable weights',()=>{
+ const {normalizeFishingSettings}=require('../fishing-settings');
+ const value=normalizeFishingSettings({customFish:[{id:'deep_sea',displayName:'Глубинный сом',emoji:'🐟',rarity:'Эпическая',points:27,weight:14},{id:'bad id',displayName:'<script>'},{id:'Окунь',displayName:'duplicate'}]});
+ assert.equal(value.fishCatalog.deep_sea.displayName,'Глубинный сом');
+ assert.equal(value.fishCatalog.deep_sea.rarity,'Эпическая');
+ assert.equal(value.fishCatalog.deep_sea.points,27);
+ assert.equal(value.fishWeights.deep_sea,14);
+ assert.equal(value.fishCatalog['badid'],undefined);
+ assert.equal(value.customFish.length,1);
+});
+test('custom fish can be selected by their configured weight',()=>{
+ const catalog={Окунь:{emoji:'🐟',rarity:'Обычная',points:1},deep_sea:{emoji:'🦑',rarity:'Легендарная',points:27}};
+ const selected=chooseFish(()=>0.99,{Окунь:0,deep_sea:10},catalog);
+ assert.equal(selected.name,'deep_sea');
+ assert.equal(selected.rarity,'Легендарная');
 });
