@@ -115,7 +115,7 @@ const server = http.createServer((req, res) => {
       'Connection': 'keep-alive',
       'X-Accel-Buffering': 'no'
     });
-    res.write(': CGamer Fishing overlay connected\\n\\n');
+    res.write(': CGamer Fishing overlay connected\n\n');
     fishingOverlayClients.add(res);
     req.on('close', () => fishingOverlayClients.delete(res));
     return;
