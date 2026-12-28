@@ -450,10 +450,15 @@ function openFishingOverlay(){
 }
 function dispatchFishingEvent(event){
  const payload=event?.payload||{};
- if(event?.type!=='twitch.channel-points-redemption'||!/рыбал|fishing|удочк|cast/i.test(String(payload.rewardTitle||'')))return;
- if(!fishingWindow||fishingWindow.isDestroyed()){pendingFishingEvents.push(event);pendingFishingEvents=pendingFishingEvents.slice(-20);openFishingOverlay();return;}
- if(fishingWindow.webContents.isLoading()){pendingFishingEvents.push(event);pendingFishingEvents=pendingFishingEvents.slice(-20);return;}
- fishingWindow.webContents.send('fishing-event',event);
+ let username='';
+ if(event?.type==='twitch.channel-points-redemption'&&/рыбал|fishing|удочк|cast/i.test(String(payload.rewardTitle||'')))username=payload.username;
+ else if(event?.type==='twitch.cheer'&&Number(payload.bits)>=100)username=payload.username;
+ else if(['twitch.subscription','twitch.resubscription','twitch.subscription.gift','twitch.subscription.gift-bomb'].includes(event?.type))username=payload.recipient||payload.username;
+ if(!username)return;
+ const fishingEvent={...event,payload:{...payload,username:String(username).slice(0,24)}};
+ if(!fishingWindow||fishingWindow.isDestroyed()){pendingFishingEvents.push(fishingEvent);pendingFishingEvents=pendingFishingEvents.slice(-20);openFishingOverlay();return;}
+ if(fishingWindow.webContents.isLoading()){pendingFishingEvents.push(fishingEvent);pendingFishingEvents=pendingFishingEvents.slice(-20);return;}
+ fishingWindow.webContents.send('fishing-event',fishingEvent);
 }
 function createTray() {
   const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJUlEQVQ4T2NkoBAwUqifgXH///8ZGBgY/jMwMDAwMDAwGg0MAAB0GgQBGZ8D2QAAAABJRU5ErkJggg==');
