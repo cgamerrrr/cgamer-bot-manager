@@ -52,7 +52,7 @@ jobs:
         run: npm run build:bot
 
       - name: Prepare test release version
-        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feat/1.27.0-modern-navigation-ui') || (github.event_name == 'workflow_dispatch' && inputs.publish_test_release == true) }}
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/1.27.0-modern-navigation-ui') || (github.event_name == 'workflow_dispatch' && inputs.publish_test_release == true) }}
         shell: pwsh
         run: |
           $version = "1.28.0-beta.$env:GITHUB_RUN_NUMBER"
