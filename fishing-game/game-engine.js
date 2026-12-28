@@ -4,6 +4,7 @@
  function sanitizeName(value){return String(value||'Рыбак').replace(/^@/,'').replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,24)||'Рыбак';}
  function isFishingCommand(value){return /^(!рыбалка|!fish|!cast)(?:\s|$)/i.test(String(value||'').trim());}
  function isHookCommand(value){return /^(!подсечь|!подсекай|!hook|!reel)(?:\s|$)/i.test(String(value||'').trim());}
+ function viewerIdentityKey(name,platform='twitch'){const source=String(platform||'twitch').trim().toLowerCase();return source+':'+sanitizeName(name).toLocaleLowerCase('ru-RU');}
  function isFishingRedemption(title){return /рыбал|fishing|удочк|cast/i.test(String(title||''));}
  function chooseFish(random=Math.random,weights=null,catalog=null){
   if(!catalog&&(!weights||typeof weights!=='object')){
@@ -18,5 +19,5 @@
   for(const item of entries){roll-=Math.max(0,item.weight||1);if(roll<0)return item;}return entries[entries.length-1]||FISH[0];
  }
  function createQueue(){const entries=[];return {add(name){const clean=sanitizeName(name);if(entries.some(item=>item.name.toLocaleLowerCase('ru-RU')===clean.toLocaleLowerCase('ru-RU')))return false;entries.push({name:clean});return true;},next(){return entries.shift()||null;},list(){return entries.map(item=>({...item}));},get size(){return entries.length;}};}
- return Object.freeze({FISH,sanitizeName,isFishingCommand,isHookCommand,isFishingRedemption,chooseFish,createQueue});
+ return Object.freeze({FISH,sanitizeName,isFishingCommand,isHookCommand,viewerIdentityKey,isFishingRedemption,chooseFish,createQueue});
 });
