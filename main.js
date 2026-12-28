@@ -21,6 +21,7 @@ const { createEventBus } = require('./event-bus');
 const { createDiagnosticGitHub } = require('./diagnostic-github');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { createFishingStore } = require('./fishing-store');
+const { normalizeFishingSettings, isFishingReward } = require('./fishing-settings');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
 const { createChannelRegistry } = require('./channel-registry');
@@ -93,6 +94,9 @@ const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
 const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
+const fishingSettingsPath=path.join(dataDir,'fishing-settings.json');
+let fishingSettings=(()=>{try{return normalizeFishingSettings(readJson(fishingSettingsPath));}catch{return normalizeFishingSettings();}})();
+try{atomicJson(fishingSettingsPath,fishingSettings);}catch{log('warn','Не удалось сохранить настройки рыбалки по умолчанию.');}
 const diagnosticGitHub = createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal: url => shell.openExternal(url) });
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
@@ -442,7 +446,7 @@ function openFishingOverlay(){
  if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.show();fishingWindow.focus();return {ok:true};}
  fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,title:'CGamer Fishing Overlay',backgroundColor:'#102b3d',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  fishingWindow.loadFile(path.join(__dirname,'fishing-game','overlay.html'));
- fishingWindow.webContents.on('did-finish-load',()=>{const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
+ fishingWindow.webContents.on('did-finish-load',()=>{if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
  fishingWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  fishingWindow.once('ready-to-show',()=>fishingWindow?.show());
  fishingWindow.on('closed',()=>{fishingWindow=null;});
@@ -451,8 +455,8 @@ function openFishingOverlay(){
 function dispatchFishingEvent(event){
  const payload=event?.payload||{};
  let username='';
- if(event?.type==='twitch.channel-points-redemption'&&/рыбал|fishing|удочк|cast/i.test(String(payload.rewardTitle||'')))username=payload.username;
- else if(event?.type==='twitch.cheer'&&Number(payload.bits)>=100)username=payload.username;
+ if(event?.type==='twitch.channel-points-redemption'&&isFishingReward(payload.rewardTitle,fishingSettings))username=payload.username;
+ else if(event?.type==='twitch.cheer'&&Number(payload.bits)>=fishingSettings.bitsMinimum)username=payload.username;
  else if(['twitch.subscription','twitch.resubscription','twitch.subscription.gift','twitch.subscription.gift-bomb'].includes(event?.type))username=payload.recipient||payload.username;
  if(!username)return;
  const fishingEvent={...event,payload:{...payload,username:String(username).slice(0,24)}};
@@ -507,6 +511,8 @@ safeHandle('fishing-overlay-open',()=>openFishingOverlay());
 safeHandle('fishing-demo-cast',async(_event,name)=>{openFishingOverlay();const label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);await new Promise(resolve=>setTimeout(resolve,900));if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-demo-cast',label);return {ok:true};});
 safeHandle('fishing-catch-record',(_event,payload)=>{const result=fishingStore.recordCatch(payload||{});if(result.ok&&!result.duplicate&&win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);return result;});
 safeHandle('fishing-stats-get',()=>({ok:true,stats:fishingStore.getStats()}));
+safeHandle('fishing-settings-get',()=>({ok:true,settings:{...fishingSettings}}));
+safeHandle('fishing-settings-save',(_event,input)=>{const next=normalizeFishingSettings(input);atomicJson(fishingSettingsPath,next);fishingSettings=next;if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);return {ok:true,settings:{...fishingSettings}};});
 function readBuildInfo(){
  try{
   const info=JSON.parse(fs.readFileSync(path.join(__dirname,'build-info.json'),'utf8'));
