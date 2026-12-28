@@ -471,3 +471,45 @@ test('disconnect after shutdown does not invoke adapter teardown again', async (
   assert.equal(disconnectAttempts, 1);
   assert.equal(runtime.snapshot()[0].status, 'disconnected');
 });
+
+
+test('preserves safe Twitch native emote and badge metadata through runtime normalization', () => {
+  const message = normalizeMessage('twitch', 'twitch:primary', {
+    username: 'viewer',
+    text: 'Kappa hello',
+    twitchEmotes: [
+      { id: '25', start: 0, end: 4 },
+      { id: '1902', start: 6, end: 10 },
+      { id: 'bad-id', start: 0, end: 4 },
+      { id: '26', start: -1, end: 2 },
+      { id: '27', start: 0, end: 99 }
+    ],
+    twitchBadges: [
+      { name: 'moderator', version: '1' },
+      { name: 'subscriber', version: '12' },
+      { name: '../unsafe', version: '1' }
+    ],
+    roles: { moderator: true, vip: true }
+  });
+  assert.deepEqual(message.twitchEmotes, [
+    { id: '25', start: 0, end: 4 },
+    { id: '1902', start: 6, end: 10 }
+  ]);
+  assert.deepEqual(message.twitchBadges, [
+    { name: 'moderator', version: '1' },
+    { name: 'subscriber', version: '12' }
+  ]);
+  assert.equal(message.roles.moderator, true);
+  assert.equal(message.roles.vip, true);
+});
+
+test('does not add Twitch-only metadata to other platform messages', () => {
+  const message = normalizeMessage('goodgame', 'goodgame:primary', {
+    username: 'viewer',
+    text: 'hello',
+    twitchEmotes: [{ id: '25', start: 0, end: 4 }],
+    twitchBadges: [{ name: 'moderator', version: '1' }]
+  });
+  assert.equal(Object.hasOwn(message, 'twitchEmotes'), false);
+  assert.equal(Object.hasOwn(message, 'twitchBadges'), false);
+});
