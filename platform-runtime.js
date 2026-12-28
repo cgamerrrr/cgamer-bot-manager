@@ -40,7 +40,7 @@ function normalizeMessage(platform, connectionId, input) {
       // display native Twitch emotes and badge identities in the unified chat.
       twitchEmotes: Array.isArray(input.twitchEmotes)
         ? input.twitchEmotes.slice(0, 100).filter(item =>
-            /^\\d{1,20}$/.test(String(item?.id || '')) &&
+            /^\d{1,20}$/.test(String(item?.id || '')) &&
             Number.isInteger(item.start) && Number.isInteger(item.end) &&
             item.start >= 0 && item.end >= item.start && item.end < text.length
           ).map(item => ({ id: String(item.id), start: item.start, end: item.end }))
