@@ -12,3 +12,5 @@
 .fishing-achievements{flex:1 0 100%;color:var(--muted);font-size:9px;line-height:1.5;padding-left:2px}
 
 .fishing-moderation{align-items:center}.fishing-moderation span{flex:1 1 100%;font-size:10px;color:var(--muted)}.fishing-moderation button:disabled{opacity:.55;cursor:wait}
+
+.fishing-queue-heading{flex:1 0 100%;margin:8px 0 0;font-size:12px}.fishing-queue-list{display:grid;gap:7px;max-height:320px;overflow:auto}.fishing-queue-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}.fishing-queue-info{display:grid;gap:3px;min-width:0}.fishing-queue-info b{font-size:11px;overflow-wrap:anywhere}.fishing-queue-info small{font-size:9px;color:var(--muted)}.fishing-queue-row .btn{padding:6px 10px;font-size:10px;flex:0 0 auto}
