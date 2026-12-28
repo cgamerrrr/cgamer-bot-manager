@@ -401,6 +401,8 @@ function addXP(username, amount) {
 
   if (!xpAmount) return;
 
+  const previousXP = profile.xp;
+  const previousLevel = profile.level;
   profile.xp += xpAmount;
 
   let leveledUp = false;
@@ -411,11 +413,16 @@ function addXP(username, amount) {
     leveledUp = true;
   }
 
-  saveProfiles();
+  if (!saveProfiles()) {
+    profile.xp = previousXP;
+    profile.level = previousLevel;
+    return false;
+  }
 
   if (leveledUp) {
     say(`🎉 @${username}, новый уровень! Теперь у тебя ${profile.level}-й уровень!`);
   }
+  return true;
 }
 
 // ==================================================
