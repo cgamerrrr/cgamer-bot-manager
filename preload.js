@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
   platformConnect: input=>ipcRenderer.invoke('platform-connect',input),
   channelAdd: input=>ipcRenderer.invoke('channel-add',input),
+  channelCredentialSave: input=>ipcRenderer.invoke('channel-credential-save',input),
+  channelCredentialRemove: id=>ipcRenderer.invoke('channel-credential-remove',id),
   channelConnect: input=>ipcRenderer.invoke('channel-connect',input),
   channelDisconnect: id=>ipcRenderer.invoke('channel-disconnect',id),
   channelRemove: id=>ipcRenderer.invoke('channel-remove',id),
