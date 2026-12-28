@@ -63,3 +63,9 @@ test('fish settings clamp animation durations and weights',()=>{
  assert.equal(value.fishWeights['Окунь'],0);
  assert.equal(value.fishWeights['Карась'],1000);
 });
+
+test('all-zero fish weights restore defaults so the game cannot become unwinnable',()=>{
+ const {normalizeFishingSettings,DEFAULTS}=require('../fishing-settings');
+ const value=normalizeFishingSettings({fishWeights:{'Окунь':0,'Карась':0,'Щука':0,'Золотой карп':0,'Лунная рыба':0}});
+ assert.deepEqual(value.fishWeights,DEFAULTS.fishWeights);
+});
