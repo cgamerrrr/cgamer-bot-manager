@@ -16,7 +16,9 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
   let state = { status: 'idle', message: 'Проверка обновлений ещё не выполнялась.', version: null, percent: 0 };
   let timer = null, checking = false, installing = false, setup = false;
   const current = () => app.getVersion();
-  let selectedChannel = getChannel() === 'beta' ? 'beta' : 'latest';
+  // Prerelease builds are pinned to the beta feed; stable releases are never offered to testers.
+  const prereleaseBuild = () => !!semver.prerelease(current());
+  let selectedChannel = prereleaseBuild() ? 'beta' : (getChannel() === 'beta' ? 'beta' : 'latest');
   const channel = () => selectedChannel;
   const isNew = version => isNewerForChannel(current(), version, channel());
   function update(status, message, extra = {}) {
@@ -84,6 +86,10 @@ function createUpdateController({ app, updater, onState = () => {}, onReady = ()
     return selected;
   }
   function setChannel(value) {
+    if (prereleaseBuild() && value !== 'beta') {
+      applyChannel('beta');
+      return { ok: false, message: 'Тестовая сборка получает обновления только из тестового канала.' };
+    }
     if (['checking', 'available', 'downloading', 'downloaded'].includes(state.status)) {
       return { ok: false, message: 'Сначала дождись завершения текущего обновления.' };
     }
