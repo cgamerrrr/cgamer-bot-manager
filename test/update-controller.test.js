@@ -172,3 +172,39 @@ test('installation waits for data backup and aborts if backup fails',async()=>{
  const pending=c.install();assert.equal(installed,0);assert.equal((await c.install()).ok,false);
  release(Error('backup failed'));assert.equal((await pending).ok,false);assert.equal(installed,0);c.stop();
 });
+
+test('a silent updater response times out with a visible error and can be retried', async () => {
+  const updater = new EventEmitter();
+  let timeoutCallback = null, timeoutCleared = false, checks = 0;
+  updater.checkForUpdates = () => { checks++; return Promise.resolve(); };
+  updater.quitAndInstall = () => {};
+  const states = [];
+  const controller = createUpdateController({
+    app: { isPackaged: true, getVersion: () => '1.27.0-beta.993' },
+    updater,
+    onState: state => states.push(state),
+    schedule: () => 1,
+    unschedule: () => {},
+    setTimeoutFn: fn => { timeoutCallback = fn; return { unref() {} }; },
+    clearTimeoutFn: () => { timeoutCleared = true; },
+    checkTimeoutMs: 100
+  });
+  controller.start();
+  await nextTick();
+  assert.equal(controller.getState().status, 'checking');
+  assert.equal(checks, 1);
+  timeoutCallback();
+  assert.equal(controller.getState().status, 'error');
+  assert.match(controller.getState().message, /не ответил за 60 секунд/);
+  assert.equal(timeoutCleared, true);
+
+  updater.checkForUpdates = () => {
+    checks++;
+    updater.emit('update-not-available', { version: '1.27.0-beta.993' });
+    return Promise.resolve();
+  };
+  assert.equal(controller.check().ok, true);
+  assert.equal(controller.getState().status, 'current');
+  assert.equal(checks, 2);
+  controller.stop();
+});
