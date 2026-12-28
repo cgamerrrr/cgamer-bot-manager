@@ -104,3 +104,16 @@ test('viewer identity is isolated by platform but normalized within a platform',
  assert.notEqual(viewerIdentityKey('Viewer','twitch'),viewerIdentityKey('Viewer','goodgame'));
  assert.notEqual(viewerIdentityKey('Viewer','youtube'),viewerIdentityKey('Viewer','kick'));
 });
+
+test('join cooldown tracker expires entries and stays bounded under unique viewers',()=>{
+ const {createCooldownTracker}=require('../fishing-game/game-engine');
+ const cooldown=createCooldownTracker({limit:2});
+ assert.equal(cooldown.allow('twitch:a',1000,30000),true);
+ assert.equal(cooldown.allow('twitch:a',2000,30000),false);
+ assert.equal(cooldown.allow('goodgame:a',2000,30000),true);
+ assert.equal(cooldown.allow('youtube:b',2000,30000),true);
+ assert.equal(cooldown.size,2);
+ assert.equal(cooldown.allow('twitch:a',32000,30000),true);
+ assert.equal(cooldown.size,2);
+ cooldown.clear();assert.equal(cooldown.size,0);
+});
