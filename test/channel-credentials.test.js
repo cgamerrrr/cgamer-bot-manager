@@ -34,7 +34,9 @@ test('stores separate encrypted credentials for multiple channel connections', t
   assert.equal(vault.get('twitch:creator-b').channel, 'creator-b');
   const raw = fs.readFileSync(f.file, 'utf8');
   assert.doesNotMatch(raw, /oauth:tokenA123|oauth:tokenB456/);
-  assert.match(raw, /encrypted:/);
+  const persisted = JSON.parse(raw);
+  assert.equal(Buffer.from(persisted.accounts['twitch:creator-a'].encryptedToken, 'base64').toString(), 'encrypted:oauth:tokenA123');
+  assert.equal(Buffer.from(persisted.accounts['twitch:creator-b'].encryptedToken, 'base64').toString(), 'encrypted:oauth:tokenB456');
 });
 
 test('reloads encrypted credentials without exposing secrets in public account data', t => {
