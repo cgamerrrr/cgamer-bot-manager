@@ -121,3 +121,14 @@ test('legacy username-keyed save data migrates to Twitch without losing progress
   assert.equal(store.getStats().totalCatches,4);
  }finally{f.cleanup();}
 });
+
+test('normalizes platform names before storing catch identity',()=>{
+ const f=fixture();
+ try{
+  const store=createFishingStore({file:f.file,write:(file,value)=>fs.writeFileSync(file,JSON.stringify(value))});
+  const result=store.recordCatch({username:'CaseViewer',fishName:'Окунь',platform:'GoodGame'});
+  assert.equal(result.ok,true);
+  assert.equal(result.catch.platform,'goodgame');
+  assert.equal(store.getStats().leaderboard[0].platform,'goodgame');
+ }finally{f.cleanup();}
+});
