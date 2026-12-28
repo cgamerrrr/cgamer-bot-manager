@@ -14,7 +14,16 @@
  function sanitizeName(value){return String(value||'Рыбак').replace(/^@/,'').replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,24)||'Рыбак';}
  function isFishingCommand(value){return /^(!рыбалка|!fish|!cast)(?:\s|$)/i.test(String(value||'').trim());}
  function isFishingRedemption(title){return /рыбал|fishing|удочк|cast/i.test(String(title||''));}
- function chooseFish(random=Math.random){
+ function chooseFish(random=Math.random,weights=null){
+  if(weights&&typeof weights==='object'){
+   const values=FISH.map(item=>Math.max(0,Math.min(1000,Math.round(Number(weights[item.name])||0))));
+   const total=values.reduce((sum,value)=>sum+value,0);
+   if(total>0){
+    let roll=Math.max(0,Math.min(.999999999,Number(random())||0))*total;
+    for(let i=0;i<FISH.length;i++){roll-=values[i];if(roll<0)return FISH[i];}
+    return FISH[FISH.length-1];
+   }
+  }
   const roll=random();
   if(roll<.025)return FISH[4];
   if(roll<.12)return FISH[3];
