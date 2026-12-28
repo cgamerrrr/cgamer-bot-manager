@@ -18,3 +18,31 @@ function renderFishingStats(stats){
 }
 window.cgamer?.fishingStatsGet?.().then(result=>renderFishingStats(result?.stats)).catch(()=>{});
 window.cgamer?.onFishingStats?.(renderFishingStats);
+
+
+const fishingSettingsForm=document.getElementById('fishingSettingsForm');
+const fishingSaveStatus=document.getElementById('fishingSaveStatus');
+function showFishingSettings(value){
+ if(!value||!fishingSettingsForm)return;
+ for(const key of ['bitsMinimum','rewardKeywords','cooldownSeconds','command','queueLimit']){
+  const field=fishingSettingsForm.elements.namedItem(key);
+  if(field)field.value=value[key];
+ }
+}
+window.cgamer?.fishingSettingsGet?.().then(result=>showFishingSettings(result?.settings)).catch(()=>{});
+fishingSettingsForm?.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const values=Object.fromEntries(new FormData(fishingSettingsForm).entries());
+ const save=fishingSettingsForm.querySelector('button[type="submit"]');
+ save.disabled=true;
+ try{
+  const result=await window.cgamer?.fishingSettingsSave?.({
+   bitsMinimum:Number(values.bitsMinimum),rewardKeywords:values.rewardKeywords,
+   cooldownSeconds:Number(values.cooldownSeconds),command:values.command,queueLimit:Number(values.queueLimit)
+  });
+  if(result?.ok){showFishingSettings(result.settings);fishingSaveStatus.textContent='Настройки сохранены и применены к оверлею.';}
+  else fishingSaveStatus.textContent=result?.message||'Не удалось сохранить настройки.';
+ }catch{fishingSaveStatus.textContent='Ошибка сохранения настроек.';}
+ finally{save.disabled=false;}
+});
+window.cgamer?.onFishingSettings?.(showFishingSettings);
