@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {sanitizeName,isFishingCommand,chooseFish,createQueue}=require('../fishing-game/game-engine');
+const {sanitizeName,isFishingCommand,chooseFish,createQueue,viewerIdentityKey}=require('../fishing-game/game-engine');
 test('fishing commands are recognized without matching longer words',()=>{
  assert.equal(isFishingCommand('!рыбалка'),true);
  assert.equal(isFishingCommand('!FISH now'),true);
@@ -97,4 +97,10 @@ test('hook commands are recognized as exact chat commands',()=>{
  assert.equal(isHookCommand('!reel'),true);
  assert.equal(isHookCommand('!hooked'),false);
  assert.equal(isHookCommand('hello !hook'),false);
+});
+
+test('viewer identity is isolated by platform but normalized within a platform',()=>{
+ assert.equal(viewerIdentityKey('Viewer','Twitch'),viewerIdentityKey('@viewer','twitch'));
+ assert.notEqual(viewerIdentityKey('Viewer','twitch'),viewerIdentityKey('Viewer','goodgame'));
+ assert.notEqual(viewerIdentityKey('Viewer','youtube'),viewerIdentityKey('Viewer','kick'));
 });
