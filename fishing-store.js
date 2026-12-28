@@ -21,7 +21,16 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   }catch{state=empty();}
  }
  function snapshot(){
-  const players=Object.entries(state.players).map(([username,p])=>({username,catches:p.catches,points:p.points,rareCatches:p.rareCatches,lastCatchAt:p.lastCatchAt,fish:{...p.fish}})).sort((a,b)=>b.points-a.points||b.catches-a.catches||a.username.localeCompare(b.username,'ru'));
+  const players=Object.entries(state.players).map(([username,p])=>{
+   const fish={...p.fish};
+   const achievements=[];
+   if((Number(p.catches)||0)>=1)achievements.push('Первый улов');
+   if((Number(p.catches)||0)>=10)achievements.push('Опытный рыбак');
+   if(Object.values(fish).filter(count=>(Number(count)||0)>0).length>=5)achievements.push('Коллекционер');
+   if((Number(fish['Лунная рыба'])||0)>0)achievements.push('Легендарная добыча');
+   if((Number(p.points)||0)>=50)achievements.push('Мастер рыбалки');
+   return {username,catches:p.catches,points:p.points,rareCatches:p.rareCatches,lastCatchAt:p.lastCatchAt,fish,achievements};
+  }).sort((a,b)=>b.points-a.points||b.catches-a.catches||a.username.localeCompare(b.username,'ru'));
   const fishDex=Object.entries(FISH).map(([name,meta])=>({name,rarity:meta.rarity,points:meta.points,totalCaught:players.reduce((sum,p)=>sum+(Number(p.fish?.[name])||0),0),discovered:players.some(p=>(Number(p.fish?.[name])||0)>0)}));
   return {totalCatches:players.reduce((sum,p)=>sum+p.catches,0),totalPlayers:players.length,leaderboard:players.slice(0,10),recentCatches:state.recentCatches.slice(-10).reverse(),fishDex};
  }
