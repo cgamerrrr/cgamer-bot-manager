@@ -1115,16 +1115,26 @@ async function loadMultiChatEmotes(){
     try{
      const response=await fetch(source.url,{headers:{Accept:'application/json'},cache:'no-store'});
      if(!response.ok)throw new Error(source.name+' HTTP '+response.status);
-     const data=await response.json(),list=Array.isArray(data)?data:Array.isArray(data?.emotes)?data.emotes:[];
+     const data=await response.json();
+     const list=Array.isArray(data)?data:Array.isArray(data?.smiles)?data.smiles:Array.isArray(data?.data)?data.data:Array.isArray(data?.emotes)?data.emotes:[];
      let count=0;
      for(const emote of list){
       const rawName=String(emote?.key||emote?.name||emote?.code||'').trim(),name=rawName.replace(/^:+|:+$/g,'');
       const id=String(emote?.id||'').trim();
-      const url=source.goodgame?(emote?.animated&&emote?.images?.gif?emote.images.gif:emote?.images?.small):id?source.cdn(id):'';
+      let url='';
+      if(source.goodgame){
+       const imageValue=emote?.animated&&emote?.images?.gif?emote.images.gif:(emote?.img||emote?.image||emote?.url||emote?.images?.small||emote?.images?.gif||'');
+       if(typeof imageValue==='string'&&imageValue.trim()){
+        try{
+         const imageUrl=new URL(imageValue.trim().replace(/^\\/+/,'') , 'https://static.goodgame.ru/');
+         if(imageUrl.protocol==='https:'&&['static.goodgame.ru','goodgame.ru','www.goodgame.ru'].includes(imageUrl.hostname))url=imageUrl.href;
+        }catch{}
+       }
+      }else if(id)url=source.cdn(id);
       if(name&&url&&!multiChatEmotes.has(name)){multiChatEmotes.set(name,url);count++;}
      }
-     if(source.goodgame)goodgameOk=true;
-     return source.name+': '+count+' · загружено';
+     if(source.goodgame)goodgameOk=count>0;
+     return source.name+': '+count+(source.goodgame&&count===0?' · каталог пуст или формат не распознан':' · загружено');
     }catch(error){console.warn('[MultiChat emotes]',source.name,error);return source.name+': ошибка загрузки';}
    }));
    summaries.push('попытка '+attempt+' — '+results.join(' · '));
