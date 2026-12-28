@@ -25,6 +25,7 @@ test('records catches, builds a leaderboard and persists the fish collection',()
   assert.equal(restored.getStats().leaderboard[0].fish['Золотой карп'],1);
   assert.equal(restored.getStats().fishDex.find(f=>f.name==='Золотой карп').discovered,true);
   assert.equal(restored.getStats().fishDex.find(f=>f.name==='Лунная рыба').discovered,false);
+  assert.deepEqual(restored.getStats().leaderboard[0].achievements,['Первый улов','Легендарная добыча']);
  }finally{f.cleanup();}
 });
 test('deduplicates event IDs and rejects unknown fish',()=>{
