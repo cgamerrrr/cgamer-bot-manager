@@ -1,6 +1,8 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
+  openFishingOverlay: ()=>ipcRenderer.invoke('fishing-overlay-open'),
+  onFishingChat: cb=>ipcRenderer.on('fishing-chat',(_e,v)=>cb(v)),
   platformConnect: input=>ipcRenderer.invoke('platform-connect',input),
   channelAdd: input=>ipcRenderer.invoke('channel-add',input),
   channelCredentialSave: input=>ipcRenderer.invoke('channel-credential-save',input),
