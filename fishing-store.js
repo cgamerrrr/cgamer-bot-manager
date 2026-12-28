@@ -1,7 +1,7 @@
 'use strict';
 const {atomicJson}=require('./data-safety');
 const FISH=Object.freeze({'Окунь':{rarity:'Обычная',points:1},'Карась':{rarity:'Обычная',points:1},'Щука':{rarity:'Редкая',points:3},'Золотой карп':{rarity:'Эпическая',points:7},'Лунная рыба':{rarity:'Легендарная',points:15}});
-function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\\r\\n]/g,'').trim().slice(0,max);}
+function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\r\n]/g,'').trim().slice(0,max);}
 function empty(){return {format:'cgamer-fishing-game',schema:1,players:{},recentCatches:[],seenEvents:[]};}
 function createFishingStore({file,now=Date.now,write=atomicJson}={}){
  if(!file)throw new TypeError('A fishing game data file is required.');
