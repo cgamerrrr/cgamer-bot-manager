@@ -86,3 +86,48 @@
   #page-fishing .fishing-fish-editor>b,
   #page-fishing .fishing-custom-heading{grid-column:1}
 }
+
+
+/* Fishing 2.0 — animated lake scene for the in-app preview. */
+#page-fishing .fishing-preview{
+  isolation:isolate;
+  height:clamp(230px,25vw,330px);
+  display:block;
+  background:
+    radial-gradient(ellipse at 72% 28%,#fff4b9 0 4%,#fff0a0aa 5%,transparent 18%),
+    linear-gradient(180deg,#7ec4d1 0%,#b9d8c9 42%,#4b9a91 43%,#17657a 64%,#0b354c 100%);
+  box-shadow:inset 0 -24px 50px #082d3c66;
+}
+#page-fishing .fishing-preview:before{
+  content:"";
+  position:absolute;
+  inset:25% 0 36%;
+  top:auto;
+  height:42%;
+  background:
+    radial-gradient(ellipse at 15% 100%,#214e45 0 22%,transparent 23%),
+    radial-gradient(ellipse at 37% 100%,#2d6752 0 28%,transparent 29%),
+    radial-gradient(ellipse at 68% 100%,#1d5548 0 25%,transparent 26%),
+    radial-gradient(ellipse at 88% 100%,#285d4b 0 24%,transparent 25%);
+  opacity:.95;
+  letter-spacing:0;
+}
+#page-fishing .fishing-preview:after{
+  content:"🎣";
+  position:absolute;
+  z-index:2;
+  left:50%;
+  top:42%;
+  font-size:clamp(64px,8vw,94px);
+  transform:translate(-50%,-50%) rotate(-8deg);
+  filter:drop-shadow(0 9px 7px #082b3b99);
+  animation:fish-scene-cast 3.2s ease-in-out infinite;
+}
+#page-fishing .fishing-preview:focus-within{outline:2px solid #75d8ed;outline-offset:3px}
+#page-fishing .fishing-preview:before{animation:fish-scene-shimmer 8s ease-in-out infinite alternate}
+#page-fishing .fishing-preview .fishing-scene-caption{position:absolute;z-index:3;left:14px;bottom:12px;padding:7px 10px;border:1px solid #ffffff35;border-radius:8px;background:#082c3ccc;color:#eafaff;font-size:11px;backdrop-filter:blur(8px)}
+@keyframes fish-scene-cast{0%,100%{translate:0 0;rotate:-5deg}50%{translate:0 -8px;rotate:3deg}}
+@keyframes fish-scene-shimmer{from{filter:saturate(.9) brightness(.95)}to{filter:saturate(1.18) brightness(1.08)}}
+@media(prefers-reduced-motion:reduce){
+ #page-fishing .fishing-preview:before,#page-fishing .fishing-preview:after{animation:none}
+}
