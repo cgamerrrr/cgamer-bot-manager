@@ -89,7 +89,8 @@
       "chat-utility-commands.js",
       "chat-translation-commands.js",
       "twitch-chat-adapter.js",
-      "diagnostic-github.js"
+      "diagnostic-github.js",
+      "fishing-settings.js"
     ],
     "win": {
       "target": [
