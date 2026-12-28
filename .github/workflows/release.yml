@@ -7,7 +7,6 @@ on:
       - feat/1.26.0-unified-platform-runtime
       - codex/1.7.0-ci-quality-gate
       - feat/1.25.0-independent-platform-accounts
-      - feat/1.26.0-unified-platform-runtime
   push:
     branches:
       - feat/1.27.0-modern-navigation-ui
@@ -56,7 +55,7 @@ jobs:
         if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feat/1.27.0-modern-navigation-ui') || (github.event_name == 'workflow_dispatch' && inputs.publish_test_release == true) }}
         shell: pwsh
         run: |
-          $version = "1.27.0-beta.$env:GITHUB_RUN_NUMBER"
+          $version = "1.28.0-beta.$env:GITHUB_RUN_NUMBER"
           npm version $version --no-git-tag-version
           "TEST_RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "TEST_RELEASE_TAG=v$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
