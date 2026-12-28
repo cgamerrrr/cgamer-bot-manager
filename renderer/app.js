@@ -1020,9 +1020,11 @@ function renderLinkedChannels(channels,credentials=[]){
   const status=document.createElement('small');
   status.textContent=channel.status==='receiving'?'Чат подключён · '+(channel.statusMessage||'получение сообщений'):channel.status==='resolving'?'Определяем канал GoodGame…':channel.status==='connecting'?'Подключение…':channel.status==='reconnecting'?'Переподключение…':channel.status==='connected'?'Подключение запущено':channel.reason||'Ссылка добавлена · подключение не запущено';
   info.append(title,url,status);
-  if(channel.platform!=='goodgame'){
+  if(channel.platform==='twitch'){
    const credential=credentials.find(item=>item.connectionId===channel.id);
-   const credentialStatus=document.createElement('small');credentialStatus.textContent=credential?.hasToken?'Авторизация сохранена · подключение ещё не активировано':'Для независимого подключения потребуется токен аккаунта';info.append(credentialStatus);
+   const credentialStatus=document.createElement('small');credentialStatus.textContent=credential?.hasToken?'OAuth сохранён · канал готов к подключению':'Нужен OAuth-токен Twitch с chat:read и chat:edit';info.append(credentialStatus);
+  }else if(channel.platform!=='goodgame'){
+   const credentialStatus=document.createElement('small');credentialStatus.textContent='Независимая авторизация этой платформы ещё в разработке';info.append(credentialStatus);
   }
   const actions=document.createElement('div');actions.className='linked-channel-actions';
   if(channel.connectable){
@@ -1031,11 +1033,11 @@ function renderLinkedChannels(channels,credentials=[]){
   const up=document.createElement('button');up.className='btn secondary';up.type='button';up.textContent='↑';up.title='Переместить выше';up.setAttribute('aria-label','Переместить канал выше');up.dataset.moveChannel=channel.id;up.dataset.direction='up';
   const down=document.createElement('button');down.className='btn secondary';down.type='button';down.textContent='↓';down.title='Переместить ниже';down.setAttribute('aria-label','Переместить канал ниже');down.dataset.moveChannel=channel.id;down.dataset.direction='down';
   actions.append(up,down);
-  if(channel.platform!=='goodgame'){
-   const token=document.createElement('input');token.type='password';token.autocomplete='off';token.placeholder='OAuth / API access token';token.setAttribute('aria-label','Токен авторизации для '+channel.handle);token.dataset.channelCredentialInput=channel.id;token.className='channel-credential-input';
-   const save=document.createElement('button');save.className='btn secondary';save.type='button';save.textContent='Сохранить токен';save.dataset.channelCredentialSave=channel.id;
+  if(channel.platform==='twitch'){
+   const token=document.createElement('input');token.type='password';token.autocomplete='off';token.placeholder='Twitch OAuth: oauth:…';token.setAttribute('aria-label','OAuth-токен Twitch для '+channel.handle);token.dataset.channelCredentialInput=channel.id;token.className='channel-credential-input';
+   const save=document.createElement('button');save.className='btn secondary';save.type='button';save.textContent='Сохранить OAuth';save.dataset.channelCredentialSave=channel.id;
    actions.append(token,save);
-   if(credentials.some(item=>item.connectionId===channel.id&&item.hasToken)){const clear=document.createElement('button');clear.className='btn danger';clear.type='button';clear.textContent='Удалить токен';clear.dataset.channelCredentialRemove=channel.id;actions.append(clear);}
+   if(credentials.some(item=>item.connectionId===channel.id&&item.hasToken)){const clear=document.createElement('button');clear.className='btn danger';clear.type='button';clear.textContent='Удалить OAuth';clear.dataset.channelCredentialRemove=channel.id;actions.append(clear);}
   }
   const remove=document.createElement('button');remove.className='btn danger';remove.type='button';remove.textContent='Удалить';remove.dataset.removeChannel=channel.id;
   actions.append(remove);row.append(info,actions);return row;
