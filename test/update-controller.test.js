@@ -25,12 +25,12 @@ test('release candidates are strictly isolated by selected channel',()=>{
   assert.equal(isNewerForChannel('1.24.0','1.27.0','beta'),false);
   assert.equal(isNewerStable('1.24.0','1.27.0-beta.646'),false);
 });
-function fake() {
+function fake(version = '1.2.1') {
   const updater = new EventEmitter();
   let checks=0, installs=0, ready=0, stopped=0, scheduled=null, canceled=null;
   updater.checkForUpdates=async()=>{checks++;};
   updater.quitAndInstall=(silent,runAfter)=>{assert.equal(silent,false);assert.equal(runAfter,true);installs++;};
-  const app={isPackaged:true,getVersion:()=> '1.2.1'};
+  const app={isPackaged:true,getVersion:()=> version};
   const states=[];
   const controller=createUpdateController({app,updater,onState:s=>states.push(s),onReady:()=>{ready++;},beforeInstall:()=>{stopped++;},
     schedule:(fn,ms)=>{scheduled={fn,ms};return 7;},unschedule:id=>{canceled=id;}});
@@ -87,8 +87,7 @@ test('switches between stable and beta channels without allowing downgrade',asyn
 });
 
 test('prerelease installations are pinned to beta and cannot switch to stable', async () => {
-  const f = fake();
-  f.app.getVersion = () => '1.27.0-beta.975';
+  const f = fake('1.27.0-beta.975');
   f.controller.start();
   assert.equal(f.updater.channel, 'beta');
   assert.equal(f.updater.allowPrerelease, true);
@@ -102,21 +101,18 @@ test('prerelease installations are pinned to beta and cannot switch to stable', 
 });
 
 test('stable channel never offers beta and beta channel only offers newer prereleases',async()=>{
-  const f=fake();
-  f.app.getVersion=()=> '1.27.0-beta.646';
+  const f=fake('1.27.0-beta.646');
   f.controller.start();
-  assert.match(f.controller.getState().message,/стабильные версии/);
-  await nextTick();
-  assert.equal(f.updater.isUpdateSupported({version:'1.27.0-beta.647'}),false);
-  assert.equal(f.updater.isUpdateSupported({version:'1.24.0'}),false);
-  f.updater.emit('update-not-available',{version:'1.24.0'});
-  assert.match(f.controller.getState().message,/тестовая версия/);
-  f.controller.setChannel('beta');
+  assert.match(f.controller.getState().message,/тестовые предварительные версии/);
+  assert.equal(f.updater.channel,'beta');
   assert.equal(f.updater.isUpdateSupported({version:'1.27.0-beta.647'}),true);
+  assert.equal(f.updater.isUpdateSupported({version:'1.24.0'}),false);
   assert.equal(f.updater.isUpdateSupported({version:'1.27.0'}),false);
   f.updater.emit('update-available',{version:'1.27.0-beta.647'});
   assert.equal(f.controller.getState().status,'available');
   assert.equal(f.controller.getState().version,'1.27.0-beta.647');
+  assert.equal(f.controller.setChannel('latest').ok,false);
+  assert.equal(f.updater.channel,'beta');
   f.controller.stop();
 });
 
