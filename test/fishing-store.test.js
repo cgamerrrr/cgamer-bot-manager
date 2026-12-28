@@ -22,7 +22,9 @@ test('records catches, builds a leaderboard and persists the fish collection',()
   assert.equal(stats.leaderboard[0].username,'viewer1');assert.equal(stats.leaderboard[0].points,10);
   const restored=createFishingStore({file:f.file,now:()=>time});
   assert.equal(restored.getStats().totalCatches,3);
-  assert.equal(restored.getStats().leaderboard[0].fish['Золотой карп'],1);\n  assert.equal(restored.getStats().fishDex.find(f=>f.name==='Золотой карп').discovered,true);\n  assert.equal(restored.getStats().fishDex.find(f=>f.name==='Лунная рыба').discovered,false);
+  assert.equal(restored.getStats().leaderboard[0].fish['Золотой карп'],1);
+  assert.equal(restored.getStats().fishDex.find(f=>f.name==='Золотой карп').discovered,true);
+  assert.equal(restored.getStats().fishDex.find(f=>f.name==='Лунная рыба').discovered,false);
  }finally{f.cleanup();}
 });
 test('deduplicates event IDs and rejects unknown fish',()=>{
