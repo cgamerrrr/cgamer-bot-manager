@@ -70,3 +70,20 @@ test('applies configurable fish metadata and scoring to catches and Fish Dex',()
   assert.equal(dex.points,42);
  }finally{f.cleanup();}
 });
+
+test('custom fish catches persist and appear in Fish Dex',()=>{
+ const f=fixture();
+ try{
+  const store=createFishingStore({file:f.file,write:(file,value)=>fs.writeFileSync(file,JSON.stringify(value))});
+  store.setFishCatalog({'Окунь':{displayName:'Окунь',emoji:'🐟',rarity:'Обычная',points:1},abyssal:{displayName:'Бездна',emoji:'🦑',rarity:'Легендарная',points:27}});
+  const result=store.recordCatch({username:'viewer',fishName:'abyssal'});
+  assert.equal(result.ok,true);
+  assert.equal(result.catch.displayName,'Бездна');
+  assert.equal(result.catch.points,27);
+  assert.equal(result.stats.leaderboard[0].fish.abyssal,1);
+  assert.equal(result.stats.fishDex.find(item=>item.fishId==='abyssal').discovered,true);
+  const restored=createFishingStore({file:f.file});
+  restored.setFishCatalog({'Окунь':{displayName:'Окунь',emoji:'🐟',rarity:'Обычная',points:1},abyssal:{displayName:'Бездна',emoji:'🦑',rarity:'Легендарная',points:27}});
+  assert.equal(restored.getStats().fishDex.find(item=>item.fishId==='abyssal').totalCaught,1);
+ }finally{f.cleanup();}
+});
