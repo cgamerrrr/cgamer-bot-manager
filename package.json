@@ -75,6 +75,7 @@
       "unified-chat.js",
       "platform-runtime.js",
       "channel-connections.js",
+      "channel-credentials.js",
       "chat-command-engine.js",
       "chat-command-cooldowns.js",
       "chat-command-registry.js",
