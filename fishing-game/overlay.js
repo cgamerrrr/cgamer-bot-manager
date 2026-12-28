@@ -31,7 +31,7 @@ function renderQueue(){window.cgamer?.fishingQueueUpdate?.(queue.map((item,index
 async function showCatch(item,username,platform,fishId=item.name){let result;try{result=await window.cgamer?.fishingRecordCatch?.({username,fishName:fishId,platform,eventId:(globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(16).slice(2))});}catch{result={ok:false};}if(!result||result.ok===false){statusEl.textContent='Не удалось сохранить улов '+username+' — проверь хранилище игры';return false;}caught++;toast.innerHTML='';const strong=document.createElement('strong');strong.textContent=item.emoji+' '+item.name;const small=document.createElement('small');small.textContent=item.rarity+' • +'+item.weight+' очков';toast.append(strong,small);toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),3200);countEl.textContent='УЛОВ: '+caught;return true;}
 function cast(name,platform='twitch'){const clean=game.sanitizeName(name),source=['twitch','goodgame','youtube','kick','vk'].includes(String(platform).toLowerCase())?String(platform).toLowerCase():'twitch',key=game.viewerIdentityKey(clean,source),now=Date.now(),last=lastJoin.get(key)||0;if(queue.length>=settings.queueLimit||queue.some(x=>x.platform===source&&x.name.toLocaleLowerCase('ru-RU')===clean.toLocaleLowerCase('ru-RU'))||now-last<settings.cooldownSeconds*1000)return false;lastJoin.set(key,now);queue.push({id:'fish-'+(++queueId),name:clean,platform:source});renderQueue();if(!active)nextCast();return true;}
 function clearCastTimers(){castTimers.forEach(clearTimeout);castTimers=[];clearTimeout(advanceTimer);advanceTimer=null;}
-function queueAction(action){if(action&&typeof action==='object'&&action.type==='remove'&&typeof action.id==='string'){const index=queue.findIndex(item=>item.id===action.id);if(index<0)return;const [removed]=queue.splice(index,1);if(index===0&&active){clearCastTimers();active=false;bobber.style.transform='';bobber.style.animationDuration='2.4s';advanceTimer=setTimeout(()=>{advanceTimer=null;nextCast()},300)}statusEl.textContent=removed.name+' удалён из очереди модератором';renderQueue();return;}if(action==='skip-current'){if(!active||!queue.length)return;const skipped=queue.shift();clearCastTimers();active=false;bobber.style.transform='';bobber.style.animationDuration='2.4s';statusEl.textContent=skipped.name+' пропущен модератором';renderQueue();advanceTimer=setTimeout(()=>{advanceTimer=null;nextCast()},300)}else if(action==='clear-queue'){clearCastTimers();queue=[];active=false;bobber.style.transform='';bobber.style.animationDuration='2.4s';statusEl.textContent='Очередь очищена модератором';renderQueue();}}
+function queueAction(action){if(resolvingPlayer){statusEl.textContent='Дождитесь сохранения текущего улова';return;}if(action&&typeof action==='object'&&action.type==='remove'&&typeof action.id==='string'){const index=queue.findIndex(item=>item.id===action.id);if(index<0)return;const [removed]=queue.splice(index,1);if(index===0&&active){clearCastTimers();active=false;bobber.style.transform='';bobber.style.animationDuration='2.4s';advanceTimer=setTimeout(()=>{advanceTimer=null;nextCast()},300)}statusEl.textContent=removed.name+' удалён из очереди модератором';renderQueue();return;}if(action==='skip-current'){if(!active||!queue.length)return;const skipped=queue.shift();clearCastTimers();active=false;bobber.style.transform='';bobber.style.animationDuration='2.4s';statusEl.textContent=skipped.name+' пропущен модератором';renderQueue();advanceTimer=setTimeout(()=>{advanceTimer=null;nextCast()},300)}else if(action==='clear-queue'){clearCastTimers();queue=[];active=false;bobber.style.transform='';bobber.style.animationDuration='2.4s';statusEl.textContent='Очередь очищена модератором';renderQueue();}}
 
 function addFishingEvent(event){const payload=event?.payload||{};let accepted=false,reason='';if(event?.type==='twitch.channel-points-redemption'&&String(settings.rewardKeywords).split(',').some(k=>k.trim()&&String(payload.rewardTitle||'').toLocaleLowerCase('ru-RU').includes(k.trim().toLocaleLowerCase('ru-RU')))){accepted=true;reason='активировал награду';}else if(event?.type==='twitch.cheer'&&Number(payload.bits)>=settings.bitsMinimum){accepted=true;reason='поддержал стрим Bits';}else if(['twitch.subscription','twitch.resubscription','twitch.subscription.gift','twitch.subscription.gift-bomb'].includes(event?.type)){accepted=true;reason='поддержал стрим подпиской';}if(accepted&&cast(payload.username)){statusEl.textContent=payload.username+' '+reason;}}
 window.addEventListener('message',event=>{if(event.data?.type==='cgamer-fishing-chat')addFromChat(event.data.message);if(event.data?.type==='cgamer-fishing-cast')cast(event.data.name);if(event.data?.type==='cgamer-fishing-event')addFishingEvent(event.data.event);if(event.data?.type==='cgamer-fishing-queue-action')queueAction(event.data.action)});
@@ -40,10 +40,11 @@ if(window.cgamer?.onFishingQueueAction)window.cgamer.onFishingQueueAction(queueA
 if(window.cgamer?.onFishingEvent)window.cgamer.onFishingEvent(addFishingEvent);
 if(window.cgamer?.onFishingSettings)window.cgamer.onFishingSettings(value=>{if(value&&typeof value==='object')settings={...settings,...value};});
 
-let biteWindowOpen=false;
+let biteWindowOpen=false,resolvingPlayer=null;
 async function finishBite(player,success){
- if(!active||queue[0]!==player)return;
+ if(!active||queue[0]!==player||resolvingPlayer)return;
  clearCastTimers();biteWindowOpen=false;
+ resolvingPlayer=player;
  bobber.style.transform='';bobber.style.animationDuration='2.4s';
  if(success){
   const selected=game.chooseFish(Math.random,settings.fishWeights,settings.fishCatalog);
@@ -52,7 +53,8 @@ async function finishBite(player,success){
   const saved=await showCatch(item,player.name,player.platform,selected.name);
   if(saved)statusEl.textContent=player.name+' поймал: '+item.name;
  }else statusEl.textContent=player.name+' не успел подсечь — рыба сорвалась!';
- queue.shift();active=false;renderQueue();
+ if(queue[0]!==player){resolvingPlayer=null;return;}
+ queue.shift();resolvingPlayer=null;active=false;renderQueue();
  advanceTimer=setTimeout(()=>{advanceTimer=null;nextCast()},1500);
 }
 function nextCast(){
