@@ -22,7 +22,8 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
  }
  function snapshot(){
   const players=Object.entries(state.players).map(([username,p])=>({username,catches:p.catches,points:p.points,rareCatches:p.rareCatches,lastCatchAt:p.lastCatchAt,fish:{...p.fish}})).sort((a,b)=>b.points-a.points||b.catches-a.catches||a.username.localeCompare(b.username,'ru'));
-  return {totalCatches:players.reduce((sum,p)=>sum+p.catches,0),totalPlayers:players.length,leaderboard:players.slice(0,10),recentCatches:state.recentCatches.slice(-10).reverse()};
+  const fishDex=Object.entries(FISH).map(([name,meta])=>({name,rarity:meta.rarity,points:meta.points,totalCaught:players.reduce((sum,p)=>sum+(Number(p.fish?.[name])||0),0),discovered:players.some(p=>(Number(p.fish?.[name])||0)>0)}));
+  return {totalCatches:players.reduce((sum,p)=>sum+p.catches,0),totalPlayers:players.length,leaderboard:players.slice(0,10),recentCatches:state.recentCatches.slice(-10).reverse(),fishDex};
  }
  function recordCatch(input={}){
   let username=clean(input.username,24).replace(/^@/,'')||'Рыбак';
