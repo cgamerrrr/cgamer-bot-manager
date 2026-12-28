@@ -30,3 +30,11 @@ test('fish rarity is selected deterministically from random roll',()=>{
  assert.equal(chooseFish(()=>.05).rarity,'Эпическая');
  assert.equal(chooseFish(()=>.2).rarity,'Редкая');
 });
+
+test('fishing redemption matching recognizes channel reward names',()=>{
+ const {isFishingRedemption}=require('../fishing-game/game-engine');
+ assert.equal(isFishingRedemption('Рыбалка'),true);
+ assert.equal(isFishingRedemption('Fishing cast'),true);
+ assert.equal(isFishingRedemption('Удочка для зрителя'),true);
+ assert.equal(isFishingRedemption('Спасибо за стрим'),false);
+});
