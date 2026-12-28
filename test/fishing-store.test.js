@@ -51,3 +51,22 @@ test('rolls back in-memory progress when the save fails',()=>{
   assert.equal(store.getStats().totalPlayers,0);
  }finally{f.cleanup();}
 });
+
+test('applies configurable fish metadata and scoring to catches and Fish Dex',()=>{
+ const f=fixture();
+ try{
+  const store=createFishingStore({file:f.file,write:(file,value)=>fs.writeFileSync(file,JSON.stringify(value))});
+  store.setFishCatalog({'Щука':{displayName:'Трофейная щука',emoji:'🦈',rarity:'Легендарная',points:42}});
+  const result=store.recordCatch({username:'viewer',fishName:'Щука'});
+  assert.equal(result.ok,true);
+  assert.equal(result.catch.displayName,'Трофейная щука');
+  assert.equal(result.catch.emoji,'🦈');
+  assert.equal(result.catch.rarity,'Легендарная');
+  assert.equal(result.catch.points,42);
+  assert.equal(result.stats.leaderboard[0].points,42);
+  const dex=result.stats.fishDex.find(item=>item.fishId==='Щука');
+  assert.equal(dex.name,'Трофейная щука');
+  assert.equal(dex.emoji,'🦈');
+  assert.equal(dex.points,42);
+ }finally{f.cleanup();}
+});
