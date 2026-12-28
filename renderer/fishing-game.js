@@ -14,7 +14,9 @@ function renderFishingStats(stats){
  leaderboard.replaceChildren();
  const rows=Array.isArray(stats.leaderboard)?stats.leaderboard:[];
  if(!rows.length){const p=document.createElement('p');p.className='fishing-hint';p.textContent='Пока нет улова — запусти тестовый заброс.';leaderboard.append(p);return;}
- rows.slice(0,5).forEach((item,index)=>{const row=document.createElement('div');row.className='fishing-command';const name=document.createElement('b');name.textContent=(index+1)+'. '+item.username;const points=document.createElement('span');points.textContent=item.points+' очк. · '+item.catches+' рыб';row.append(name,points);leaderboard.append(row);});
+ rows.slice(0,5).forEach((item,index)=>{const row=document.createElement('div');row.className='fishing-command';const name=document.createElement('b');name.textContent=(index+1)+'. '+item.username;const points=document.createElement('span');points.textContent=item.points+' очк. · '+item.catches+' рыб';row.append(name,points);
+  if(Array.isArray(item.achievements)&&item.achievements.length){const badges=document.createElement('small');badges.className='fishing-achievements';badges.textContent=item.achievements.map(value=>'🏅 '+value).join(' · ');row.append(badges);}
+  leaderboard.append(row);});
 }
 window.cgamer?.fishingStatsGet?.().then(result=>renderFishingStats(result?.stats)).catch(()=>{});
 window.cgamer?.onFishingStats?.(renderFishingStats);
