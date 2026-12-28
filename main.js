@@ -21,6 +21,7 @@ const { createEventBus } = require('./event-bus');
 const { createDiagnosticGitHub } = require('./diagnostic-github');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { createFishingStore } = require('./fishing-store');
+const { createFishingQueueStore } = require('./fishing-queue-store');
 const { normalizeFishingSettings, isFishingReward } = require('./fishing-settings');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
@@ -95,6 +96,9 @@ const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
 const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
+const fishingQueueStore=createFishingQueueStore({file:path.join(dataDir,'fishing-queue.json')});
+fishingQueueSnapshot=fishingQueueStore.load();
+let fishingQueueWriteWarned=false;
 const fishingSettingsPath=path.join(dataDir,'fishing-settings.json');
 let fishingSettings=(()=>{try{return normalizeFishingSettings(readJson(fishingSettingsPath));}catch{return normalizeFishingSettings();}})();
 fishingStore.setFishCatalog(fishingSettings.fishCatalog);
@@ -512,7 +516,7 @@ function safeHandle(channel,handler){
 }
 safeHandle('fishing-overlay-open',()=>openFishingOverlay());
 safeHandle('fishing-queue-action',(_event,action)=>{const valid=action==='skip-current'||action==='clear-queue'||(action&&typeof action==='object'&&action.type==='remove'&&typeof action.id==='string'&&/^fish-\d{1,12}$/.test(action.id));if(!valid)return {ok:false,message:'Неизвестная команда очереди.'};if(!fishingWindow||fishingWindow.isDestroyed())return {ok:false,message:'Игровой оверлей не открыт.'};fishingWindow.webContents.send('fishing-queue-action',action);return {ok:true};});
-ipcMain.on('fishing-queue-update',(event,queue)=>{if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents)return;if(!Array.isArray(queue))return;const safe=queue.slice(0,500).filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string').map(item=>({id:item.id.slice(0,40),name:item.name.slice(0,24),platform:['twitch','goodgame','youtube','kick','vk'].includes(item.platform)?item.platform:'twitch',active:item.active===true}));fishingQueueSnapshot=safe;if(win&&!win.isDestroyed())win.webContents.send('fishing-queue-updated',safe);});
+ipcMain.on('fishing-queue-update',(event,queue)=>{if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents)return;if(!Array.isArray(queue))return;const saved=fishingQueueStore.save(queue);fishingQueueSnapshot=saved.queue;if(!saved.ok&&!fishingQueueWriteWarned){fishingQueueWriteWarned=true;log('warn','Не удалось сохранить очередь рыбалки. Текущая очередь останется доступна до закрытия приложения.');}else if(saved.ok)fishingQueueWriteWarned=false;if(win&&!win.isDestroyed())win.webContents.send('fishing-queue-updated',fishingQueueSnapshot);});
 safeHandle('fishing-demo-cast',async(_event,name)=>{openFishingOverlay();const label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);await new Promise(resolve=>setTimeout(resolve,900));if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-demo-cast',label);return {ok:true};});
 safeHandle('fishing-catch-record',(_event,payload)=>{const result=fishingStore.recordCatch(payload||{});if(result.ok&&!result.duplicate&&win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);return result;});
 safeHandle('fishing-stats-get',()=>({ok:true,stats:fishingStore.getStats()}));
