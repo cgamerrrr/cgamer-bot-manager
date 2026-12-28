@@ -25,23 +25,26 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   return {totalCatches:players.reduce((sum,p)=>sum+p.catches,0),totalPlayers:players.length,leaderboard:players.slice(0,10),recentCatches:state.recentCatches.slice(-10).reverse()};
  }
  function recordCatch(input={}){
-  const username=clean(input.username,24).replace(/^@/,'')||'Рыбак';
+  let username=clean(input.username,24).replace(/^@/,'')||'Рыбак';
+  if(['__proto__','prototype','constructor'].includes(username.toLowerCase()))username='Рыбак';
   const fishName=clean(input.fishName,40),fish=FISH[fishName];
   if(!fish)return {ok:false,message:'Неизвестная рыба.'};
   const eventId=clean(input.eventId,128);
   if(eventId&&state.seenEvents.includes(eventId))return {ok:true,duplicate:true,stats:snapshot()};
   const platform=['twitch','goodgame','youtube','kick','vk'].includes(input.platform)?input.platform:'twitch';
   const time=new Date(now()).toISOString();
-  const player=state.players[username]||{catches:0,points:0,rareCatches:0,lastCatchAt:'',fish:{}};
-  player.catches=Math.min(100000000,player.catches+1);
-  player.points=Math.min(1000000000,player.points+fish.points);
-  if(fish.rarity!=='Обычная')player.rareCatches=Math.min(100000000,player.rareCatches+1);
-  player.lastCatchAt=time;player.fish[fishName]=Math.min(100000000,(player.fish[fishName]||0)+1);
-  state.players[username]=player;
-  state.recentCatches.push({username,fishName,rarity:fish.rarity,points:fish.points,platform,time});
-  state.recentCatches=state.recentCatches.slice(-500);
-  if(eventId){state.seenEvents.push(eventId);state.seenEvents=state.seenEvents.slice(-2000);}
-  try{write(file,state);}catch{return {ok:false,message:'Не удалось сохранить улов.'};}
+  const previousState=state;
+  const players={...state.players};
+  const player={...(players[username]||{catches:0,points:0,rareCatches:0,lastCatchAt:'',fish:{}}),fish:{...(players[username]?.fish||{})}};
+  player.catches=Math.min(100000000,(Number(player.catches)||0)+1);
+  player.points=Math.min(1000000000,(Number(player.points)||0)+fish.points);
+  if(fish.rarity!=='Обычная')player.rareCatches=Math.min(100000000,(Number(player.rareCatches)||0)+1);
+  player.lastCatchAt=time;player.fish[fishName]=Math.min(100000000,(Number(player.fish[fishName])||0)+1);
+  players[username]=player;
+  const recentCatches=[...state.recentCatches,{username,fishName,rarity:fish.rarity,points:fish.points,platform,time}].slice(-500);
+  const seenEvents=eventId?[...state.seenEvents,eventId].slice(-2000):state.seenEvents;
+  state={...state,players,recentCatches,seenEvents};
+  try{write(file,state);}catch{state=previousState;return {ok:false,message:'Не удалось сохранить улов.'};}
   return {ok:true,duplicate:false,catch:{username,fishName,rarity:fish.rarity,points:fish.points,time},stats:snapshot()};
  }
  load();
