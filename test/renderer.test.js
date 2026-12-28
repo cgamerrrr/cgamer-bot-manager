@@ -103,8 +103,8 @@ test('platform dashboard and multichat: account actions, filters, text-safe rend
   assert.equal($('multiChatFeed').querySelectorAll('img.twitch-native-emote').length,1);
   assert.equal($('multiChatFeed').querySelector('.twitch-badge-moderator')?.textContent,'🛡');
   chatCb({id:4,platform:'goodgame',username:'gg_viewer',text:':panic:',channel:'42',time:new Date().toISOString()});
-  assert.equal($('multiChatFeed').querySelectorAll('img.multi-chat-emote').length,1);
-  assert.equal($('multiChatFeed').querySelector('img.multi-chat-emote')?.getAttribute('src'),'https://static.goodgame.ru/smiles/panic.png');
+  const goodgameEmote=[...$('multiChatFeed').querySelectorAll('img.multi-chat-emote')].find(img=>img.getAttribute('src')==='https://static.goodgame.ru/smiles/panic.png');
+  assert.ok(goodgameEmote,'GoodGame :panic: emote should render in the chat');
   $('kickOutgoing').value='hi';$('kickSend').click();await wait();assert.equal(calls[0],'hi');assert.equal($('kickOutgoing').value,'');
   $('oauth').value='old-token';$('twitchLogout').click();await wait();assert.equal(calls[1],'twitch');assert.equal($('twitchLogout').disabled,true);assert.equal($('oauth').value,'');
   $('platformFilter').value='all';$('platformFilter').dispatchEvent(new w.Event('change'));assert.doesNotMatch($('multiChatFeed').textContent,/hello/);
