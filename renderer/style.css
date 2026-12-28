@@ -598,7 +598,11 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{min-width:0}
 }
 
 /* Multiplatform chat identity and inline 7TV/BetterTTV emotes */
-.multi-chat-head .platform-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;letter-spacing:0}.multi-chat-emote{display:inline-block;width:auto;height:1.8em;max-width:112px;object-fit:contain;vertical-align:middle;margin:0 2px}.multi-chat-message{overflow-wrap:anywhere;}
+.multi-chat-head .platform-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;letter-spacing:0}
+.multi-chat-badges{display:inline-flex;align-items:center;gap:3px;margin:0 3px;vertical-align:middle}
+.multi-chat-badge{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:4px;font-size:12px;line-height:1;background:var(--surface-2,rgba(127,127,127,.16));cursor:help}
+.twitch-native-emote{object-fit:contain;vertical-align:middle}
+.multi-chat-emote{display:inline-block;width:auto;height:1.8em;max-width:112px;object-fit:contain;vertical-align:middle;margin:0 2px}.multi-chat-message{overflow-wrap:anywhere;}
 
 /* Мультичат: стабильные значки платформ и эмоты */
 .multi-chat-head .platform-tag{display:inline-flex;align-items:center;gap:6px;min-height:23px;padding:3px 8px;border-radius:7px;font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap}
