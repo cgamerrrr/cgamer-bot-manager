@@ -1,6 +1,6 @@
 'use strict';
 
-function normalizeTwitchChatMessage({ channel, tags = {}, message, self = false, shuttingDown = false, expectedChannel } = {}) {
+function normalizeTwitchChatMessage({ channel, tags = {}, message, self = false, shuttingDown = false, expectedChannel, connectionId = 'twitch:primary' } = {}) {
   if (self || shuttingDown) return null;
   const username = String(tags.username || '').toLowerCase();
   const rawText = String(message || '');
@@ -32,7 +32,7 @@ function normalizeTwitchChatMessage({ channel, tags = {}, message, self = false,
 
   return {
     platform: 'twitch',
-    connectionId: 'twitch:primary',
+    connectionId,
     username,
     text,
     channel: String(channel).replace(/^#/, ''),
