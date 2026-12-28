@@ -1046,6 +1046,17 @@ app.whenReady().then(() => {
     },onChat:entry=>platformRuntime.publish(connectionId,{...entry,connectionId}),onChange:publishPlatforms});
     return {adapter:{connect:config=>chat.start({...config,handle:channel.handle}),disconnect:()=>chat.stop(),send:async()=>({ok:false,message:'Публичный чат GoodGame доступен только для чтения.'})},capabilities:{chatRead:true,chatWrite:false},channel:channel.handle,getStatus:()=>chat.snapshot(),cleanup:()=>chat.shutdown()};
   }},onChange:publishPlatforms});
+  // Restore saved GoodGame channel connections on every application start.
+  // The registry persists channel links; runtime adapters are intentionally
+  // recreated after launch, so reconnect them once the factories are ready.
+  for(const channel of channelRegistry.list()){
+    if(channel.platform==='goodgame'){
+      void channelConnections.connect(channel.id).then(result=>{
+        if(!result?.ok)log('warn','Автоподключение GoodGame ('+channel.handle+') не выполнено: '+(result?.message||'неизвестная ошибка'));
+        publishPlatforms();
+      }).catch(()=>log('warn','Не удалось восстановить подключение GoodGame ('+channel.handle+').'));
+    }
+  }
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
   startBackupSchedule();
   clearInterval(scheduleTimer);scheduleTimer=setInterval(()=>runAutomationSchedules(),15000);scheduleTimer.unref?.();
