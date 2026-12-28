@@ -1137,8 +1137,21 @@ async function loadMultiChatEmotes(){
  })();
  try{await multiChatEmotesLoading;}finally{multiChatEmotesLoading=null;}
 }
-function renderMultiChatMessage(value){
- const fragment=document.createDocumentFragment(),text=String(value||''),pattern=/(^|[^A-Za-z0-9_-])(:?([A-Za-z0-9_-]{2,30}):?)(?=$|[^A-Za-z0-9_-])/g;let cursor=0,match;
+function renderMultiChatMessage(value,twitchEmotes=[]){
+ const fragment=document.createDocumentFragment(),text=String(value||'');
+ const native=Array.isArray(twitchEmotes)?twitchEmotes.filter(item=>/^\\d{1,20}$/.test(String(item?.id||''))&&Number.isInteger(item.start)&&Number.isInteger(item.end)&&item.start>=0&&item.end>=item.start&&item.end<text.length).sort((a,b)=>a.start-b.start):[];
+ let cursor=0;
+ for(const emote of native){
+  if(emote.start<cursor)continue;
+  if(emote.start>cursor)fragment.append(document.createTextNode(text.slice(cursor,emote.start)));
+  const image=document.createElement('img'),name=text.slice(emote.start,emote.end+1);
+  image.className='multi-chat-emote twitch-native-emote';image.src='https://static-cdn.jtvnw.net/emoticons/v2/'+encodeURIComponent(emote.id)+'/default/dark/2.0';image.alt=name;image.title=name;image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
+  image.addEventListener('error',()=>{image.replaceWith(document.createTextNode(name));},{once:true});
+  fragment.append(image);cursor=emote.end+1;
+ }
+ if(cursor<text.length)fragment.append(document.createTextNode(text.slice(cursor)));
+ if(native.length)return fragment;
+ const pattern=/(^|[^A-Za-z0-9_-])(:?([A-Za-z0-9_-]{2,30}):?)(?=$|[^A-Za-z0-9_-])/g;cursor=0;let match;
  while((match=pattern.exec(text))){
   const tokenStart=match.index+match[1].length,tokenEnd=tokenStart+match[2].length,name=match[3],url=multiChatEmotes.get(name)||multiChatEmotes.get(name.toLowerCase());
   if(!url)continue;
@@ -1149,6 +1162,15 @@ function renderMultiChatMessage(value){
   fragment.append(image);cursor=tokenEnd;
  }
  if(cursor<text.length)fragment.append(document.createTextNode(text.slice(cursor)));return fragment;
+}
+function renderTwitchBadges(badges=[]){
+ const labels={broadcaster:['👑','Владелец канала'],moderator:['🛡','Модератор'],vip:['💎','VIP'],subscriber:['⭐','Подписчик'],founder:['🏅','Основатель'],staff:['🛠','Сотрудник Twitch'],admin:['🔧','Администратор Twitch'],global_mod:['🛡','Глобальный модератор'],partner:['✔','Партнёр Twitch'],bits:['💠','Bits'],artist:['🎨','Художник']};
+ const wrap=document.createElement('span');wrap.className='multi-chat-badges';
+ for(const badge of Array.isArray(badges)?badges:[]){
+  const info=labels[badge?.name];if(!info)continue;
+  const item=document.createElement('span');item.className='multi-chat-badge twitch-badge twitch-badge-'+badge.name;item.textContent=info[0];item.title=info[1]+(badge.version&&badge.version!=='1'?' · '+badge.version:'');item.setAttribute('aria-label',item.title);wrap.append(item);
+ }
+ return wrap;
 }
 function multiChatPlatformLabel(platform){return ({twitch:{icon:'T',label:'Twitch'},kick:{icon:'K',label:'Kick'},youtube:{icon:'▶',label:'YouTube'},goodgame:{icon:'G',label:'GoodGame'}})[platform]||{icon:'•',label:platform};}
 function renderPlatformChat(){
@@ -1171,11 +1193,12 @@ function renderPlatformChat(){
   const head=document.createElement('div');head.className='multi-chat-head';
   const platform=document.createElement('span');platform.className='platform-tag '+entry.platform;const platformInfo=multiChatPlatformLabel(entry.platform),platformIcon=document.createElement('span');platformIcon.className='platform-tag-icon';platformIcon.textContent=platformInfo.icon;platformIcon.setAttribute('aria-hidden','true');const platformName=document.createElement('span');platformName.textContent=platformInfo.label;platform.append(platformIcon,platformName);platform.setAttribute('aria-label',platformInfo.label);
   const author=document.createElement('b');author.className='multi-chat-author-name';author.textContent=String(entry.username||'Неизвестный автор');
+  const badges=entry.platform==='twitch'?renderTwitchBadges(entry.twitchBadges):document.createDocumentFragment();
   const time=document.createElement('time');const parsed=Date.parse(entry.time);time.textContent=Number.isFinite(parsed)?new Date(parsed).toLocaleTimeString('ru-RU'):'—';
   const copy=document.createElement('button');copy.type='button';copy.className='multi-chat-copy';copy.textContent='Копировать';copy.setAttribute('aria-label','Копировать сообщение');
   copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(String(entry.text||''));toast('Сообщение скопировано.');}catch{toast('Не удалось скопировать сообщение.');}});
-  head.append(platform,author,time,copy);
-  const text=document.createElement('p');text.className='multi-chat-message';text.append(renderMultiChatMessage(entry.text));
+  head.append(platform,author,badges,time,copy);
+  const text=document.createElement('p');text.className='multi-chat-message';text.append(renderMultiChatMessage(entry.text,entry.platform==='twitch'?entry.twitchEmotes:[]));
   row.append(head,text);return row;
  }));
  if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=multiEntries.length?'Нет сообщений по выбранным фильтрам. Сбрось фильтры или измени запрос.':'Нет сообщений. Запусти подключённый чат — новые сообщения появятся здесь.';feed.append(empty);}
