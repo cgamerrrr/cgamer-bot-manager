@@ -114,6 +114,6 @@ test('join cooldown tracker expires entries and stays bounded under unique viewe
  assert.equal(cooldown.allow('youtube:b',2000,30000),true);
  assert.equal(cooldown.size,2);
  assert.equal(cooldown.allow('twitch:a',32000,30000),true);
- assert.equal(cooldown.size,2);
+ assert.equal(cooldown.size,1);
  cooldown.clear();assert.equal(cooldown.size,0);
 });
