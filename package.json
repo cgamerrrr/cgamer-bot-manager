@@ -43,6 +43,7 @@
       "update-controller.js",
       "renderer/**/*",
       "fishing-game/**/*",
+      "fishing-store.js",
       "dist/bot.bundle.cjs",
       "package.json",
       "build-info.json",
