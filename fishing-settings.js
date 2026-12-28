@@ -34,7 +34,8 @@ function normalizeFishingSettings(input={}){
  }
  const fishWeights={};
  for(const [id,item] of Object.entries(fishCatalog)){
-  const fallback=DEFAULTS.fishWeights[id]??1;
+  const custom=customFish.find(raw=>raw&&String(raw.id||'').toLowerCase().replace(/[^a-z0-9_-]/g,'')===id);
+  const fallback=DEFAULTS.fishWeights[id]??clamp(custom?.weight,1,0,1000);
   fishWeights[id]=clamp(source.fishWeights?.[id],fallback,0,1000);
  }
  if(Object.values(fishWeights).every(v=>v===0))Object.assign(fishWeights,DEFAULTS.fishWeights);
