@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - feat/1.27.0-modern-navigation-ui
+      - feat/viewer-fishing-overlay-game
     tags:
       - "v*"
   workflow_dispatch:
