@@ -20,6 +20,8 @@ function normalizeFishingSettings(input = {}) {
   const keywords = String(source.rewardKeywords ?? DEFAULTS.rewardKeywords)
     .split(',').map(value => value.trim().slice(0, 40)).filter(Boolean).slice(0, 12);
   const command = String(source.command ?? DEFAULTS.command).trim().toLowerCase();
+  const fishWeights = Object.fromEntries(Object.keys(DEFAULTS.fishWeights).map(name => [name, clamp(source.fishWeights?.[name], DEFAULTS.fishWeights[name], 0, 1000)]));
+  if (Object.values(fishWeights).every(weight => weight === 0)) Object.assign(fishWeights, DEFAULTS.fishWeights);
   return {
     bitsMinimum: clamp(source.bitsMinimum, DEFAULTS.bitsMinimum, 1, 100000),
     rewardKeywords: keywords.length ? keywords.join(', ') : DEFAULTS.rewardKeywords,
@@ -28,7 +30,7 @@ function normalizeFishingSettings(input = {}) {
     queueLimit: clamp(source.queueLimit, DEFAULTS.queueLimit, 1, 500),
     castDurationMs: clamp(source.castDurationMs, DEFAULTS.castDurationMs, 500, 15000),
     biteDurationMs: clamp(source.biteDurationMs, DEFAULTS.biteDurationMs, 300, 10000),
-    fishWeights: Object.fromEntries(Object.keys(DEFAULTS.fishWeights).map(name => [name, clamp(source.fishWeights?.[name], DEFAULTS.fishWeights[name], 0, 1000)]))
+    fishWeights
   };
 }
 
