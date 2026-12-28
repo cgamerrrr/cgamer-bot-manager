@@ -780,7 +780,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
  if(deviceAuthBusy)return {ok:false,message:'Авторизация Twitch уже выполняется.'};
  deviceAuthBusy=true;
  try{
-  const scopes='channel:read:subscriptions bits:read moderator:read:followers';
+  const scopes='channel:read:subscriptions bits:read moderator:read:followers channel:read:redemptions';
   const device=await axios.post('https://id.twitch.tv/oauth2/device',new URLSearchParams({client_id:TWITCH_CLIENT_ID,scopes}),{timeout:15000,maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
   const d=device.data||{};if(!d.device_code||!d.user_code||!d.verification_uri)throw new Error('Twitch не вернул код устройства.');
   await shell.openExternal(d.verification_uri);
