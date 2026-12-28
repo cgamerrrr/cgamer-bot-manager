@@ -131,7 +131,9 @@ server.on('error', error => {
 
 server.listen(PORT, HOST, () => {
   const address = server.address();
-  console.log(`HTTP-сервер запущен на ${HOST}:${address && address.port ? address.port : PORT}`);
+  const activePort = address && address.port ? address.port : PORT;
+  console.log(`HTTP-сервер запущен на ${HOST}:${activePort}`);
+  console.log(`OBS Browser Source для CGamer Fishing: http://127.0.0.1:${activePort}/overlay`);
 });
 
 // ==================================================
