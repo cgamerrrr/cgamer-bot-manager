@@ -28,7 +28,7 @@ test('visual custom fish editor adds, validates and saves fish without JSON inpu
  document.getElementById('fishingSettingsForm').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(saved.customFish.length,1);
- assert.deepEqual(saved.customFish[0],{id:'abyssal',displayName:'Бездна',emoji:'🦑',rarity:'Легендарная',points:27,weight:14});
+ assert.equal(JSON.stringify(saved.customFish[0]),JSON.stringify({id:'abyssal',displayName:'Бездна',emoji:'🦑',rarity:'Легендарная',points:27,weight:14}));
  dom.window.close();
 });
 
