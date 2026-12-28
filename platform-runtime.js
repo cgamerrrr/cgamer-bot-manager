@@ -32,8 +32,26 @@ function normalizeMessage(platform, connectionId, input) {
       moderator: input.roles?.moderator === true,
       broadcaster: input.roles?.broadcaster === true,
       owner: input.roles?.owner === true,
-      subscriber: input.roles?.subscriber === true
+      subscriber: input.roles?.subscriber === true,
+      vip: input.roles?.vip === true
     },
+    ...(platform === 'twitch' ? {
+      // Preserve IRC metadata through the runtime bridge so the renderer can
+      // display native Twitch emotes and badge identities in the unified chat.
+      twitchEmotes: Array.isArray(input.twitchEmotes)
+        ? input.twitchEmotes.slice(0, 100).filter(item =>
+            /^\d{1,20}$/.test(String(item?.id || '')) &&
+            Number.isInteger(item.start) && Number.isInteger(item.end) &&
+            item.start >= 0 && item.end >= item.start && item.end < text.length
+          ).map(item => ({ id: String(item.id), start: item.start, end: item.end }))
+        : [],
+      twitchBadges: Array.isArray(input.twitchBadges)
+        ? input.twitchBadges.slice(0, 30).filter(item =>
+            /^[a-z0-9_-]{1,32}$/i.test(String(item?.name || '')) &&
+            /^[a-z0-9_-]{1,32}$/i.test(String(item?.version || ''))
+          ).map(item => ({ name: String(item.name), version: String(item.version) }))
+        : []
+    } : {}),
   };
 }
 
