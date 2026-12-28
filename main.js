@@ -44,6 +44,7 @@ let lastDiagnosticReportPath = null, lastDiagnosticJsonPath = null;
 let win = null;
 let fishingWindow = null;
 let pendingFishingEvents = [];
+let fishingQueueSnapshot = [];
 let tray = null;
 let bot = null;
 let restartTimer = null;
@@ -436,6 +437,7 @@ function sendStatus() { if (win && !win.isDestroyed()) win.webContents.send('bot
 function createWindow() {
   win = new BrowserWindow({ width: 1180, height: 780, minWidth: 920, minHeight: 640, show: false, backgroundColor: '#0b1020', title: 'CGamer Bot Manager', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('did-finish-load',()=>win.webContents.send('fishing-queue-updated',fishingQueueSnapshot));
   win.webContents.on('did-finish-load',()=>win.webContents.setZoomFactor(settings.zoom/100));
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',e=>e.preventDefault());
@@ -508,8 +510,8 @@ function safeHandle(channel,handler){
  ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
 }
 safeHandle('fishing-overlay-open',()=>openFishingOverlay());
-safeHandle('fishing-queue-action',(_event,action)=>{if(!['skip-current','clear-queue'].includes(action))return {ok:false,message:'Неизвестная команда очереди.'};if(!fishingWindow||fishingWindow.isDestroyed())return {ok:false,message:'Игровой оверлей не открыт.'};fishingWindow.webContents.send('fishing-queue-action',action);return {ok:true};});
-ipcMain.on('fishing-queue-update',(event,queue)=>{if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents)return;if(!Array.isArray(queue))return;const safe=queue.slice(0,500).filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string').map(item=>({id:item.id.slice(0,40),name:item.name.slice(0,24),platform:['twitch','goodgame','youtube','kick','vk'].includes(item.platform)?item.platform:'twitch',active:item.active===true}));if(win&&!win.isDestroyed())win.webContents.send('fishing-queue-updated',safe);});
+safeHandle('fishing-queue-action',(_event,action)=>{const valid=action==='skip-current'||action==='clear-queue'||(action&&typeof action==='object'&&action.type==='remove'&&typeof action.id==='string'&&/^fish-\d{1,12}$/.test(action.id));if(!valid)return {ok:false,message:'Неизвестная команда очереди.'};if(!fishingWindow||fishingWindow.isDestroyed())return {ok:false,message:'Игровой оверлей не открыт.'};fishingWindow.webContents.send('fishing-queue-action',action);return {ok:true};});
+ipcMain.on('fishing-queue-update',(event,queue)=>{if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents)return;if(!Array.isArray(queue))return;const safe=queue.slice(0,500).filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string').map(item=>({id:item.id.slice(0,40),name:item.name.slice(0,24),platform:['twitch','goodgame','youtube','kick','vk'].includes(item.platform)?item.platform:'twitch',active:item.active===true}));fishingQueueSnapshot=safe;if(win&&!win.isDestroyed())win.webContents.send('fishing-queue-updated',safe);});
 safeHandle('fishing-demo-cast',async(_event,name)=>{openFishingOverlay();const label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);await new Promise(resolve=>setTimeout(resolve,900));if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-demo-cast',label);return {ok:true};});
 safeHandle('fishing-catch-record',(_event,payload)=>{const result=fishingStore.recordCatch(payload||{});if(result.ok&&!result.duplicate&&win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);return result;});
 safeHandle('fishing-stats-get',()=>({ok:true,stats:fishingStore.getStats()}));
