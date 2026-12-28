@@ -42,7 +42,8 @@ test('fishing redemption matching recognizes channel reward names',()=>{
 test('fishing settings are normalized and bounded',()=>{
  const {normalizeFishingSettings}=require('../fishing-settings');
  assert.deepEqual(normalizeFishingSettings({bitsMinimum:0,cooldownSeconds:99999,command:'bad command',queueLimit:900}),{
-  bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыбалка',queueLimit:500,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3}
+  bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыбалка',queueLimit:500,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
+  fishCatalog:require('../fishing-settings').DEFAULTS.fishCatalog
  });
 });
 test('fishing reward matching uses configured keywords',()=>{
