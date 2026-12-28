@@ -1,8 +1,8 @@
 'use strict';
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;if(root)root.CGamerFishingEngine=api;})(typeof globalThis!=='undefined'?globalThis:null,function(){
  const FISH=[{name:'Окунь',emoji:'🐟',rarity:'Обычная',weight:1},{name:'Карась',emoji:'🐠',rarity:'Обычная',weight:1},{name:'Щука',emoji:'🐡',rarity:'Редкая',weight:3},{name:'Золотой карп',emoji:'🐠',rarity:'Эпическая',weight:7},{name:'Лунная рыба',emoji:'🌟',rarity:'Легендарная',weight:15}];
- function sanitizeName(value){return String(value||'Рыбак').replace(/^@/,'').replace(/[<>\\u0000-\\u001f]/g,'').trim().slice(0,24)||'Рыбак';}
- function isFishingCommand(value){return /^(!рыбалка|!fish|!cast)(?:\\s|$)/i.test(String(value||'').trim());}
+ function sanitizeName(value){return String(value||'Рыбак').replace(/^@/,'').replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,24)||'Рыбак';}
+ function isFishingCommand(value){return /^(!рыбалка|!fish|!cast)(?:\s|$)/i.test(String(value||'').trim());}
  function isFishingRedemption(title){return /рыбал|fishing|удочк|cast/i.test(String(title||''));}
  function chooseFish(random=Math.random,weights=null,catalog=null){
   if(!catalog&&(!weights||typeof weights!=='object')){
