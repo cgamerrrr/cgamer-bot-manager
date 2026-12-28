@@ -13,7 +13,7 @@ const DEFAULTS = Object.freeze({
 });
 const RARITIES=['Обычная','Редкая','Эпическая','Легендарная'];
 const clamp=(value,fallback,min,max)=>{const n=Number(value);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.round(n))):fallback;};
-function cleanText(value,max,fallback=''){return String(value??fallback).replace(/[<>\\u0000-\\u001f]/g,'').trim().slice(0,max)||fallback;}
+function cleanText(value,max,fallback=''){return String(value??fallback).replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,max)||fallback;}
 function normalizeFishingSettings(input={}){
  const source=input&&typeof input==='object'&&!Array.isArray(input)?input:{};
  const keywords=String(source.rewardKeywords??DEFAULTS.rewardKeywords).split(',').map(v=>v.trim().slice(0,40)).filter(Boolean).slice(0,12);
