@@ -96,7 +96,8 @@ const server = http.createServer((req, res) => {
   }
 
   if (requestPath === '/overlay' || requestPath === '/overlay/') {
-    const overlayFile = path.join(__dirname, 'renderer', 'cgamer-fishing-overlay.html');
+    const appRoot = fs.existsSync(path.join(__dirname, 'renderer')) ? __dirname : path.resolve(__dirname, '..');
+    const overlayFile = path.join(appRoot, 'renderer', 'cgamer-fishing-overlay.html');
     try {
       const overlay = fs.readFileSync(overlayFile);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
