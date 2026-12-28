@@ -42,9 +42,13 @@ const fishingSettingsForm=document.getElementById('fishingSettingsForm');
 const fishingSaveStatus=document.getElementById('fishingSaveStatus');
 function showFishingSettings(value){
  if(!value||!fishingSettingsForm)return;
- for(const key of ['bitsMinimum','rewardKeywords','cooldownSeconds','command','queueLimit']){
+ for(const key of ['bitsMinimum','rewardKeywords','cooldownSeconds','command','queueLimit','castDurationMs','biteDurationMs']){
   const field=fishingSettingsForm.elements.namedItem(key);
   if(field)field.value=value[key];
+ }
+ const weights=value.fishWeights||{};
+ for(const [field,name] of [['fishWeightPerch','Окунь'],['fishWeightCrucian','Карась'],['fishWeightPike','Щука'],['fishWeightGolden','Золотой карп'],['fishWeightMoon','Лунная рыба']]){
+  const input=fishingSettingsForm.elements.namedItem(field);if(input)input.value=weights[name]??0;
  }
 }
 window.cgamer?.fishingSettingsGet?.().then(result=>showFishingSettings(result?.settings)).catch(()=>{});
@@ -56,7 +60,7 @@ fishingSettingsForm?.addEventListener('submit',async event=>{
  try{
   const result=await window.cgamer?.fishingSettingsSave?.({
    bitsMinimum:Number(values.bitsMinimum),rewardKeywords:values.rewardKeywords,
-   cooldownSeconds:Number(values.cooldownSeconds),command:values.command,queueLimit:Number(values.queueLimit)
+   cooldownSeconds:Number(values.cooldownSeconds),command:values.command,queueLimit:Number(values.queueLimit),castDurationMs:Number(values.castDurationMs),biteDurationMs:Number(values.biteDurationMs),fishWeights:{'Окунь':Number(values.fishWeightPerch),'Карась':Number(values.fishWeightCrucian),'Щука':Number(values.fishWeightPike),'Золотой карп':Number(values.fishWeightGolden),'Лунная рыба':Number(values.fishWeightMoon)}
   });
   if(result?.ok){showFishingSettings(result.settings);fishingSaveStatus.textContent='Настройки сохранены и применены к оверлею.';}
   else fishingSaveStatus.textContent=result?.message||'Не удалось сохранить настройки.';
