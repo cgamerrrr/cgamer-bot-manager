@@ -32,8 +32,26 @@ function normalizeMessage(platform, connectionId, input) {
       moderator: input.roles?.moderator === true,
       broadcaster: input.roles?.broadcaster === true,
       owner: input.roles?.owner === true,
-      subscriber: input.roles?.subscriber === true
+      subscriber: input.roles?.subscriber === true,
+      vip: input.roles?.vip === true
     },
+    ...(platform === 'twitch' ? {
+      // Preserve IRC metadata through the runtime bridge so the renderer can
+      // display native Twitch emotes and badge identities in the unified chat.
+      twitchEmotes: Array.isArray(input.twitchEmotes)
+        ? input.twitchEmotes.slice(0, 100).filter(item =>
+            /^\d{1,20}$/.test(String(item?.id || '')) &&
+            Number.isInteger(item.start) && Number.isInteger(item.end) &&
+            item.start >= 0 && item.end >= item.start && item.end < text.length
+          ).map(item => ({ id: String(item.id), start: item.start, end: item.end }))
+        : [],
+      twitchBadges: Array.isArray(input.twitchBadges)
+        ? input.twitchBadges.slice(0, 30).filter(item =>
+            /^[a-z0-9_-]{1,32}$/i.test(String(item?.name || '')) &&
+            /^[a-z0-9_-]{1,32}$/i.test(String(item?.version || ''))
+          ).map(item => ({ name: String(item.name), version: String(item.version) }))
+        : []
+    } : {}),
   };
 }
 
@@ -90,9 +108,11 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     try {
       const result = await record.adapter.connect(config);
       if (closed || record.generation !== generation) {
-        // A late connect may finish after disconnect/shutdown. Tear down the
-        // adapter again so it cannot remain physically connected off-runtime.
-        try { await record.adapter.disconnect(); } catch {}
+        // A disconnect/shutdown waits for this connect operation and performs
+        // the single adapter teardown itself. Avoid racing two disconnects.
+        if (!record.pendingDisconnect && !closed) {
+          try { await record.adapter.disconnect(); } catch {}
+        }
         return { ok: false, message: 'Подключение отменено.' };
       }
       if (result?.ok === false) {
@@ -135,8 +155,10 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     ++record.generation;
     record.status = 'disconnecting'; changed(record);
     try {
-      // Stop accepting new sends first, then let already accepted messages settle.
+      // Stop accepting new sends first. If connect is still in flight, wait
+      // for its cancellation path before tearing down the adapter exactly once.
       await Promise.allSettled([...record.pendingSends]);
+      if (record.pendingConnect) await Promise.allSettled([record.pendingConnect]);
       await record.adapter.disconnect();
       record.status = 'disconnected'; changed(record);
       return { ok: true, message: 'Платформа отключена.' };
@@ -188,6 +210,16 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     return [...connections.values()].map(publicState);
   }
 
+  async function unregister(id) {
+    const key = normalizeConnectionId(id), record = connections.get(key);
+    if (!record) return { ok: false, message: 'Подключение не найдено.' };
+    if (record.status !== 'disconnected' || record.pendingConnect || record.pendingDisconnect || record.pendingSends.size) {
+      return { ok: false, message: 'Сначала полностью отключи подключение.' };
+    }
+    connections.delete(key);
+    return { ok: true, message: 'Подключение удалено из runtime.' };
+  }
+
   function shutdown() {
     if (shutdownPromise) return shutdownPromise;
     closed = true;
@@ -209,7 +241,7 @@ function createPlatformRuntime({ onMessage = () => {}, onChange = () => {} } = {
     return shutdownPromise;
   }
 
-  return Object.freeze({ register, connect, disconnect, send, publish, snapshot, shutdown });
+  return Object.freeze({ register, connect, disconnect, send, publish, snapshot, unregister, shutdown });
 }
 
 module.exports = { PLATFORMS, normalizeConnectionId, normalizeMessage, createPlatformRuntime };
