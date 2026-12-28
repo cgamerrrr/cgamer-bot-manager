@@ -1,0 +1,39 @@
+name: Bootstrap beta updater for existing beta installs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach-beta-bootstrap-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified beta updater assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p bootstrap-assets
+          gh release download v1.27.0-beta.1005 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "beta.yml" \
+            --pattern "CGamer-Bot-Manager-Setup-1.27.0-beta.1005.exe" \
+            --pattern "CGamer-Bot-Manager-Setup-1.27.0-beta.1005.exe.blockmap" \
+            --dir bootstrap-assets
+          test -s bootstrap-assets/beta.yml
+          test -s bootstrap-assets/CGamer-Bot-Manager-Setup-1.27.0-beta.1005.exe
+          test -s bootstrap-assets/CGamer-Bot-Manager-Setup-1.27.0-beta.1005.exe.blockmap
+          grep -F "CGamer-Bot-Manager-Setup-1.27.0-beta.1005.exe" bootstrap-assets/beta.yml
+
+      - name: Attach beta-only bootstrap assets to existing stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload v1.27.1 \
+            bootstrap-assets/beta.yml \
+            bootstrap-assets/CGamer-Bot-Manager-Setup-1.27.0-beta.1005.exe \
+            bootstrap-assets/CGamer-Bot-Manager-Setup-1.27.0-beta.1005.exe.blockmap \
+            --repo "${GITHUB_REPOSITORY}"
