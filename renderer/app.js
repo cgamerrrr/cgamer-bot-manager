@@ -1126,7 +1126,7 @@ async function loadMultiChatEmotes(){
        const imageValue=emote?.animated&&emote?.images?.gif?emote.images.gif:(emote?.img||emote?.image||emote?.url||emote?.images?.small||emote?.images?.gif||'');
        if(typeof imageValue==='string'&&imageValue.trim()){
         try{
-         const imageUrl=new URL(imageValue.trim().replace(/^\\/+/,'') , 'https://static.goodgame.ru/');
+         const imageUrl=new URL(imageValue.trim().replace(/^\/+/,'') , 'https://static.goodgame.ru/');
          if(imageUrl.protocol==='https:'&&['static.goodgame.ru','goodgame.ru','www.goodgame.ru'].includes(imageUrl.hostname))url=imageUrl.href;
         }catch{}
        }
