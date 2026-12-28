@@ -16,7 +16,7 @@ function fixture() {
   let currentTime = Date.parse('2026-12-26T12:00:00Z');
   const commands = createGameRewardCommands({
     getProfile: name => profiles[name] || (profiles[name] = { coins: 0, rod: 'Обычная', lastFish: 0, fish: 0, rareFish: 0, legendaryFish: 0, totalCatches: 0 }),
-    addXP: (name, amount) => { profiles[name].xp = (profiles[name].xp || 0) + amount; return true; },
+    addXP: (name, amount) => { const old = profiles[name].xp || 0; profiles[name].xp = old + amount; if (!saveResult) { profiles[name].xp = old; return false; } return true; },
     saveProfiles: () => saveResult,
     rewardStore: {
       listRewards: () => rewards,
@@ -110,6 +110,7 @@ test('fishing does not grant a catch when XP persistence fails', () => {
   const before = { ...f.profiles.alice };
   // Force the XP persistence operation to fail on the next catch.
   f.setSaveResult(false);
+  f.advance(15000);
   f.commands.fishCommand('alice');
   assert.equal(f.profiles.alice.coins, before.coins);
   assert.equal(f.profiles.alice.fish, before.fish);
