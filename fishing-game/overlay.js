@@ -41,6 +41,56 @@ if(window.cgamer?.onFishingChat)window.cgamer.onFishingChat(addFromChat);
 if(window.cgamer?.onFishingQueueAction)window.cgamer.onFishingQueueAction(queueAction);
 if(window.cgamer?.onFishingEvent)window.cgamer.onFishingEvent(addFishingEvent);
 if(window.cgamer?.onFishingSettings)window.cgamer.onFishingSettings(value=>{if(value&&typeof value==='object')settings={...settings,...value};});
+
+let biteWindowOpen=false;
+function finishBite(player,success){
+ if(!active||queue[0]!==player)return;
+ clearCastTimers();biteWindowOpen=false;
+ bobber.style.transform='';bobber.style.animationDuration='2.4s';
+ if(success){
+  const selected=game.chooseFish(Math.random,settings.fishWeights,settings.fishCatalog);
+  const meta=settings.fishCatalog?.[selected.name]||{};
+  const item={...selected,...meta,name:meta.displayName||selected.name,weight:Number.isFinite(Number(meta.points))?Number(meta.points):selected.weight};
+  caught++;showCatch(item,player.name,player.platform,selected.name);
+  statusEl.textContent=player.name+' поймал: '+item.name;
+ }else statusEl.textContent=player.name+' не успел подсечь — рыба сорвалась!';
+ queue.shift();active=false;renderQueue();
+ advanceTimer=setTimeout(()=>{advanceTimer=null;nextCast()},1500);
+}
+function nextCast(){
+ if(active||!queue.length)return;
+ active=true;biteWindowOpen=false;
+ const player=queue[0];
+ statusEl.textContent=player.name+' забрасывает удочку…';
+ renderQueue();bobber.style.animationDuration='.45s';
+ castTimers.push(setTimeout(()=>{
+  if(!active||queue[0]!==player)return;
+  biteWindowOpen=true;
+  statusEl.textContent='ПОКЛЁВКА! '+player.name+', пиши !подсечь или !hook!';
+  bobber.style.transform='translateY(-18px)';
+  castTimers.push(setTimeout(()=>finishBite(player,false),Math.max(700,Number(settings.biteDurationMs)||1600)));
+ },Math.max(500,Number(settings.castDurationMs)||2600)));
+}
+function tryHook(message){
+ if(!active||!biteWindowOpen||!queue.length)return false;
+ const player=queue[0];
+ const username=game.sanitizeName(message.username||message.displayName||'Зритель');
+ const sameName=username.toLocaleLowerCase('ru-RU')===player.name.toLocaleLowerCase('ru-RU');
+ const platform=String(message.platform||'twitch').toLowerCase();
+ if(!sameName||platform!==player.platform)return false;
+ finishBite(player,true);
+ return true;
+}
+function addFromChat(message){
+ if(!message||!['twitch','goodgame','youtube','kick','vk'].includes(String(message.platform||'').toLowerCase()))return;
+ const text=String(message.text||'').trim();
+ const command=text.split(/[ \\t]/)[0].toLocaleLowerCase('ru-RU');
+ if(game.isHookCommand(command)){if(tryHook(message))return;return;}
+ if(![settings.command.toLocaleLowerCase('ru-RU'),'!fish','!cast'].includes(command))return;
+ const name=String(message.username||message.displayName||'Зритель');
+ if(cast(name,String(message.platform||'twitch').toLowerCase()))statusEl.textContent=name+' присоединился к рыбалке';
+}
+
 renderQueue();
 window.cgamer?.fishingOverlayReady?.();
 setInterval(()=>{weatherIndex=(weatherIndex+1)%weather.length;document.getElementById('weather').textContent=weather[weatherIndex]},45000);
