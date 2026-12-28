@@ -7,8 +7,7 @@ const FISH = Object.freeze({
  'Золотой карп':{rarity:'Эпическая',points:7},
  'Лунная рыба':{rarity:'Легендарная',points:15}
 });
-function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\r
-]/g,'').trim().slice(0,max);}
+function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\r\n]/g,'').trim().slice(0,max);}
 function empty(){return {format:'cgamer-fishing-game',schema:1,players:{},recentCatches:[],seenEvents:[]};}
 function createFishingStore({file,now=Date.now,write=atomicJson}={}){
  if(!file)throw new TypeError('A fishing game data file is required.');
