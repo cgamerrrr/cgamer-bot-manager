@@ -488,6 +488,7 @@ function safeHandle(channel,handler){
  ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
 }
 safeHandle('fishing-overlay-open',()=>openFishingOverlay());
+safeHandle('fishing-demo-cast',async(_event,name)=>{openFishingOverlay();const label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);await new Promise(resolve=>setTimeout(resolve,900));if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-demo-cast',label);return {ok:true};});
 function readBuildInfo(){
  try{
   const info=JSON.parse(fs.readFileSync(path.join(__dirname,'build-info.json'),'utf8'));
