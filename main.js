@@ -40,6 +40,7 @@ const diagnosticScreenshotPaths = [];
 let lastDiagnosticLayoutPath = null;
 let lastDiagnosticReportPath = null, lastDiagnosticJsonPath = null;
 let win = null;
+let fishingWindow = null;
 let tray = null;
 let bot = null;
 let restartTimer = null;
@@ -108,6 +109,7 @@ function publishChat(platform,row){
  const safe=unifiedChat.add({...entry,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)});if(!safe)return;
  chatId=safe.id;chatBuffer=unifiedChat.list();
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
+ if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-chat',safe);
  emitManagerEvent('chat.message',safe);
 }
 function failPendingTwitchPlatformSends(){
@@ -433,6 +435,15 @@ function createWindow() {
   win.once('ready-to-show', () => { if (!settings.startMinimized && !process.argv.includes('--start-minimized')) win.show(); });
   win.on('close', e => { if (!quitting && settings.closeToTray) { e.preventDefault(); win.hide(); } else if(!quitting){e.preventDefault();app.quit();} });
 }
+function openFishingOverlay(){
+ if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.show();fishingWindow.focus();return {ok:true};}
+ fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,title:'CGamer Fishing Overlay',backgroundColor:'#102b3d',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ fishingWindow.loadFile(path.join(__dirname,'fishing-game','overlay.html'));
+ fishingWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ fishingWindow.once('ready-to-show',()=>fishingWindow?.show());
+ fishingWindow.on('closed',()=>{fishingWindow=null;});
+ return {ok:true};
+}
 function createTray() {
   const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJUlEQVQ4T2NkoBAwUqifgXH///8ZGBgY/jMwMDAwMDAwGg0MAAB0GgQBGZ8D2QAAAABJRU5ErkJggg==');
   tray = new Tray(icon);
@@ -476,6 +487,7 @@ const updates = createUpdateController({
 function safeHandle(channel,handler){
  ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
 }
+safeHandle('fishing-overlay-open',()=>openFishingOverlay());
 function readBuildInfo(){
  try{
   const info=JSON.parse(fs.readFileSync(path.join(__dirname,'build-info.json'),'utf8'));
