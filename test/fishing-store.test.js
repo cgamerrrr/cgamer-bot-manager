@@ -87,3 +87,20 @@ test('custom fish catches persist and appear in Fish Dex',()=>{
   assert.equal(restored.getStats().fishDex.find(item=>item.fishId==='abyssal').totalCaught,1);
  }finally{f.cleanup();}
 });
+
+test('same nickname on different platforms has independent collections and leaderboard rows',()=>{
+ const f=fixture();let time=Date.parse('2026-12-29T12:00:00Z');
+ try{
+  const store=createFishingStore({file:f.file,now:()=>time++,write:(file,value)=>fs.writeFileSync(file,JSON.stringify(value))});
+  store.recordCatch({username:'sameviewer',fishName:'Окунь',platform:'twitch',eventId:'tw-1'});
+  store.recordCatch({username:'sameviewer',fishName:'Щука',platform:'goodgame',eventId:'gg-1'});
+  const stats=store.getStats();
+  assert.equal(stats.totalPlayers,2);
+  assert.equal(stats.totalCatches,2);
+  assert.deepEqual(stats.leaderboard.map(p=>p.platform).sort(),['goodgame','twitch']);
+  assert.equal(stats.leaderboard.find(p=>p.platform==='twitch').fish['Окунь'],1);
+  assert.equal(stats.leaderboard.find(p=>p.platform==='goodgame').fish['Щука'],1);
+  const restored=createFishingStore({file:f.file,now:()=>time});
+  assert.equal(restored.getStats().totalPlayers,2);
+ }finally{f.cleanup();}
+});
