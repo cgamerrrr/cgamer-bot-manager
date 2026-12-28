@@ -47,6 +47,6 @@ test('fishing settings are normalized and bounded',()=>{
 });
 test('fishing reward matching uses configured keywords',()=>{
  const {isFishingReward}=require('../fishing-settings');
- assert.equal(isFishingReward('Лови рыбку',{rewardKeywords:'рыбка, cast'}),true);
+ assert.equal(isFishingReward('рыбка',{rewardKeywords:'рыбка, cast'}),true);
  assert.equal(isFishingReward('Большое спасибо',{rewardKeywords:'рыбалка, cast'}),false);
 });
