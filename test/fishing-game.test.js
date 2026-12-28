@@ -88,3 +88,13 @@ test('custom fish can be selected by their configured weight',()=>{
  assert.equal(selected.name,'deep_sea');
  assert.equal(selected.rarity,'Легендарная');
 });
+
+test('hook commands are recognized as exact chat commands',()=>{
+ const {isHookCommand}=require('../fishing-game/game-engine');
+ assert.equal(isHookCommand('!подсечь'),true);
+ assert.equal(isHookCommand('!ПОДСЕКАЙ'),true);
+ assert.equal(isHookCommand('!hook now'),true);
+ assert.equal(isHookCommand('!reel'),true);
+ assert.equal(isHookCommand('!hooked'),false);
+ assert.equal(isHookCommand('hello !hook'),false);
+});
