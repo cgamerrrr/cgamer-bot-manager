@@ -24,5 +24,6 @@ if(window.cgamer?.onFishingChat)window.cgamer.onFishingChat(addFromChat);
 if(window.cgamer?.onFishingQueueAction)window.cgamer.onFishingQueueAction(queueAction);
 if(window.cgamer?.onFishingEvent)window.cgamer.onFishingEvent(addFishingEvent);
 if(window.cgamer?.onFishingSettings)window.cgamer.onFishingSettings(value=>{if(value&&typeof value==='object')settings={...settings,...value};});
+renderQueue();
 window.cgamer?.fishingOverlayReady?.();
 setInterval(()=>{weatherIndex=(weatherIndex+1)%weather.length;document.getElementById('weather').textContent=weather[weatherIndex]},45000);
