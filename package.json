@@ -76,6 +76,7 @@
       "platform-runtime.js",
       "channel-connections.js",
       "channel-credentials.js",
+      "channel-twitch-adapter.js",
       "chat-command-engine.js",
       "chat-command-cooldowns.js",
       "chat-command-registry.js",
