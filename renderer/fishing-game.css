@@ -14,3 +14,75 @@
 .fishing-moderation{align-items:center}.fishing-moderation span{flex:1 1 100%;font-size:10px;color:var(--muted)}.fishing-moderation button:disabled{opacity:.55;cursor:wait}
 
 .fishing-queue-heading{flex:1 0 100%;margin:8px 0 0;font-size:12px}.fishing-queue-list{display:grid;gap:7px;max-height:320px;overflow:auto}.fishing-queue-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}.fishing-queue-info{display:grid;gap:3px;min-width:0}.fishing-queue-info b{font-size:11px;overflow-wrap:anywhere}.fishing-queue-info small{font-size:9px;color:var(--muted)}.fishing-queue-row .btn{padding:6px 10px;font-size:10px;flex:0 0 auto}
+
+
+/* UI diagnostics #31 — keep the fishing panels content-sized and balance settings. */
+#page-fishing .fishing-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+}
+#page-fishing .fishing-panel{
+  min-width:0;
+  height:fit-content;
+}
+#page-fishing .fishing-settings>fieldset{
+  grid-column:1/-1;
+  min-width:0;
+}
+#page-fishing .fishing-weights{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+  gap:10px;
+}
+#page-fishing .fishing-weights>legend,
+#page-fishing .fishing-weights>small{
+  grid-column:1/-1;
+}
+#page-fishing .fishing-fish-editor{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+  gap:8px 10px;
+  min-width:0;
+  padding:10px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--panel2);
+}
+#page-fishing .fishing-fish-editor>b,
+#page-fishing .fishing-custom-heading{
+  grid-column:1/-1;
+}
+#page-fishing .fishing-custom-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+}
+#page-fishing .fishing-custom-list{
+  display:grid;
+  grid-column:1/-1;
+  gap:9px;
+  min-width:0;
+}
+#page-fishing .fishing-fish-editor label{
+  min-width:0;
+}
+#page-fishing .fishing-fish-editor input,
+#page-fishing .fishing-fish-editor select{
+  width:100%;
+  min-width:0;
+}
+@media(max-width:1050px){
+  #page-fishing .fishing-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+  #page-fishing .fishing-weights,
+  #page-fishing .fishing-fish-editor{grid-template-columns:minmax(0,1fr)}
+  #page-fishing .fishing-weights>legend,
+  #page-fishing .fishing-weights>small,
+  #page-fishing .fishing-fish-editor>b,
+  #page-fishing .fishing-custom-heading{grid-column:1}
+}
