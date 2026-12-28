@@ -86,11 +86,12 @@ function createGameRewardCommands({
     }
     const reward = 100;
     const previousCoins = profile.coins;
+    const previousDaily = profile.lastDaily;
     profile.coins += reward;
     profile.lastDaily = today;
     if (!saveProfiles()) {
       profile.coins = previousCoins;
-      profile.lastDaily = '';
+      profile.lastDaily = previousDaily;
       say(`@${username}, не удалось сохранить ежедневную награду. Попробуй позже.`);
       return;
     }
