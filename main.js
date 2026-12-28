@@ -560,7 +560,7 @@ safeHandle('channel-credential-remove',async(_e,id)=>{
  const channel=channelRegistry.list().find(item=>item.id===String(id||''));
  if(!channel)return {ok:false,message:'Канал не найден.'};
  const active=platformRuntime?.snapshot().find(item=>item.id==='channel:'+channel.id.toLowerCase());
- if(active?.connected){const stopped=await channelConnections?.disconnect(channel.id);if(!stopped?.ok)return stopped;}
+ if(active&&!['disconnected','error'].includes(active.status)){const stopped=await channelConnections?.disconnect(channel.id);if(!stopped?.ok)return stopped;}
  const result=channelCredentials?.remove(channel.id)||{ok:false,message:'Хранилище авторизаций недоступно.'};
  if(result.ok)publishPlatforms();
  return result;
