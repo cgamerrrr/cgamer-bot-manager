@@ -458,8 +458,10 @@ $('captureDiagnosticScreenshot').addEventListener('click',async()=>{
   const result=await window.cgamer.saveDiagnosticScreenshotCrop(canvas.toDataURL('image/png'),'scroll-sequence');
   if(!result?.ok)throw Error(result?.message||'Не удалось сохранить составной скриншот.');
   displayDiagnosticScreenshot(result,'Составной скриншот: верх, середина и низ');
-  showPage('admin');
+  // Capture layout metadata before returning to the diagnostics page, so it describes
+  // the page shown in the screenshot rather than the admin page opened afterwards.
   await captureLayoutDiagnostic();
+  showPage('admin');
   status.textContent='Готово: три кадра объединены в один PNG без уменьшения исходного разрешения. Проверь предпросмотр.';
  }finally{if(button)button.disabled=false;}
 }
