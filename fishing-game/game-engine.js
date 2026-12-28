@@ -5,6 +5,9 @@
  function isFishingCommand(value){return /^(!рыбалка|!fish|!cast)(?:\\s|$)/i.test(String(value||'').trim());}
  function isFishingRedemption(title){return /рыбал|fishing|удочк|cast/i.test(String(title||''));}
  function chooseFish(random=Math.random,weights=null,catalog=null){
+  if(!catalog&&(!weights||typeof weights!=='object')){
+   const roll=random();if(roll<.025)return FISH[4];if(roll<.12)return FISH[3];if(roll<.30)return FISH[2];return FISH[Math.floor(random()*2)];
+  }
   const entries=catalog&&typeof catalog==='object'?Object.entries(catalog).map(([id,item])=>({name:id,emoji:item?.emoji||'🐟',rarity:item?.rarity||'Обычная',weight:Number(item?.points)||1})):FISH.map(item=>({...item}));
   if(weights&&typeof weights==='object'){
    const values=entries.map(item=>Math.max(0,Math.min(1000,Math.round(Number(weights[item.name])||0)))),total=values.reduce((sum,v)=>sum+v,0);
