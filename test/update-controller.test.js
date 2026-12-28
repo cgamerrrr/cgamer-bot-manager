@@ -86,6 +86,21 @@ test('switches between stable and beta channels without allowing downgrade',asyn
   f.controller.stop();
 });
 
+test('prerelease installations are pinned to beta and cannot switch to stable', async () => {
+  const f = fake();
+  f.app.getVersion = () => '1.27.0-beta.975';
+  f.controller.start();
+  assert.equal(f.updater.channel, 'beta');
+  assert.equal(f.updater.allowPrerelease, true);
+  assert.equal(f.updater.isUpdateSupported({ version: '1.27.1' }), false);
+  assert.equal(f.updater.isUpdateSupported({ version: '1.27.0-beta.976' }), true);
+  const stable = f.controller.setChannel('latest');
+  assert.equal(stable.ok, false);
+  assert.equal(f.updater.channel, 'beta');
+  assert.equal(f.controller.getState().channel, 'beta');
+  f.controller.stop();
+});
+
 test('stable channel never offers beta and beta channel only offers newer prereleases',async()=>{
   const f=fake();
   f.app.getVersion=()=> '1.27.0-beta.646';
