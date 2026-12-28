@@ -26,8 +26,8 @@ function normalizeFishingSettings(input = {}) {
   const rarityValues = ['Обычная', 'Редкая', 'Эпическая', 'Легендарная'];
   const fishCatalog = Object.fromEntries(Object.entries(DEFAULTS.fishCatalog).map(([id, fallback]) => {
     const candidate = source.fishCatalog?.[id] && typeof source.fishCatalog[id] === 'object' ? source.fishCatalog[id] : {};
-    const displayName = String(candidate.displayName ?? fallback.displayName).replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 32) || fallback.displayName;
-    const emoji = Array.from(String(candidate.emoji ?? fallback.emoji).replace(/[<>\\u0000-\\u001f]/g, '').trim()).slice(0, 4).join('') || fallback.emoji;
+    const displayName = String(candidate.displayName ?? fallback.displayName).replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 32) || fallback.displayName;
+    const emoji = Array.from(String(candidate.emoji ?? fallback.emoji).replace(/[<>\u0000-\u001f]/g, '').trim()).slice(0, 4).join('') || fallback.emoji;
     return [id, { displayName, emoji, rarity: rarityValues.includes(candidate.rarity) ? candidate.rarity : fallback.rarity, points: clamp(candidate.points, fallback.points, 0, 10000) }];
   }));
   return {
