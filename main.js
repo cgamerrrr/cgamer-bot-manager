@@ -444,7 +444,7 @@ function createWindow() {
 }
 function openFishingOverlay(){
  if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.show();fishingWindow.focus();return {ok:true};}
- fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,title:'CGamer Fishing Overlay',backgroundColor:'#102b3d',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,title:'CGamer Fishing Overlay',transparent:true,backgroundColor:'#00000000',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  fishingWindow.loadFile(path.join(__dirname,'fishing-game','overlay.html'));
  fishingWindow.webContents.on('did-finish-load',()=>{if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
  fishingWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
