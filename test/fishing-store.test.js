@@ -52,6 +52,24 @@ test('rolls back in-memory progress when the save fails',()=>{
  }finally{f.cleanup();}
 });
 
+test('failed save does not consume event ID and can be retried safely',()=>{
+ const f=fixture();let fail=true;
+ try{
+  const store=createFishingStore({file:f.file,write:(file,value)=>{if(fail)throw new Error('disk full');fs.writeFileSync(file,JSON.stringify(value));}});
+  const input={username:'viewer',fishName:'Щука',platform:'twitch',eventId:'retry-event-1'};
+  const failed=store.recordCatch(input);
+  assert.equal(failed.ok,false);
+  assert.equal(store.getStats().totalCatches,0);
+  fail=false;
+  const retried=store.recordCatch(input);
+  assert.equal(retried.ok,true);
+  assert.equal(retried.duplicate,false);
+  assert.equal(store.getStats().totalCatches,1);
+  assert.equal(store.recordCatch(input).duplicate,true);
+  assert.equal(store.getStats().totalCatches,1);
+ }finally{f.cleanup();}
+});
+
 test('applies configurable fish metadata and scoring to catches and Fish Dex',()=>{
  const f=fixture();
  try{
