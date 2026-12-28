@@ -104,3 +104,20 @@ test('same nickname on different platforms has independent collections and leade
   assert.equal(restored.getStats().totalPlayers,2);
  }finally{f.cleanup();}
 });
+
+test('legacy username-keyed save data migrates to Twitch without losing progress',()=>{
+ const f=fixture();
+ try{
+  fs.writeFileSync(f.file,JSON.stringify({format:'cgamer-fishing-game',schema:1,players:{LegacyViewer:{catches:3,points:7,rareCatches:1,lastCatchAt:'2026-12-28T00:00:00.000Z',fish:{'Золотой карп':1}}},recentCatches:[],seenEvents:[]}));
+  const store=createFishingStore({file:f.file});
+  const stats=store.getStats();
+  assert.equal(stats.totalPlayers,1);
+  assert.equal(stats.totalCatches,3);
+  assert.equal(stats.leaderboard[0].username,'LegacyViewer');
+  assert.equal(stats.leaderboard[0].platform,'twitch');
+  assert.equal(stats.leaderboard[0].fish['Золотой карп'],1);
+  store.recordCatch({username:'LegacyViewer',fishName:'Окунь',platform:'twitch'});
+  assert.equal(store.getStats().totalPlayers,1);
+  assert.equal(store.getStats().totalCatches,4);
+ }finally{f.cleanup();}
+});
