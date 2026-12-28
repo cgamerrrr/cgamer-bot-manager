@@ -10,7 +10,8 @@ const SUBSCRIPTIONS = [
   { type: 'channel.subscription.gift', version: '1', scope: 'channel:read:subscriptions' },
   { type: 'channel.cheer', version: '1', scope: 'bits:read' },
   { type: 'channel.raid', version: '1', scope: null },
-  { type: 'channel.follow', version: '2', scope: 'moderator:read:followers' }
+  { type: 'channel.follow', version: '2', scope: 'moderator:read:followers' },
+  { type: 'channel.channel_points_custom_reward_redemption.add', version: '1', scope: 'channel:read:redemptions' }
 ];
 
 function clean(value, max = 100) {
@@ -38,6 +39,8 @@ function mapNotification(type, data = {}) {
   switch (type) {
     case 'channel.follow':
       return { type: 'twitch.follow', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), followedAt: clean(data.followed_at, 40) } };
+    case 'channel.channel_points_custom_reward_redemption.add':
+      return { type: 'twitch.channel-points-redemption', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), redemptionId: clean(data.id, 128), rewardId: clean(data.reward?.id, 128), rewardTitle: clean(data.reward?.title, 100), rewardCost: count(data.reward?.cost, 10000000), userInput: clean(data.user_input, 200), redeemedAt: clean(data.redeemed_at, 40) } };
     case 'channel.subscribe':
       return { type: 'twitch.subscription', payload: { ...base, username: clean(data.user_login, 50).toLowerCase(), tier: clean(data.tier, 20), months: 0, message: '' } };
     case 'channel.subscription.message':
