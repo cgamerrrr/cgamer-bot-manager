@@ -1241,7 +1241,7 @@ $('linkedChannels').addEventListener('click',event=>{
  if(removeCredential){platformAction(()=>window.cgamer.channelCredentialRemove(removeCredential.dataset.channelCredentialRemove));return;}
  const action=event.target.closest('[data-channel-action]');
  if(action){const id=action.dataset.channelAction;if(action.dataset.connected==='true'){platformAction(()=>window.cgamer.channelDisconnect(id));return;}
-  const channel=(platformState.channels||[]).find(item=>item.id===id);if(channel?.platform!=='goodgame'){toast('Для этой платформы независимое подключение ещё не реализовано.');return;}
+  const channel=(platformState.channels||[]).find(item=>item.id===id);if(!channel?.connectable){toast(channel?.reason||'Независимое подключение этой платформы пока не поддерживается.');return;}
   platformAction(()=>window.cgamer.channelConnect({id}));return;
  }
  const move=event.target.closest('[data-move-channel]');if(move){platformAction(()=>window.cgamer.channelReorder({id:move.dataset.moveChannel,direction:move.dataset.direction}));return;}
