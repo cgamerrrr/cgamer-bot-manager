@@ -42,6 +42,7 @@
       "translation-config.js",
       "update-controller.js",
       "renderer/**/*",
+      "fishing-game/**/*",
       "dist/bot.bundle.cjs",
       "package.json",
       "build-info.json",
