@@ -47,6 +47,7 @@ function showFishingSettings(value){
   if(field)field.value=value[key];
  }
  const catalog=value.fishCatalog||{};
+ const customField=fishingSettingsForm.elements.namedItem('customFishJson');if(customField)customField.value=JSON.stringify(Array.isArray(value.customFish)?value.customFish:[],null,2);
  for(const [id,fields] of Object.entries({perch:['Окунь','Окунь'],crucian:['Карась','Карась'],pike:['Щука','Щука'],golden:['Золотой карп','Золотой карп'],moon:['Лунная рыба','Лунная рыба']})){
   const item=catalog[fields[0]]||{};
   for(const [suffix,key] of [['Name','displayName'],['Emoji','emoji'],['Rarity','rarity'],['Points','points']]){const field=fishingSettingsForm.elements.namedItem('fish'+suffix+id[0].toUpperCase()+id.slice(1));if(field)field.value=item[key]??({displayName:fields[1],emoji:'🐟',rarity:'Обычная',points:1}[key]);}
@@ -60,12 +61,13 @@ window.cgamer?.fishingSettingsGet?.().then(result=>showFishingSettings(result?.s
 fishingSettingsForm?.addEventListener('submit',async event=>{
  event.preventDefault();
  const values=Object.fromEntries(new FormData(fishingSettingsForm).entries());
+ let customFish=[];try{customFish=JSON.parse(values.customFishJson||'[]');if(!Array.isArray(customFish))throw new Error('Ожидается JSON-массив рыб.');}catch(error){fishingSaveStatus.textContent='Ошибка каталога: '+error.message;return;}
  const save=fishingSettingsForm.querySelector('button[type="submit"]');
  save.disabled=true;
  try{
   const result=await window.cgamer?.fishingSettingsSave?.({
    bitsMinimum:Number(values.bitsMinimum),rewardKeywords:values.rewardKeywords,
-   cooldownSeconds:Number(values.cooldownSeconds),command:values.command,queueLimit:Number(values.queueLimit),castDurationMs:Number(values.castDurationMs),biteDurationMs:Number(values.biteDurationMs),fishWeights:{'Окунь':Number(values.fishWeightPerch),'Карась':Number(values.fishWeightCrucian),'Щука':Number(values.fishWeightPike),'Золотой карп':Number(values.fishWeightGolden),'Лунная рыба':Number(values.fishWeightMoon)},fishCatalog:Object.fromEntries(Object.entries({perch:'Окунь',crucian:'Карась',pike:'Щука',golden:'Золотой карп',moon:'Лунная рыба'}).map(([key,id])=>[id,{displayName:values['fishName'+key[0].toUpperCase()+key.slice(1)],emoji:values['fishEmoji'+key[0].toUpperCase()+key.slice(1)],rarity:values['fishRarity'+key[0].toUpperCase()+key.slice(1)],points:Number(values['fishPoints'+key[0].toUpperCase()+key.slice(1)])}]))
+   cooldownSeconds:Number(values.cooldownSeconds),command:values.command,queueLimit:Number(values.queueLimit),castDurationMs:Number(values.castDurationMs),biteDurationMs:Number(values.biteDurationMs),fishWeights:{'Окунь':Number(values.fishWeightPerch),'Карась':Number(values.fishWeightCrucian),'Щука':Number(values.fishWeightPike),'Золотой карп':Number(values.fishWeightGolden),'Лунная рыба':Number(values.fishWeightMoon)},fishCatalog:Object.fromEntries(Object.entries({perch:'Окунь',crucian:'Карась',pike:'Щука',golden:'Золотой карп',moon:'Лунная рыба'}).map(([key,id])=>[id,{displayName:values['fishName'+key[0].toUpperCase()+key.slice(1)],emoji:values['fishEmoji'+key[0].toUpperCase()+key.slice(1)],rarity:values['fishRarity'+key[0].toUpperCase()+key.slice(1)],points:Number(values['fishPoints'+key[0].toUpperCase()+key.slice(1)])}])),customFish
   });
   if(result?.ok){showFishingSettings(result.settings);fishingSaveStatus.textContent='Настройки сохранены и применены к оверлею.';}
   else fishingSaveStatus.textContent=result?.message||'Не удалось сохранить настройки.';
