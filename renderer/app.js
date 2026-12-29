@@ -242,10 +242,11 @@ function renderDashboardPlatforms(){
  setDashboardPlatform('Kick',kickView[0],kickView[1],kickView[2]);
  const ggChannels=(s.channels||[]).filter(item=>item.platform==='goodgame');
  const ggReceiving=ggChannels.filter(item=>item.status==='receiving');
+ const ggAuthenticatedReceiving=ggReceiving.filter(item=>item.hasCredential);
  const ggBusy=ggChannels.filter(item=>['resolving','connecting','joining','reconnecting','connected'].includes(item.status));
  const ggErrors=ggChannels.filter(item=>item.status==='error');
  let ggView;
- if(ggReceiving.length)ggView=['Активно: '+ggReceiving.length+' канал(а)','Гостевой приём сообщений · только чтение','green'];
+ if(ggReceiving.length){const guestCount=ggReceiving.length-ggAuthenticatedReceiving.length;const detail=ggAuthenticatedReceiving.length&&guestCount?'OAuth: '+ggAuthenticatedReceiving.length+' · гостевых: '+guestCount:ggAuthenticatedReceiving.length?'Авторизованный чат · отправка доступна':'Гостевой приём сообщений · только чтение';ggView=['Активно: '+ggReceiving.length+' канал(а)',detail,'green'];}
  else if(ggBusy.length)ggView=['Подключение: '+ggBusy.length+' канал(а)','Проверь статусы в списке каналов','blue'];
  else if(ggErrors.length)ggView=['Ошибка: '+ggErrors.length+' канал(а)','Открой список каналов для подробностей','red'];
  else if(ggChannels.length)ggView=['Добавлено: '+ggChannels.length+' канал(а)','Нажми «Подключить» в нужной строке',''];
