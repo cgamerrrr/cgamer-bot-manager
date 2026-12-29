@@ -35,6 +35,22 @@ test('account verification, encryption, independent logout and backup isolation'
  assert.equal(manager.snapshot().kick.hasToken,false);assert.equal(manager.snapshot().vk.hasToken,true);
  assert.equal(JSON.parse(fs.readFileSync(file)).kick,undefined);
 });
+test('VK Play Live channel owner and bot tokens are stored and removed independently',async t=>{
+ const {manager,file}=fixture(t);
+ assert.equal((await manager.connect('vk',{token:'vk-owner-secret',channel:'owner-channel'})).ok,true);
+ assert.equal((await manager.connect('vk-bot',{token:'vk-bot-secret',channel:'owner-channel'})).ok,true);
+ assert.equal(manager.snapshot().vk.hasToken,true);
+ assert.equal(manager.snapshot().vk.botAccount.hasToken,true);
+ const stored=JSON.parse(fs.readFileSync(file,'utf8'));
+ assert.ok(stored.vk.encrypted);assert.ok(stored.vkBot.encrypted);
+ assert.doesNotMatch(fs.readFileSync(file,'utf8'),/vk-owner-secret|vk-bot-secret/);
+ assert.equal(manager.logout('vk-bot').ok,true);
+ assert.equal(manager.snapshot().vk.hasToken,true);
+ assert.equal(manager.snapshot().vk.botAccount.hasToken,false);
+ assert.equal(manager.logout('vk').ok,true);
+ assert.equal(manager.snapshot().vk.hasToken,false);
+});
+
 test('Kick verifies real RSA signature, rejects modification and stale events',t=>{
  const {publicKey,privateKey}=fixture(t);
  const signedEvent=signed(privateKey,payload);

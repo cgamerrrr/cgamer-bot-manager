@@ -20,15 +20,16 @@ function parseKick(body,target){if(!target||id(body?.broadcaster?.user_id)!==tar
 function publicAccount(account){return {hasToken:!!account?.encrypted,username:clean(account?.username,70),channel:clean(account?.channel,80),targetId:id(account?.targetId)};}
 function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=()=>{},onSecret=()=>{},port=WEBHOOK_PORT,now=Date.now}){
  let records={};let server=null,active=false,busy=false,closed=false,lastSend=-Infinity,listenerStatus='stopped';const seen=new Map();
- function load(){try{const raw=readJson(file,65536);for(const platform of ['kick','vk']){const a=raw?.[platform];if(typeof a?.encrypted==='string'&&a.encrypted.length<25000){records[platform]={encrypted:a.encrypted,username:clean(a.username,70),channel:channelName(a.channel),targetId:id(a.targetId)};const token=getToken(platform);if(token)onSecret(token);}}}catch{}}
- function getToken(platform){try{return safeStorage.isEncryptionAvailable()&&records[platform]?.encrypted?safeStorage.decryptString(Buffer.from(records[platform].encrypted,'base64')):'';}catch{return '';}}
- function snapshot(){return {kick:{...publicAccount(records.kick),listenerStatus,listenerPort:server?.address()?.port||null},vk:publicAccount(records.vk)};}
+ function load(){try{const raw=readJson(file,65536);for(const [stored,key] of [['kick','kick'],['vk','vk'],['vkBot','vkBot']]){const a=raw?.[stored];if(typeof a?.encrypted==='string'&&a.encrypted.length<25000){records[key]={encrypted:a.encrypted,username:clean(a.username,70),channel:channelName(a.channel),targetId:id(a.targetId)};const token=getToken(key);if(token)onSecret(token);}}}catch{}}
+ function getToken(platform){const key=platform==='vk-bot'?'vkBot':platform;try{return safeStorage.isEncryptionAvailable()&&records[key]?.encrypted?safeStorage.decryptString(Buffer.from(records[key].encrypted,'base64')):'';}catch{return '';}}
+ function snapshot(){return {kick:{...publicAccount(records.kick),listenerStatus,listenerPort:server?.address()?.port||null},vk:{...publicAccount(records.vk),botAccount:publicAccount(records.vkBot)}};}
  function changed(){onChange(snapshot());}
  function commit(next){atomicJson(file,next);records=next;changed();}
  function requestOptions(token){return {headers:{Authorization:'Bearer '+token},timeout:10000,maxRedirects:0,maxContentLength:512*1024};}
  async function connect(platform,input={}){
   if(closed||busy)return {ok:false,message:'Дождитесь завершения операции.'};
-  if(!['kick','vk'].includes(platform)||!bearer(input.token)||!safeStorage.isEncryptionAvailable())return {ok:false,message:'Нужен действительный API access token и доступное защищённое хранилище.'};
+  if(!['kick','vk','vk-bot'].includes(platform)||!bearer(input.token)||!safeStorage.isEncryptionAvailable())return {ok:false,message:'Нужен действительный API access token и доступное защищённое хранилище.'};
+  const recordKey=platform==='vk-bot'?'vkBot':platform;
   if(platform==='kick'&&server)return {ok:false,message:'Сначала остановите приём сообщений Kick.'};
   busy=true;const token=input.token;onSecret(token);
   try{
@@ -46,16 +47,17 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
    }
    if(closed)return {ok:false,message:'Менеджер завершает работу.'};
    const encrypted=safeStorage.encryptString(token).toString('base64');
-   commit({...records,[platform]:{encrypted,username,channel,targetId}});return {ok:true,message:platform==='kick'?'Аккаунт Kick проверен и сохранён.':'VK API-токен проверен (экспериментально). Чат пока открыт только на сайте.'};
+   commit({...records,[recordKey]:{encrypted,username,channel,targetId}});return {ok:true,message:platform==='kick'?'Аккаунт Kick проверен и сохранён.':platform==='vk-bot'?'Токен аккаунта-бота VK Play Live проверен и сохранён отдельно.':'Токен владельца канала VK Play Live проверен и сохранён.'};
   }catch(e){return {ok:false,message:[401,403].includes(e.response?.status)?'Сервис отклонил токен или разрешения.':'Не удалось проверить API: сеть или сервис недоступны.'};}
   finally{busy=false;}
  }
  function stop(){active=false;listenerStatus='stopped';seen.clear();if(server){const current=server;server=null;current.close();current.closeAllConnections?.();}changed();return {ok:true,message:'Приём Kick остановлен.'};}
  function logout(platform){
   if(busy)return {ok:false,message:'Дождитесь завершения операции.'};
-  if(!['kick','vk'].includes(platform))return {ok:false,message:'Неизвестная платформа.'};
+  if(!['kick','vk','vk-bot'].includes(platform))return {ok:false,message:'Неизвестная платформа.'};
+  const recordKey=platform==='vk-bot'?'vkBot':platform;
   if(platform==='kick')stop();
-  try{const next={...records};delete next[platform];commit(next);return {ok:true,message:'Локальная авторизация удалена. Токен на стороне сервиса при необходимости отзывается отдельно.'};}
+  try{const next={...records};delete next[recordKey];commit(next);return {ok:true,message:'Локальная авторизация удалена. Токен на стороне сервиса при необходимости отзывается отдельно.'};}
   catch{return {ok:false,message:'Не удалось удалить локальную авторизацию. Проверьте доступ к диску.'};}
  }
  let key=null,keyAt=0,keyPromise=null;

@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - codex/1.7.0-ci-quality-gate
+      - feat/1.25.0-independent-platform-accounts
   push:
     tags:
       - "v*"
