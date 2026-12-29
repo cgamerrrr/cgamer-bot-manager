@@ -13,7 +13,7 @@ async function main() {
 
   // Use the same ASAR implementation family as electron-builder. This avoids
   // duplicating Electron's Pickle/header format and validates the real archive.
-  const entries = new Set(await asar.listPackage(asarPath));
+  const entries = new Set((await asar.listPackage(asarPath)).map(entry => String(entry).replace(/\\\\/g, '/').replace(/^\\/+/, '')));
   const mainPath = path.join(root, 'main.js');
   const source = fs.readFileSync(mainPath, 'utf8');
   const dependencies = [...source.matchAll(/require\(['"]\.\/([^'"]+)['"]\)/g)]
