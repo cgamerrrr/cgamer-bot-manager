@@ -80,20 +80,51 @@ function formatNumber(value) {
 // HTTP-СЕРВЕР
 // ==================================================
 
-const server = http.createServer((req, res) => {
-  if (req.url === '/' || req.url === '/health') {
-    res.writeHead(200, {
-      'Content-Type': 'text/plain; charset=utf-8'
-    });
+const fishingOverlayClients = new Set();
 
+function publishFishingOverlay(eventName, payload) {
+  const frame = `event: ${eventName}\\ndata: ${JSON.stringify(payload)}\\n\\n`;
+  for (const response of fishingOverlayClients) {
+    try { response.write(frame); } catch { fishingOverlayClients.delete(response); }
+  }
+}
+
+const server = http.createServer((req, res) => {
+  const requestPath = String(req.url || '').split('?')[0];
+  if (requestPath === '/' || requestPath === '/health') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('cgamer_bot is online');
     return;
   }
 
-  res.writeHead(404, {
-    'Content-Type': 'text/plain; charset=utf-8'
-  });
+  if (requestPath === '/overlay' || requestPath === '/overlay/') {
+    const appRoot = fs.existsSync(path.join(__dirname, 'renderer')) ? __dirname : path.resolve(__dirname, '..');
+    const overlayFile = path.join(appRoot, 'renderer', 'cgamer-fishing-overlay.html');
+    try {
+      const overlay = fs.readFileSync(overlayFile);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(overlay);
+    } catch {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('CGamer Fishing overlay file is missing. Update or rebuild CGamer Bot Manager.');
+    }
+    return;
+  }
 
+  if (requestPath === '/overlay/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+    res.write(': CGamer Fishing overlay connected\\n\\n');
+    fishingOverlayClients.add(res);
+    req.on('close', () => fishingOverlayClients.delete(res));
+    return;
+  }
+
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not found');
 });
 
@@ -103,7 +134,9 @@ server.on('error', error => {
 
 server.listen(PORT, HOST, () => {
   const address = server.address();
-  console.log(`HTTP-сервер запущен на ${HOST}:${address && address.port ? address.port : PORT}`);
+  const activePort = address && address.port ? address.port : PORT;
+  console.log(`HTTP-сервер запущен на ${HOST}:${activePort}`);
+  console.log(`OBS Browser Source для CGamer Fishing: http://127.0.0.1:${activePort}/overlay`);
 });
 
 // ==================================================
@@ -436,7 +469,7 @@ const {
   removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand
 } = createGameRewardCommands({
   getProfile, addXP, saveProfiles, rewardStore, say, channel: CHANNEL, cleanText,
-  getScope: currentProfileScope
+  getScope: currentProfileScope, publishFishingOverlay
 });
 
 // Команды экономики вынесены в отдельный модуль; зависимости передаются явно.
