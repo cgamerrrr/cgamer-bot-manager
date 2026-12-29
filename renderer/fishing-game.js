@@ -81,7 +81,20 @@ function showFishingSettings(value){
   const input=fishingSettingsForm.elements.namedItem(field);if(input)input.value=weights[name]??0;
  }
 }
-window.cgamer?.fishingSettingsGet?.().then(result=>showFishingSettings(result?.settings)).catch(()=>{});
+async function loadFishingSettings(){
+ if(!fishingSaveStatus)return;
+ fishingSaveStatus.textContent='Загружаем настройки…';
+ try{
+  if(typeof window.cgamer?.fishingSettingsGet!=='function')throw new Error('Модуль настроек рыбалки недоступен.');
+  const result=await window.cgamer.fishingSettingsGet();
+  if(!result?.ok||!result.settings)throw new Error(result?.message||'Приложение не вернуло настройки рыбалки.');
+  showFishingSettings(result.settings);
+  fishingSaveStatus.textContent='Настройки загружены.';
+ }catch(error){
+  fishingSaveStatus.textContent=error?.message||'Не удалось загрузить настройки рыбалки.';
+ }
+}
+loadFishingSettings();
 fishingSettingsForm?.addEventListener('submit',async event=>{
  event.preventDefault();
  const values=Object.fromEntries(new FormData(fishingSettingsForm).entries());
