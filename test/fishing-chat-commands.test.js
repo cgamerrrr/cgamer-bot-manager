@@ -57,8 +57,8 @@ test('fish dex hides undiscovered fish details and bounds chat output', () => {
 test('fish leaderboard reads fishing-store snapshot', () => {
   const { replies, commands } = fixture();
   commands.fishTopCommand();
-  assert.match(replies[0], /Viewer \\[twitch\\] — 22 оч./);
-  assert.match(replies[0], /Viewer \\[goodgame\\] — 7 оч./);
+  assert.match(replies[0], /Viewer \[twitch\] — 22 оч./);
+  assert.match(replies[0], /Viewer \[goodgame\] — 7 оч./);
 });
 
 test('recent fishing catches show platform and newest entries within chat limit', () => {
