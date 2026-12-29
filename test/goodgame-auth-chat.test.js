@@ -78,3 +78,24 @@ test('GoodGame rejects incomplete authenticated credentials and keeps guest send
  assert.equal(sent.some(frame=>frame.type==='send_message'),false);
  manager.stop();
 });
+
+test('GoodGame authenticated channel instances keep credentials and disconnects independent',()=>{
+ const first=harness(),second=harness();
+ assert.equal(first.manager.start({channelId:'42',auth:{userId:'111',token:'first-account-token'}}).ok,true);
+ assert.equal(second.manager.start({channelId:'84',auth:{userId:'222',token:'second-account-token'}}).ok,true);
+ const firstSocket=first.handlers.socket,secondSocket=second.handlers.socket;
+ firstSocket.readyState=1;firstSocket.emit('open');
+ secondSocket.readyState=1;secondSocket.emit('open');
+ assert.ok(first.sent.some(frame=>frame.type==='auth'&&frame.data.user_id==='111'));
+ assert.ok(second.sent.some(frame=>frame.type==='auth'&&frame.data.user_id==='222'));
+ firstSocket.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'111'}})});
+ secondSocket.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'222'}})});
+ firstSocket.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
+ secondSocket.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'84'}})});
+ first.manager.stop();
+ assert.equal(first.manager.snapshot().status,'stopped');
+ assert.equal(second.manager.snapshot().status,'receiving');
+ assert.equal(second.manager.send('still connected').ok,true);
+ assert.ok(second.sent.some(frame=>frame.type==='send_message'&&frame.data.text==='still connected'));
+ second.manager.stop();
+});
