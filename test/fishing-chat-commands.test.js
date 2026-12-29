@@ -45,7 +45,8 @@ test('fish dex marks discovered and unknown fish and bounds chat output', () => 
   const { replies, commands } = fixture();
   commands.fishDexCommand();
   assert.match(replies[0], /🐟 Окунь/);
-  assert.match(replies[0], /❔ Лунная рыба/);
+  assert.match(replies[0], /❔ Неизвестная рыба/);
+  assert.doesNotMatch(replies[0], /Лунная рыба/);
   assert.ok(replies[0].length <= 450);
 });
 
