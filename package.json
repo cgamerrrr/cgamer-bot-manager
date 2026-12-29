@@ -90,7 +90,8 @@
       "chat-translation-commands.js",
       "twitch-chat-adapter.js",
       "diagnostic-github.js",
-      "fishing-settings.js"
+      "fishing-settings.js",
+      "fishing-queue-store.js"
     ],
     "win": {
       "target": [
