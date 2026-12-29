@@ -1,0 +1,56 @@
+'use strict';
+
+const PLATFORMS = new Set(['twitch', 'goodgame', 'youtube', 'kick', 'vk']);
+const clean = (value, max = 32) => String(value ?? '').replace(/[<>\\u0000-\\u001f\\r\\n]/g, '').trim().slice(0, max);
+const number = value => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
+
+function createFishingChatCommands({ getStats = () => null, say = () => {} } = {}) {
+  function statsFor(username, platform = 'twitch') {
+    const stats = typeof getStats === 'function' ? getStats() : null;
+    const source = stats && typeof stats === 'object' ? stats : {};
+    const safePlatform = PLATFORMS.has(String(platform).toLowerCase()) ? String(platform).toLowerCase() : 'twitch';
+    const player = (Array.isArray(source.leaderboard) ? source.leaderboard : []).find(item =>
+      String(item?.username || '').toLocaleLowerCase('ru-RU') === clean(username, 24).toLocaleLowerCase('ru-RU') &&
+      String(item?.platform || 'twitch').toLowerCase() === safePlatform
+    );
+    return { source, player };
+  }
+
+  function fishStatsCommand(username, platform) {
+    const { player } = statsFor(username, platform);
+    if (!player) {
+      say(`🎣 @${clean(username, 24)}, у тебя пока нет улова. Напиши !рыбалка, чтобы начать!`);
+      return;
+    }
+    const collection = Object.entries(player.fish || {}).filter(([, count]) => number(count) > 0)
+      .sort((a, b) => number(b[1]) - number(a[1])).slice(0, 3)
+      .map(([name, count]) => `${clean(name, 22)} ×${number(count)}`);
+    const achievements = Array.isArray(player.achievements) ? player.achievements.slice(0, 2).map(v => clean(v, 24)) : [];
+    const line = `🎣 @${clean(username, 24)}: ${number(player.catches)} уловов · ${number(player.points)} очков · редких ${number(player.rareCatches)}`;
+    say([line, collection.length ? 'Коллекция: ' + collection.join(', ') : '', achievements.length ? 'Достижения: ' + achievements.join(', ') : ''].filter(Boolean).join(' | ').slice(0, 450));
+  }
+
+  function fishDexCommand() {
+    const { source } = statsFor('', 'twitch');
+    const dex = Array.isArray(source.fishDex) ? source.fishDex : [];
+    if (!dex.length) { say('📖 Каталог рыб пока пуст.'); return; }
+    const entries = dex.slice(0, 8).map(item =>
+      `${item.discovered ? item.emoji || '🐟' : '❔'} ${clean(item.name, 24)} — ${clean(item.rarity, 16)}, ${number(item.points)} оч.${item.discovered ? '' : ' (не поймана)'}`
+    );
+    say(`📖 КАТАЛОГ РЫБ · ${number(source.totalCatches)} уловов: ${entries.join(' | ')}`.slice(0, 450));
+  }
+
+  function fishTopCommand() {
+    const { source } = statsFor('', 'twitch');
+    const rows = Array.isArray(source.leaderboard) ? source.leaderboard.slice(0, 5) : [];
+    if (!rows.length) { say('🏆 Пока нет рыбаков в рейтинге.'); return; }
+    const entries = rows.map((item, index) =>
+      `${index + 1}. ${clean(item.username, 20)} [${clean(item.platform, 10)}] — ${number(item.points)} оч. / ${number(item.catches)} ул.`
+    );
+    say('🎣 ТОП РЫБАКОВ: ' + entries.join(' | ').slice(0, 420));
+  }
+
+  return Object.freeze({ fishStatsCommand, fishDexCommand, fishTopCommand });
+}
+
+module.exports = { createFishingChatCommands };
