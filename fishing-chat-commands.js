@@ -9,7 +9,7 @@ function createFishingChatCommands({ getStats = () => null, say = () => {} } = {
     const stats = typeof getStats === 'function' ? getStats() : null;
     const source = stats && typeof stats === 'object' ? stats : {};
     const safePlatform = PLATFORMS.has(String(platform).toLowerCase()) ? String(platform).toLowerCase() : 'twitch';
-    const player = (Array.isArray(source.leaderboard) ? source.leaderboard : []).find(item =>
+    const player = (Array.isArray(source.players) ? source.players : Array.isArray(source.leaderboard) ? source.leaderboard : []).find(item =>
       String(item?.username || '').toLocaleLowerCase('ru-RU') === clean(username, 24).toLocaleLowerCase('ru-RU') &&
       String(item?.platform || 'twitch').toLowerCase() === safePlatform
     );
