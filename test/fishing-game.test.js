@@ -124,3 +124,12 @@ test('overlay accepts the demo-cast IPC event emitted by the test button',()=>{
  const source=fs.readFileSync(require.resolve('../fishing-game/overlay.js'),'utf8');
  assert.match(source,/cgamer-fishing-demo-cast[^;]*cast\(event\.data\.name\)/);
 });
+
+test('overlay keeps the same player and catch identity when catch persistence fails',()=>{
+ const fs=require('node:fs');
+ const source=fs.readFileSync(require.resolve('../fishing-game/overlay.js'),'utf8');
+ assert.match(source,/currentCatchEventId\|\|/);
+ assert.match(source,/currentCatchFish\|\|\(currentCatchFish=game\.chooseFish/);
+ assert.match(source,/else\{resolvingPlayer=null;active=true;biteWindowOpen=true;/);
+ assert.match(source,/if\(result\.duplicate===true\).*return true;/);
+});
