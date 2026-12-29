@@ -2,7 +2,7 @@
 
 const PLATFORMS = new Set(['twitch', 'goodgame', 'youtube', 'kick', 'vk']);
 const PLATFORM_LABELS = Object.freeze({ twitch: 'Twitch', goodgame: 'GoodGame', youtube: 'YouTube', kick: 'Kick', vk: 'VK' });
-const clean = (value, max = 32) => String(value ?? '').replace(/[<>\\u0000-\\u001f\\r\\n]/g, '').trim().slice(0, max);
+const clean = (value, max = 32) => String(value ?? '').replace(/[<>\x00-\x1f]/g, '').trim().slice(0, max);
 const number = value => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
 
 function createFishingChatCommands({ getStats = () => null, say = () => {} } = {}) {
