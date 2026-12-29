@@ -19,21 +19,28 @@ function normalizeQueue(value){
  return result;
 }
 function clone(queue){return queue.map(item=>({...item}));}
-function createFishingQueueStore({file,write=atomicJson}={}){
+function createFishingQueueStore({file,write=atomicJson,now=Date.now}={}){
  if(!file)throw new TypeError('A fishing queue data file is required.');
- let queue=[];
+ let queue=[],writeBlocked=false;
+ function preserveRecoveryCopy(){
+  if(!fs.existsSync(file))return true;
+  const stamp=String(now());let target=file+'.recovery-'+stamp,suffix=0;
+  while(fs.existsSync(target))target=file+'.recovery-'+stamp+'-'+(++suffix);
+  try{fs.copyFileSync(file,target,{flag:'wx'});return true;}catch{return false;}
+ }
  function load(){
   try{
    if(!fs.existsSync(file))return [];
    if(fs.statSync(file).size>256*1024)throw Error('Queue file is too large.');
    const saved=JSON.parse(fs.readFileSync(file,'utf8'));
-   if(saved?.format!=='cgamer-fishing-queue'||saved.schema!==1||!Array.isArray(saved.queue))return [];
+   if(saved?.format!=='cgamer-fishing-queue'||saved.schema!==1||!Array.isArray(saved.queue))throw Error('Unsupported queue format.');
    queue=normalizeQueue(saved.queue);
-  }catch{queue=[];}
+  }catch{if(fs.existsSync(file))writeBlocked=!preserveRecoveryCopy();queue=[];}
   return clone(queue);
  }
  function save(value){
   queue=normalizeQueue(value);
+  if(writeBlocked)return {ok:false,queue:clone(queue)};
   try{write(file,{format:'cgamer-fishing-queue',schema:1,queue:clone(queue)});return {ok:true,queue:clone(queue)};}
   catch{return {ok:false,queue:clone(queue)};}
  }
