@@ -12,7 +12,7 @@ test('resolves all command aliases to stable handler keys', () => {
 test('command registry and alias lists are immutable and unique', () => {
   const definitions = listChatCommands();
   const aliases = definitions.flatMap(item => item.aliases);
-  assert.equal(definitions.length, 27);
+  assert.equal(definitions.length, 29);
   assert.equal(new Set(aliases).size, aliases.length);
   assert.equal(Object.isFrozen(definitions), true);
   assert.equal(Object.isFrozen(definitions[0].aliases), true);
