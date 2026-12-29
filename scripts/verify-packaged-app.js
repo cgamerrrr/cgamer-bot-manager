@@ -11,8 +11,9 @@ assert.ok(fs.existsSync(asarPath), `Packaged app.asar was not created: ${asarPat
 
 const archive = fs.readFileSync(asarPath);
 assert.ok(archive.length >= 8, 'app.asar header is truncated');
+const pickleSize = archive.readUInt32LE(0);
 const headerStringSize = archive.readUInt32LE(4);
-assert.ok(headerStringSize > 0 && 8 + headerStringSize <= archive.length, 'app.asar header length is invalid');
+assert.ok(pickleSize >= 8 && headerStringSize > 0 && 8 + headerStringSize <= archive.length, 'app.asar header length is invalid');
 const header = JSON.parse(archive.subarray(8, 8 + headerStringSize).toString('utf8'));
 
 function hasFile(relativePath) {
