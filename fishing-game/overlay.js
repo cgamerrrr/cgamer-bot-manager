@@ -88,7 +88,7 @@ function addFromChat(message){
  const text=String(message.text||'').trim();
  const command=text.split(/\s+/,1)[0].toLocaleLowerCase('ru-RU');
  if(game.isHookCommand(command)){if(tryHook(message))return;return;}
- if(settings.enableChatCommands===false||![settings.command.toLocaleLowerCase('ru-RU'),'!fish','!cast'].includes(command))return;
+ if(settings.enableChatCommands===false||!(command===settings.command.toLocaleLowerCase('ru-RU')||game.isFishingCommand(command)))return;
  const name=String(message.username||message.displayName||'Зритель');
  if(cast(name,String(message.platform||'twitch').toLowerCase()))statusEl.textContent=name+' присоединился к рыбалке';
 }
