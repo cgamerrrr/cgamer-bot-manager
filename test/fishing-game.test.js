@@ -118,3 +118,9 @@ test('join cooldown tracker expires entries and stays bounded under unique viewe
  assert.equal(cooldown.size,1);
  cooldown.clear();assert.equal(cooldown.size,0);
 });
+
+test('overlay accepts the demo-cast IPC event emitted by the test button',()=>{
+ const fs=require('node:fs');
+ const source=fs.readFileSync(require.resolve('../fishing-game/overlay.js'),'utf8');
+ assert.match(source,/cgamer-fishing-demo-cast[^;]*cast\(event\.data\.name\)/);
+});
