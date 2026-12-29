@@ -7,12 +7,14 @@ const { resolveChatCommand } = require('../chat-command-registry');
 
 function fixture() {
   const replies = [];
+  const leaderboard = [
+    { username: 'Viewer', platform: 'twitch', catches: 10, points: 22, rareCatches: 3, fish: { 'Щука': 2, 'Окунь': 4 }, achievements: ['Первый улов'] },
+    { username: 'Viewer', platform: 'goodgame', catches: 4, points: 7, rareCatches: 1, fish: { 'Карась': 4 }, achievements: [] }
+  ];
   const stats = {
     totalCatches: 14,
-    leaderboard: [
-      { username: 'Viewer', platform: 'twitch', catches: 10, points: 22, rareCatches: 3, fish: { 'Щука': 2, 'Окунь': 4 }, achievements: ['Первый улов'] },
-      { username: 'Viewer', platform: 'goodgame', catches: 4, points: 7, rareCatches: 1, fish: { 'Карась': 4 }, achievements: [] }
-    ],
+    leaderboard,
+    players: leaderboard,
     fishDex: [
       { name: 'Окунь', emoji: '🐟', rarity: 'Обычная', points: 1, discovered: true },
       { name: 'Лунная рыба', emoji: '🌟', rarity: 'Легендарная', points: 15, discovered: false }
