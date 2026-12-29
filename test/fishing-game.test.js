@@ -48,7 +48,13 @@ test('fishing settings are normalized and bounded',()=>{
   customFish:[]
  });
 });
-test('legacy default !рыбалка setting migrates to the separate viewer queue command',()=>{\n const {normalizeFishingSettings}=require('../fishing-settings');\n assert.equal(normalizeFishingSettings({command:'!рыбалка'}).command,'!рыба');\n assert.equal(normalizeFishingSettings({}).command,'!рыба');\n});\n\ntest('fishing reward matching uses configured keywords',()=>{
+test('legacy default !рыбалка setting migrates to the separate viewer queue command',()=>{
+ const {normalizeFishingSettings}=require('../fishing-settings');
+ assert.equal(normalizeFishingSettings({command:'!рыбалка'}).command,'!рыба');
+ assert.equal(normalizeFishingSettings({}).command,'!рыба');
+});
+
+test('fishing reward matching uses configured keywords',()=>{
  const {isFishingReward}=require('../fishing-settings');
  assert.equal(isFishingReward('рыбка',{rewardKeywords:'рыбка, cast'}),true);
  assert.equal(isFishingReward('Большое спасибо',{rewardKeywords:'рыбалка, cast'}),false);
