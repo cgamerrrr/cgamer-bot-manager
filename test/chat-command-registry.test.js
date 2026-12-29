@@ -17,3 +17,8 @@ test('command registry and alias lists are immutable and unique', () => {
   assert.equal(Object.isFrozen(definitions), true);
   assert.equal(Object.isFrozen(definitions[0].aliases), true);
 });
+
+test('!рыба is reserved for the live fishing overlay, not the legacy coin-fishing command', () => {
+  assert.equal(resolveChatCommand('!рыба'), null);
+  assert.equal(resolveChatCommand('!рыбалка'), 'fish');
+});
