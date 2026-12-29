@@ -866,6 +866,7 @@ function syncProviderFields(){const p=$('translationProvider').value;$('libreFie
 $('translationProvider').onchange=syncProviderFields;
 $('restartBtn').onclick=async()=>{try{toast((await window.cgamer.stop()).message);for(let i=0;i<60&&currentStatus.running;i++)await new Promise(r=>setTimeout(r,100));if(currentStatus.running)return toast('Бот ещё завершает работу.');toast((await window.cgamer.start()).message);}catch{toast('Ошибка перезапуска.');}};
 $('startBtn').addEventListener('click',async()=>{try{const r=await window.cgamer.start();toast(r.message);}catch{toast('Не удалось запустить бота.');}});$('stopBtn').addEventListener('click',async()=>{try{const r=await window.cgamer.stop();toast(r.message);}catch{toast('Не удалось остановить бота.');}});
+let restartTwitchAfterSave=false;
 $('saveSettings').addEventListener('click', async () => {
   const btn = $('saveSettings');
   if(saving||quickBusy||!ready)return;
@@ -887,8 +888,10 @@ $('saveSettings').addEventListener('click', async () => {
     startMinimized: $('startMinimized').checked,
     translationEnabled: $('translationEnabled').checked, translationTarget: $('translationTarget').value
   };
+  let twitchSettingsSaved = false;
   try {
     const r = await window.cgamer.saveSettings(input);
+    twitchSettingsSaved = !!r.ok;
     $('saveMessage').textContent = r.message;
     if (r.ok) {
       $('oauth').value = ''; $('providerKey').value='';
@@ -898,12 +901,29 @@ $('saveSettings').addEventListener('click', async () => {
       syncQuick(input);
       savedTranslation = { translationEnabled: input.translationEnabled, translationTarget: input.translationTarget };
       updateTranslationSummary();
+      if(restartTwitchAfterSave){
+        if(r.restartRequired&&currentStatus.running){
+          $('saveMessage').textContent='Настройки сохранены. Останавливаю старое подключение Twitch…';
+          const stopped=await window.cgamer.stop();
+          if(!stopped.ok)throw new Error(stopped.message||'Не удалось остановить бота.');
+          for(let i=0;i<100&&currentStatus.running;i++)await new Promise(resolve=>setTimeout(resolve,100));
+          if(currentStatus.running)throw new Error('Бот ещё завершает работу. Повтори перезапуск.');
+          $('saveMessage').textContent='Запускаю бота в канале '+$('twitchChannel').value.trim()+'…';
+          const started=await window.cgamer.start();
+          if(!started.ok)throw new Error(started.message||'Не удалось запустить бота.');
+          $('saveMessage').textContent='✓ Настройки применены. Бот запускается в канале '+$('twitchChannel').value.trim()+'.';
+        }else if(r.restartRequired){
+          $('saveMessage').textContent='✓ Настройки сохранены. Бот остановлен — нажми «Запустить», чтобы подключиться к каналу '+$('twitchChannel').value.trim()+'.';
+        }else{
+          $('saveMessage').textContent='✓ Настройки Twitch сохранены. Перезапуск не требуется.';
+        }
+      }
     }
-    toast(r.message);
-  } catch { toast('Не удалось сохранить настройки.'); }
-  finally { saving=false;lockQuick(); }
+    toast($('saveMessage').textContent||r.message);
+  } catch(e) { if(restartTwitchAfterSave&&twitchSettingsSaved)$('saveMessage').textContent='Настройки сохранены, но перезапуск не завершён: '+(e?.message||'проверь состояние бота.');toast(e?.message||'Не удалось сохранить настройки.'); }
+  finally { restartTwitchAfterSave=false;saving=false;lockQuick(); }
 });
-$('saveTwitchSetup').addEventListener('click',()=>{ $('saveMessage').textContent='Сохраняем параметры Twitch…'; $('saveSettings').click(); });
+$('saveTwitchSetup').addEventListener('click',()=>{ if(saving||!ready)return;restartTwitchAfterSave=true;$('saveMessage').textContent='Сохраняем параметры Twitch…';$('saveSettings').click(); });
 let configProfiles=[];
 function renderConfigProfiles(value){
  const payload=Array.isArray(value)?{profiles:value}:value||{};
