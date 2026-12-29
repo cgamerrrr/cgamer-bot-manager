@@ -2,7 +2,7 @@
 const canvas=document.getElementById('water'),ctx=canvas.getContext('2d');\nconst game=window.CGamerFishingEngine;
 const queueEl=document.getElementById('queue'),statusEl=document.getElementById('status'),countEl=document.getElementById('caughtCount'),queueCount=document.getElementById('queueCount'),toast=document.getElementById('catchToast'),bobber=document.getElementById('bobber');
 let width=0,height=0,tick=0,caught=0,queue=[],active=false,weatherIndex=0,castTimers=[],advanceTimer=null,queueId=0,queueRestored=false,currentCatchEventId=null,currentCatchFish=null;
-let settings={bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыбалка',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},fishCatalog:{}};
+let settings={bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыба',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},fishCatalog:{}};
 const joinCooldown=game.createCooldownTracker({limit:5000});
 const weather=['☀ ЯСНО','☁ ОБЛАЧНО','🌧 ДОЖДЬ','🌙 ВЕЧЕР'];
 const fish=[{name:'Окунь',emoji:'🐟',rarity:'Обычная',weight:1},{name:'Карась',emoji:'🐠',rarity:'Обычная',weight:1},{name:'Щука',emoji:'🐡',rarity:'Редкая',weight:3},{name:'Золотой карп',emoji:'🐠',rarity:'Эпическая',weight:7},{name:'Лунная рыба',emoji:'🌟',rarity:'Легендарная',weight:15}];
