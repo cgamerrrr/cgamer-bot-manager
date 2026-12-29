@@ -1,6 +1,6 @@
 'use strict';
 
-const PLATFORMS=Object.freeze(['twitch','youtube','goodgame','kick']);
+const PLATFORMS=Object.freeze(['twitch','youtube','goodgame','kick','vk']);
 const MAX_USERNAME=70,MAX_TEXT=500,MAX_CHANNEL=100;
 
 function clean(value,max){

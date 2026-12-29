@@ -223,3 +223,11 @@ test('reports the HTTP status when Twitch rejects the WebSocket upgrade', async 
   assert.match(errors[0], /HTTP 403 Forbidden/);
   client.stop();
 });
+
+test('maps channel point redemption events for the fishing overlay',()=>{
+ const event=mapNotification('channel.channel_points_custom_reward_redemption.add',{
+  broadcaster_user_login:'MyChannel',user_login:'Viewer',id:'redeem-1',reward:{id:'reward-1',title:'Рыбалка',cost:250},user_input:'удачи',redeemed_at:'2026-12-28T12:00:00Z'
+ });
+ assert.deepEqual(event,{type:'twitch.channel-points-redemption',payload:{channel:'mychannel',username:'viewer',redemptionId:'redeem-1',rewardId:'reward-1',rewardTitle:'Рыбалка',rewardCost:250,userInput:'удачи',redeemedAt:'2026-12-28T12:00:00Z'}});
+ assert.ok(SUBSCRIPTIONS.some(item=>item.type==='channel.channel_points_custom_reward_redemption.add'&&item.scope==='channel:read:redemptions'));
+});

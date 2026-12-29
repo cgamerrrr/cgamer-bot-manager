@@ -20,6 +20,9 @@ const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
 const { createDiagnosticGitHub } = require('./diagnostic-github');
 const { normalizeTwitchEvent } = require('./twitch-events');
+const { createFishingStore } = require('./fishing-store');
+const { createFishingQueueStore } = require('./fishing-queue-store');
+const { normalizeFishingSettings, isFishingReward } = require('./fishing-settings');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
 const { createChannelRegistry } = require('./channel-registry');
@@ -40,6 +43,9 @@ const diagnosticScreenshotPaths = [];
 let lastDiagnosticLayoutPath = null;
 let lastDiagnosticReportPath = null, lastDiagnosticJsonPath = null;
 let win = null;
+let fishingWindow = null;
+let pendingFishingEvents = [];
+let fishingQueueSnapshot = [];
 let tray = null;
 let bot = null;
 let restartTimer = null;
@@ -89,6 +95,14 @@ const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
+const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
+const fishingQueueStore=createFishingQueueStore({file:path.join(dataDir,'fishing-queue.json')});
+fishingQueueSnapshot=fishingQueueStore.load();
+let fishingQueueWriteWarned=false;
+const fishingSettingsPath=path.join(dataDir,'fishing-settings.json');
+let fishingSettings=(()=>{try{return normalizeFishingSettings(readJson(fishingSettingsPath));}catch{return normalizeFishingSettings();}})();
+fishingStore.setFishCatalog(fishingSettings.fishCatalog);
+try{atomicJson(fishingSettingsPath,fishingSettings);}catch{log('warn','Не удалось сохранить настройки рыбалки по умолчанию.');}
 const diagnosticGitHub = createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal: url => shell.openExternal(url) });
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
@@ -108,6 +122,7 @@ function publishChat(platform,row){
  const safe=unifiedChat.add({...entry,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)});if(!safe)return;
  chatId=safe.id;chatBuffer=unifiedChat.list();
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
+ if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-chat',safe);
  emitManagerEvent('chat.message',safe);
 }
 function failPendingTwitchPlatformSends(){
@@ -361,7 +376,7 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
          .catch(()=>{if(child===bot&&child.connected)child.send({type:'platform-chat-send-result',requestId,ok:false},()=>{});});
         return;
        }
-      if(message?.type==='twitch-event'){const event=normalizeTwitchEvent(message.event?.type,message.event?.payload);if(event){try{const totals=recordTwitchEvent(path.join(dataDir,'stream-statistics.json'),event);if(totals)emitManagerEvent('twitch.analytics.updated',totals);}catch{log('warn','Не удалось сохранить статистику событий Twitch.');}emitManagerEvent(event.type,event.payload);}return;}
+      if(message?.type==='twitch-event'){const event=normalizeTwitchEvent(message.event?.type,message.event?.payload);if(event){try{const totals=recordTwitchEvent(path.join(dataDir,'stream-statistics.json'),event);if(totals)emitManagerEvent('twitch.analytics.updated',totals);}catch{log('warn','Не удалось сохранить статистику событий Twitch.');}emitManagerEvent(event.type,event.payload);dispatchFishingEvent(event);}return;}
       if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;try{recordMetricSample(path.join(dataDir,'stream-statistics.json'),metrics,lastMetricSample||{});lastMetricSample={...metrics};}catch{log('warn','Не удалось сохранить дневную статистику.');}sendMetrics();return;}
       if(message?.type==='eventsub-status'){eventSubStatus=['ready','connecting','error','stopped'].includes(message.status)?message.status:'connecting';publishPlatforms();return;}
       if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
@@ -427,11 +442,34 @@ function sendStatus() { if (win && !win.isDestroyed()) win.webContents.send('bot
 function createWindow() {
   win = new BrowserWindow({ width: 1180, height: 780, minWidth: 920, minHeight: 640, show: false, backgroundColor: '#0b1020', title: 'CGamer Bot Manager', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('did-finish-load',()=>win.webContents.send('fishing-queue-updated',fishingQueueSnapshot));
   win.webContents.on('did-finish-load',()=>win.webContents.setZoomFactor(settings.zoom/100));
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',e=>e.preventDefault());
   win.once('ready-to-show', () => { if (!settings.startMinimized && !process.argv.includes('--start-minimized')) win.show(); });
   win.on('close', e => { if (!quitting && settings.closeToTray) { e.preventDefault(); win.hide(); } else if(!quitting){e.preventDefault();app.quit();} });
+}
+function openFishingOverlay(){
+ if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.show();fishingWindow.focus();return {ok:true};}
+ fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,title:'CGamer Fishing Overlay',transparent:true,backgroundColor:'#00000000',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ fishingWindow.loadFile(path.join(__dirname,'fishing-game','overlay.html'));
+ fishingWindow.webContents.on('did-finish-load',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);fishingWindow.webContents.send('fishing-queue-restore',fishingQueueSnapshot);}const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
+ fishingWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ fishingWindow.once('ready-to-show',()=>fishingWindow?.show());
+ fishingWindow.on('closed',()=>{fishingWindow=null;});
+ return {ok:true};
+}
+function dispatchFishingEvent(event){
+ const payload=event?.payload||{};
+ let username='';
+ if(event?.type==='twitch.channel-points-redemption'&&isFishingReward(payload.rewardTitle,fishingSettings))username=payload.username;
+ else if(event?.type==='twitch.cheer'&&Number(payload.bits)>=fishingSettings.bitsMinimum)username=payload.username;
+ else if(['twitch.subscription','twitch.resubscription','twitch.subscription.gift','twitch.subscription.gift-bomb'].includes(event?.type))username=payload.recipient||payload.username;
+ if(!username)return;
+ const fishingEvent={...event,payload:{...payload,username:String(username).slice(0,24)}};
+ if(!fishingWindow||fishingWindow.isDestroyed()){pendingFishingEvents.push(fishingEvent);pendingFishingEvents=pendingFishingEvents.slice(-20);openFishingOverlay();return;}
+ if(fishingWindow.webContents.isLoading()){pendingFishingEvents.push(fishingEvent);pendingFishingEvents=pendingFishingEvents.slice(-20);return;}
+ fishingWindow.webContents.send('fishing-event',fishingEvent);
 }
 function createTray() {
   const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJUlEQVQ4T2NkoBAwUqifgXH///8ZGBgY/jMwMDAwMDAwGg0MAAB0GgQBGZ8D2QAAAABJRU5ErkJggg==');
@@ -476,6 +514,14 @@ const updates = createUpdateController({
 function safeHandle(channel,handler){
  ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
 }
+safeHandle('fishing-overlay-open',()=>openFishingOverlay());
+safeHandle('fishing-queue-action',(_event,action)=>{const valid=action==='skip-current'||action==='clear-queue'||(action&&typeof action==='object'&&action.type==='remove'&&typeof action.id==='string'&&/^fish-\d{1,12}$/.test(action.id));if(!valid)return {ok:false,message:'Неизвестная команда очереди.'};if(!fishingWindow||fishingWindow.isDestroyed())return {ok:false,message:'Игровой оверлей не открыт.'};fishingWindow.webContents.send('fishing-queue-action',action);return {ok:true};});
+ipcMain.on('fishing-queue-update',(event,queue)=>{if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents)return;if(!Array.isArray(queue))return;const saved=fishingQueueStore.save(queue);fishingQueueSnapshot=saved.queue;if(!saved.ok&&!fishingQueueWriteWarned){fishingQueueWriteWarned=true;log('warn','Не удалось сохранить очередь рыбалки. Текущая очередь останется доступна до закрытия приложения.');}else if(saved.ok)fishingQueueWriteWarned=false;if(win&&!win.isDestroyed())win.webContents.send('fishing-queue-updated',fishingQueueSnapshot);});
+safeHandle('fishing-demo-cast',async(_event,name)=>{openFishingOverlay();const label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);await new Promise(resolve=>setTimeout(resolve,900));if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-demo-cast',label);return {ok:true};});
+safeHandle('fishing-catch-record',(_event,payload)=>{const result=fishingStore.recordCatch(payload||{});if(result.ok&&!result.duplicate&&win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);return result;});
+safeHandle('fishing-stats-get',()=>({ok:true,stats:fishingStore.getStats()}));
+safeHandle('fishing-settings-get',()=>({ok:true,settings:{...fishingSettings}}));
+safeHandle('fishing-settings-save',(_event,input)=>{const next=normalizeFishingSettings(input);atomicJson(fishingSettingsPath,next);fishingSettings=next;fishingStore.setFishCatalog(fishingSettings.fishCatalog);if(win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',fishingStore.getStats());if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);return {ok:true,settings:{...fishingSettings}};});
 function readBuildInfo(){
  try{
   const info=JSON.parse(fs.readFileSync(path.join(__dirname,'build-info.json'),'utf8'));
@@ -767,7 +813,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
  if(deviceAuthBusy)return {ok:false,message:'Авторизация Twitch уже выполняется.'};
  deviceAuthBusy=true;
  try{
-  const scopes='channel:read:subscriptions bits:read moderator:read:followers';
+  const scopes='channel:read:subscriptions bits:read moderator:read:followers channel:read:redemptions';
   const device=await axios.post('https://id.twitch.tv/oauth2/device',new URLSearchParams({client_id:TWITCH_CLIENT_ID,scopes}),{timeout:15000,maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
   const d=device.data||{};if(!d.device_code||!d.user_code||!d.verification_uri)throw new Error('Twitch не вернул код устройства.');
   await shell.openExternal(d.verification_uri);

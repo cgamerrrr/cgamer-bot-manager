@@ -7,10 +7,13 @@ test('unified chat normalizes supported platform messages and preserves source t
  const time='2026-12-25T12:34:56.000Z';
  const entry=normalizeUnifiedMessage({platform:'goodgame',username:' viewer\nname ',text:' hello ',channel:'42',time});
  assert.equal(entry.platform,'goodgame');
+ const vk=normalizeUnifiedMessage({platform:'vk',username:'vk-viewer',text:'Привет из VK Видео Live'});
+ assert.equal(vk.platform,'vk');
+ assert.equal(vk.text,'Привет из VK Видео Live');
+ assert.equal(normalizeUnifiedMessage({platform:'unsupported',username:'x',text:'y'}),null);
  assert.equal(entry.username,'viewer name');
  assert.equal(entry.text,'hello');
  assert.equal(entry.time,time);
- assert.equal(normalizeUnifiedMessage({platform:'unsupported',username:'x',text:'y'}),null);
  assert.equal(normalizeUnifiedMessage({platform:'twitch',username:' ',text:'y'}),null);
 });
 

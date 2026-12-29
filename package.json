@@ -42,6 +42,8 @@
       "translation-config.js",
       "update-controller.js",
       "renderer/**/*",
+      "fishing-game/**/*",
+      "fishing-store.js",
       "dist/bot.bundle.cjs",
       "package.json",
       "build-info.json",
@@ -87,7 +89,8 @@
       "chat-utility-commands.js",
       "chat-translation-commands.js",
       "twitch-chat-adapter.js",
-      "diagnostic-github.js"
+      "diagnostic-github.js",
+      "fishing-settings.js"
     ],
     "win": {
       "target": [

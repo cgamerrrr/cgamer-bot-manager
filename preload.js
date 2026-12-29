@@ -1,6 +1,21 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
+  openFishingOverlay: ()=>ipcRenderer.invoke('fishing-overlay-open'),
+  fishingDemoCast: name=>ipcRenderer.invoke('fishing-demo-cast',name),
+  fishingQueueAction: action=>ipcRenderer.invoke('fishing-queue-action',action),
+  fishingQueueUpdate: queue=>ipcRenderer.send('fishing-queue-update',queue),
+  onFishingQueueUpdated: cb=>ipcRenderer.on('fishing-queue-updated',(_e,v)=>cb(v)),
+  onFishingQueueRestore: cb=>ipcRenderer.on('fishing-queue-restore',(_e,v)=>cb(v)),
+  onFishingQueueAction: cb=>ipcRenderer.on('fishing-queue-action',(_e,v)=>cb(v)),
+  onFishingChat: cb=>ipcRenderer.on('fishing-chat',(_e,v)=>cb(v)),
+  onFishingEvent: cb=>ipcRenderer.on('fishing-event',(_e,v)=>cb(v)),
+  fishingRecordCatch: payload=>ipcRenderer.invoke('fishing-catch-record',payload),
+  fishingStatsGet: ()=>ipcRenderer.invoke('fishing-stats-get'),
+  fishingSettingsGet: ()=>ipcRenderer.invoke('fishing-settings-get'),
+  fishingSettingsSave: value=>ipcRenderer.invoke('fishing-settings-save',value),
+  onFishingSettings: cb=>ipcRenderer.on('fishing-settings-updated',(_e,v)=>cb(v)),
+  onFishingStats: cb=>ipcRenderer.on('fishing-stats-updated',(_e,v)=>cb(v)),
   platformConnect: input=>ipcRenderer.invoke('platform-connect',input),
   channelAdd: input=>ipcRenderer.invoke('channel-add',input),
   channelCredentialSave: input=>ipcRenderer.invoke('channel-credential-save',input),

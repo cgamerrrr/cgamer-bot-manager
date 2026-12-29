@@ -669,9 +669,9 @@ async function connectTwitch(){
  if(!validation.ok)throw Error(validation.message||'Не удалось проверить Twitch OAuth из-за сетевой ошибки.');
  if(isShuttingDown)return;
  if (!eventSubClient && EVENTSUB_OAUTH) {
-  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,EVENTSUB_USERNAME,['channel:read:subscriptions','bits:read','moderator:read:followers']);
+  const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,EVENTSUB_USERNAME,['channel:read:subscriptions','bits:read','moderator:read:followers','channel:read:redemptions']);
   if(eventValidation.ok&&eventValidation.userId){
-   const requiredScopes=['channel:read:subscriptions','bits:read','moderator:read:followers'];
+   const requiredScopes=['channel:read:subscriptions','bits:read','moderator:read:followers','channel:read:redemptions'];
    const missing=requiredScopes.filter(scope=>!eventValidation.scopes?.includes(scope));
    if(!missing.length){
     eventSubClient=createEventSubClient({axios,token:EVENTSUB_OAUTH,clientId:TWITCH_CLIENT_ID,broadcasterId:eventValidation.userId,
