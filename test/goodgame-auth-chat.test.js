@@ -58,7 +58,7 @@ test('GoodGame authenticated chat times out if OAuth authentication is not confi
  const {manager,handlers,timers}=harness();
  assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
  const ws=handlers.socket;ws.readyState=1;ws.emit('open');
- const authTimeout=timers.find(timer=>timer.delay===15000);
+ const authTimeout=timers.filter(timer=>timer.delay===15000).at(-1);
  assert.ok(authTimeout);
  authTimeout.fn();
  assert.equal(ws.closed,true);
