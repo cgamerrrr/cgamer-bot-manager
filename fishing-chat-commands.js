@@ -1,7 +1,8 @@
 'use strict';
 
 const PLATFORMS = new Set(['twitch', 'goodgame', 'youtube', 'kick', 'vk']);
-const clean = (value, max = 32) => String(value ?? '').replace(/[<>\u0000-\u001f\r\n]/g, '').trim().slice(0, max);
+const PLATFORM_LABELS = Object.freeze({ twitch: 'Twitch', goodgame: 'GoodGame', youtube: 'YouTube', kick: 'Kick', vk: 'VK' });
+const clean = (value, max = 32) => String(value ?? '').replace(/[<>\x00-\x1f]/g, '').trim().slice(0, max);
 const number = value => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
 
 function createFishingChatCommands({ getStats = () => null, say = () => {} } = {}) {
@@ -52,7 +53,21 @@ function createFishingChatCommands({ getStats = () => null, say = () => {} } = {
     say('🎣 ТОП РЫБАКОВ: ' + entries.join(' | ').slice(0, 420));
   }
 
-  return Object.freeze({ fishStatsCommand, fishDexCommand, fishTopCommand });
+  function fishRecentCommand() {
+    const { source } = statsFor('', 'twitch');
+    const rows = Array.isArray(source.recentCatches) ? source.recentCatches.slice(0, 5) : [];
+    if (!rows.length) { say('🎣 Пока нет сохранённых уловов.'); return; }
+    const entries = rows.map(item => {
+      const platform = String(item?.platform || 'twitch').toLowerCase();
+      const player = clean(item?.username, 20) || 'Рыбак';
+      const fish = clean(item?.displayName || item?.fishName, 28) || 'Рыба';
+      const rarity = clean(item?.rarity, 16);
+      return `${clean(PLATFORM_LABELS[platform] || 'Чат', 10)}: ${player} — ${clean(item?.emoji, 4)} ${fish}${rarity ? ' (' + rarity + ')' : ''}`;
+    });
+    say('🕒 ПОСЛЕДНИЕ УЛОВЫ: ' + entries.join(' | ').slice(0, 420));
+  }
+
+  return Object.freeze({ fishStatsCommand, fishDexCommand, fishTopCommand, fishRecentCommand });
 }
 
 module.exports = { createFishingChatCommands };
