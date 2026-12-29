@@ -1058,6 +1058,19 @@ function renderPlatformSendTargets(){
 function applyPlatformState(state){
  if(!state)return;platformState=state;renderLinkedChannels(state.channels||[],state.channelCredentials||[]);renderMultiChatStatus();renderDashboardPlatforms();renderPlatformSendTargets();
  const tw=state.twitch||{},kick=state.kick||{},vk=state.vk||{},vkBot=vk.botAccount||{},youtube=state.youtube||{},goodgame=state.goodgame||{};
+ const connectedPlatforms=[
+  !!tw.hasToken,
+  !!kick.hasToken,
+  !!vk.hasToken||!!vkBot.hasToken,
+  !!youtube.hasToken,
+  goodgame.status==='receiving'||(state.channels||[]).some(channel=>channel.platform==='goodgame'&&channel.status==='connected')
+ ].filter(Boolean).length;
+ const connectionCount=$('platformConnectionCount'),connectionSummary=$('platformConnectionSummary');
+ if(connectionCount)connectionCount.textContent=connectedPlatforms+' из 5 платформ подключено';
+ if(connectionSummary){
+  const active=[tw.hasToken?'Twitch':null,kick.hasToken?'Kick':null,(vk.hasToken||vkBot.hasToken)?'VK Play Live':null,youtube.hasToken?'YouTube':null,(goodgame.status==='receiving'||(state.channels||[]).some(channel=>channel.platform==='goodgame'&&channel.status==='connected'))?'GoodGame':null].filter(Boolean);
+  connectionSummary.textContent=active.length?'Активные авторизации и источники чата: '+active.join(', '):'Пока нет активных авторизаций или источников чата.';
+ }
  renderEventSubStatus(state.eventSubStatus||'stopped',state.eventSubUsername||$('eventSubAccountSelect')?.value||'');
  $('twitchAccountStatus').textContent=tw.hasToken?'Сохранённый аккаунт: '+tw.username:'Нет сохранённого токена';
  $('twitchAccountStatus').classList.toggle('connected',!!tw.hasToken);
