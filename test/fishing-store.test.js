@@ -150,3 +150,29 @@ test('normalizes platform names before storing catch identity',()=>{
   assert.equal(store.getStats().leaderboard[0].platform,'goodgame');
  }finally{f.cleanup();}
 });
+
+test('sanitizes malformed persisted player statistics and bounds restored records',()=>{
+ const f=fixture();
+ try{
+  fs.writeFileSync(f.file,JSON.stringify({format:'cgamer-fishing-game',schema:1,players:{'twitch:viewer':{username:'viewer',platform:'twitch',catches:-5,points:'Infinity',rareCatches:999999999999,lastCatchAt:'<bad>',fish:{'Окунь':-3,'Щука':'12'}}},recentCatches:[{username:'viewer',fishName:'Щука',points:-9,platform:'invalid'}],seenEvents:['evt-1','evt-1',42]}));
+  const store=createFishingStore({file:f.file});
+  const stats=store.getStats();
+  assert.equal(stats.totalPlayers,1);
+  assert.equal(stats.totalCatches,0);
+  assert.equal(stats.leaderboard[0].points,0);
+  assert.equal(stats.leaderboard[0].rareCatches,100000000);
+  assert.equal(stats.leaderboard[0].fish['Окунь'],0);
+  assert.equal(stats.leaderboard[0].fish['Щука'],12);
+  assert.equal(stats.recentCatches[0].points,0);
+  assert.equal(stats.recentCatches[0].platform,'twitch');
+ }finally{f.cleanup();}
+});
+test('ignores oversized persisted fishing data safely',()=>{
+ const f=fixture();
+ try{
+  fs.writeFileSync(f.file,' '.repeat(5*1024*1024+1));
+  const store=createFishingStore({file:f.file});
+  assert.equal(store.getStats().totalPlayers,0);
+  assert.equal(store.getStats().totalCatches,0);
+ }finally{f.cleanup();}
+});
