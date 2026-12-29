@@ -44,3 +44,14 @@ test('non-object settings do not disable default triggers',()=>{
  assert.equal(settings.enableChatCommands,true);
  assert.equal(settings.enableGiftSubscriptions,true);
 });
+
+test('rejects prototype-sensitive IDs in custom fish catalog',()=>{
+ const settings=normalizeFishingSettings({customFish:[
+  {id:'__proto__',displayName:'Unsafe A',emoji:'🐟',rarity:'Обычная',points:1},
+  {id:'prototype',displayName:'Unsafe B',emoji:'🐟',rarity:'Обычная',points:1},
+  {id:'constructor',displayName:'Unsafe C',emoji:'🐟',rarity:'Обычная',points:1},
+  {id:'safe_fish',displayName:'Безопасная',emoji:'🐠',rarity:'Редкая',points:4}
+ ]});
+ assert.deepEqual(settings.customFish.map(fish=>fish.id),['safe_fish']);
+ assert.equal(Object.hasOwn(settings.fishCatalog,'__proto__'),false);
+});
