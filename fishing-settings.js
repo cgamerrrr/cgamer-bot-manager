@@ -29,7 +29,7 @@ function normalizeFishingSettings(input={}){
  for(const raw of customFish){
   if(!raw||typeof raw!=='object')continue;
   const id=String(raw.id??'').trim().toLowerCase();
-  if(!/^[a-z0-9_-]{1,24}$/.test(id))continue;
+  if(!/^[a-z0-9_-]{1,24}$/.test(id)||['__proto__','prototype','constructor'].includes(id))continue;
   if(!id||Object.hasOwn(fishCatalog,id)||Object.keys(fishCatalog).length>=55)continue;
   const displayName=cleanText(raw.displayName,32);
   if(!displayName)continue;
