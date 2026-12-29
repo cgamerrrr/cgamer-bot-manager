@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const {sanitizeName,isFishingCommand,chooseFish,createQueue,viewerIdentityKey}=require('../fishing-game/game-engine');
 test('fishing commands are recognized without matching longer words',()=>{
  assert.equal(isFishingCommand('!рыбалка'),true);
+ assert.equal(isFishingCommand('!рыба'),true);
  assert.equal(isFishingCommand('!FISH now'),true);
  assert.equal(isFishingCommand('!cast'),true);
  assert.equal(isFishingCommand('!fishing'),false);
