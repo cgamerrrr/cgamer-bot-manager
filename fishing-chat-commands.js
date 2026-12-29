@@ -20,7 +20,7 @@ function createFishingChatCommands({ getStats = () => null, say = () => {} } = {
   function fishStatsCommand(username, platform) {
     const { player } = statsFor(username, platform);
     if (!player) {
-      say(`🎣 @${clean(username, 24)}, у тебя пока нет улова. Напиши !рыбалка, чтобы начать!`);
+      say(`🎣 @${clean(username, 24)}, у тебя пока нет улова. Напиши !рыба, чтобы начать!`);
       return;
     }
     const collection = Object.entries(player.fish || {}).filter(([, count]) => number(count) > 0)
