@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {sanitizeName,isFishingCommand,chooseFish,createQueue,viewerIdentityKey}=require('../fishing-game/game-engine');
 test('fishing commands are recognized without matching longer words',()=>{
- assert.equal(isFishingCommand('!рыбалка'),true);
+ assert.equal(isFishingCommand('!рыбалка'),false);
  assert.equal(isFishingCommand('!рыба'),true);
  assert.equal(isFishingCommand('!FISH now'),true);
  assert.equal(isFishingCommand('!cast'),true);
@@ -43,12 +43,12 @@ test('fishing redemption matching recognizes channel reward names',()=>{
 test('fishing settings are normalized and bounded',()=>{
  const {normalizeFishingSettings}=require('../fishing-settings');
  assert.deepEqual(normalizeFishingSettings({bitsMinimum:0,cooldownSeconds:99999,command:'bad command',queueLimit:900}),{
-  enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыбалка',queueLimit:500,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
+  enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыба',queueLimit:500,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
   fishCatalog:require('../fishing-settings').DEFAULTS.fishCatalog,
   customFish:[]
  });
 });
-test('fishing reward matching uses configured keywords',()=>{
+test('legacy default !рыбалка setting migrates to the separate viewer queue command',()=>{\n const {normalizeFishingSettings}=require('../fishing-settings');\n assert.equal(normalizeFishingSettings({command:'!рыбалка'}).command,'!рыба');\n assert.equal(normalizeFishingSettings({}).command,'!рыба');\n});\n\ntest('fishing reward matching uses configured keywords',()=>{
  const {isFishingReward}=require('../fishing-settings');
  assert.equal(isFishingReward('рыбка',{rewardKeywords:'рыбка, cast'}),true);
  assert.equal(isFishingReward('Большое спасибо',{rewardKeywords:'рыбалка, cast'}),false);
