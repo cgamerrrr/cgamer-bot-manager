@@ -601,7 +601,7 @@ safeHandle('channel-credential-save',async(_e,input={})=>{
   username=validation.login;
  }else if(channel.platform==='goodgame'){
   try{
-   const response=await axios.get('https://goodgame.ru/api/4/users/@me',{headers:{Authorization:'Bearer '+input.token,Accept:'application/json','User-Agent':'CGamer-Bot-Manager/1.28'},timeout:12000,maxRedirects:0});
+   const response=await axios.get('https://goodgame.ru/api/4/user/',{headers:{Authorization:'Bearer '+input.token,Accept:'application/json','User-Agent':'CGamer-Bot-Manager/1.28'},timeout:12000,maxRedirects:0});
    const profile=response?.data?.data??response?.data;
    const userId=String(profile?.id??profile?.user_id??'').trim();
    if(!/^[1-9]\d{0,11}$/.test(userId))return {ok:false,message:'GoodGame не подтвердил пользователя по OAuth-токену. Проверь токен.'};
