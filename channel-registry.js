@@ -6,7 +6,7 @@ const PLATFORM_CATALOG = Object.freeze({
   twitch: { name: 'Twitch', hosts: ['twitch.tv'], chatRead: true, chatWrite: true, events: true, accountAuth: 'OAuth' },
   kick: { name: 'Kick', hosts: ['kick.com'], chatRead: true, chatWrite: true, events: true, accountAuth: 'OAuth 2.1' },
   vk: { name: 'VK Видео Live', hosts: ['live.vkvideo.ru', 'vkvideo.ru'], chatRead: false, chatWrite: false, events: false, accountAuth: 'API access token (experimental)' },
-  goodgame: { name: 'GoodGame', hosts: ['goodgame.ru', 'www.goodgame.ru'], chatRead: false, chatWrite: false, events: false, accountAuth: 'Public channel link; API integration pending' },
+  goodgame: { name: 'GoodGame', hosts: ['goodgame.ru', 'www.goodgame.ru'], chatRead: true, chatWrite: false, events: false, accountAuth: 'Public guest chat (read-only)' },
   youtube: { name: 'YouTube', hosts: ['youtube.com', 'www.youtube.com', 'm.youtube.com'], chatRead: true, chatWrite: true, events: false, accountAuth: 'Google OAuth 2.0' }
 });
 
@@ -22,24 +22,36 @@ function parseChannelUrl(input) {
     url = new URL(/^https:\/\//i.test(raw) ? raw : 'https://' + raw);
   } catch { return null; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
   const path = url.pathname.split('/').filter(Boolean);
   let platform = '', handle = '';
-  if (host === 'twitch.tv' && path.length >= 1) {
+  if (['twitch.tv', 'm.twitch.tv'].includes(host) && path.length >= 1) {
     platform = 'twitch'; handle = path[0].replace(/^@/, '');
   } else if (host === 'kick.com' && path.length >= 1) {
     platform = 'kick'; handle = path[0].replace(/^@/, '');
   } else if (['live.vkvideo.ru', 'vkvideo.ru'].includes(host)) {
     platform = 'vk';
     handle = host === 'live.vkvideo.ru' ? (path[0] || '') : (path[0]?.startsWith('@') ? path[0].slice(1) : '');
-  } else if (['goodgame.ru', 'www.goodgame.ru'].includes(host) && path.length >= 2 && path[0] === 'channel') {
-    platform = 'goodgame'; handle = path[1];
+  } else if (['goodgame.ru', 'www.goodgame.ru'].includes(host)) {
+    // GoodGame creator pages use both /channel/<name> and the short /<name> form.
+    const reserved = new Set(['chat', 'api', 'login', 'logout', 'register', 'settings', 'search', 'about']);
+    if (path[0] === 'user' && path[1] && /^[1-9]\d{0,11}$/.test(path[1])) {
+      // A GoodGame profile ID is not a chat ID; keep it explicit for API resolution.
+      platform = 'goodgame'; handle = 'user:' + path[1];
+    } else if (path[0] === 'channel' && path[1]) {
+      platform = 'goodgame'; handle = path[1];
+    } else if (path.length === 1 && !reserved.has(path[0].toLowerCase())) {
+      platform = 'goodgame'; handle = path[0];
+    }
   } else if (['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(host)) {
     platform = 'youtube';
     if (path[0]?.startsWith('@')) handle = path[0].slice(1);
     else if (['channel', 'c', 'user'].includes(path[0]) && path[1]) handle = path[0] + '/' + path[1];
   }
-  if (!platform || !PLATFORM_CATALOG[platform] || !/^[\p{L}\p{N}._@/-]{1,120}$/u.test(handle)) return null;
+  const validHandle = platform === 'goodgame' && /^user:[1-9]\d{0,11}$/.test(handle)
+    ? true
+    : /^[\p{L}\p{N}._@/-]{1,120}$/u.test(handle);
+  if (!platform || !PLATFORM_CATALOG[platform] || !validHandle) return null;
   url.search = ''; url.hash = '';
   return { platform, handle, url: url.toString().replace(/\/$/, '') };
 }
@@ -78,8 +90,18 @@ function createChannelRegistry({ file, now = () => new Date().toISOString() }) {
     try { atomicJson(file, next); records = next; return { ok: true, message: 'Канал удалён из списка.' }; }
     catch { return { ok: false, message: 'Не удалось сохранить список каналов.' }; }
   }
+  function move(id, direction) {
+    const key = clean(id, 180), index = records.findIndex(x => x.id === key);
+    if (index < 0) return { ok: false, message: 'Канал не найден.' };
+    if (!['up', 'down'].includes(direction)) return { ok: false, message: 'Неизвестное направление перемещения.' };
+    const target = index + (direction === 'up' ? -1 : 1);
+    if (target < 0 || target >= records.length) return { ok: true, unchanged: true, message: 'Канал уже находится на этом месте.' };
+    const next = [...records]; [next[index], next[target]] = [next[target], next[index]];
+    try { atomicJson(file, next); records = next; return { ok: true, message: 'Порядок каналов сохранён.' }; }
+    catch { return { ok: false, message: 'Не удалось сохранить порядок каналов.' }; }
+  }
   load();
-  return { list, add, remove };
+  return { list, add, remove, move };
 }
 
 module.exports = { PLATFORM_CATALOG, parseChannelUrl, createChannelRegistry };

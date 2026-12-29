@@ -39,3 +39,8 @@ test('bridges Twitch subscription, cheer and raid events and can detach', () => 
   client.emit('raided', '#room', 'later', 10);
   assert.equal(received.length, 4);
 });
+
+test('normalizes Twitch channel point redemption events without unsafe values',()=>{
+ const event=normalizeTwitchEvent('twitch.channel-points-redemption',{channel:'MyChannel',username:'Viewer',redemptionId:'redeem-1',rewardId:'reward-1',rewardTitle:'Рыбалка',rewardCost:'250',userInput:'  test\ninput ',redeemedAt:'2026-12-28T12:00:00Z'});
+ assert.deepEqual(event,{type:'twitch.channel-points-redemption',payload:{platform:'twitch',channel:'mychannel',username:'viewer',redemptionId:'redeem-1',rewardId:'reward-1',rewardTitle:'Рыбалка',rewardCost:250,userInput:'test input',redeemedAt:'2026-12-28T12:00:00Z'}});
+});
