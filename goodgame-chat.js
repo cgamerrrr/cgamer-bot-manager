@@ -43,7 +43,16 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
   const delay=Math.min(30000,1000*2**Math.min(attempt++,5));
   reconnect=setTimeoutFn(()=>{reconnect=null;connectSocket();},delay);
  }
- function joinChannel(ws){\n  if(socket!==ws||manualStop)return false;\n  status='joining';\n  const sent=send('join',{channel_id:channelId,hidden:0,mobile:false,reload:false});\n  if(!sent)return false;\n  clearJoinTimeout();\n  joinTimeout=setTimeoutFn(()=>{joinTimeout=null;if(socket===ws&&status==='joining')failSocket(ws,'Сервер GoodGame не подтвердил вход в чат.');},15000);\n  changed();return true;\n }\n function connectSocket(){
+ function joinChannel(ws){
+  if(socket!==ws||manualStop)return false;
+  status='joining';
+  const sent=send('join',{channel_id:channelId,hidden:0,mobile:false,reload:false});
+  if(!sent)return false;
+  clearJoinTimeout();
+  joinTimeout=setTimeoutFn(()=>{joinTimeout=null;if(socket===ws&&status==='joining')failSocket(ws,'Сервер GoodGame не подтвердил вход в чат.');},15000);
+  changed();return true;
+ }
+ function connectSocket(){
   if(manualStop||closed)return;
   if(typeof WebSocketImpl!=='function'){status='error';lastError='В этой версии Electron недоступен WebSocket.';changed();return;}
   status='connecting';changed();
@@ -53,22 +62,26 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
   ws.addEventListener('open',()=>{
    if(socket!==ws||manualStop)return;
    clearConnectTimeout();
-   status='joining';lastError='';
-   send('auth',{user_id:0});
+   status='authenticating';lastError='';authenticated=false;
+   const authData={user_id:authUserId};if(authToken)authData.token=authToken;
+   send('auth',authData);
    if(socket!==ws)return;
-   send('join',{channel_id:channelId,hidden:0,mobile:false,reload:false});
-   if(socket!==ws)return;
+   if(authUserId==='0')joinChannel(ws);
    heartbeat=setIntervalFn(()=>{send('ping',{});},25000);
-   clearJoinTimeout();
-   joinTimeout=setTimeoutFn(()=>{joinTimeout=null;if(socket===ws&&status==='joining')failSocket(ws,'Сервер GoodGame не подтвердил вход в чат.');},15000);
-   changed();
+   if(authUserId==='0')changed();
   });
   ws.addEventListener('message',event=>{
    if(socket!==ws||manualStop)return;
    let frame;try{frame=JSON.parse(String(event.data));}catch{return;}
    if(!frame||typeof frame.type!=='string'||!frame.data||typeof frame.data!=='object')return;
    if(frame.type==='ping'){send('pong',{});return;}
-   if(frame.type==='success_auth'){\n    if(String(frame.data.user_id)!==authUserId){failSocket(ws,'GoodGame подтвердил другой аккаунт. Повтори авторизацию.');return;}\n    authenticated=authUserId!=='0';\n    if(!joinChannel(ws))return;\n    return;\n   }\n   if(frame.type==='success_join'&&String(frame.data.channel_id)===channelId){clearJoinTimeout();attempt=0;status='receiving';lastError='';changed();return;}
+   if(frame.type==='success_auth'){
+    if(String(frame.data.user_id)!==authUserId){failSocket(ws,'GoodGame подтвердил другой аккаунт. Повтори авторизацию.');return;}
+    authenticated=authUserId!=='0';
+    if(!joinChannel(ws))return;
+    return;
+   }
+   if(frame.type==='success_join'&&String(frame.data.channel_id)===channelId){clearJoinTimeout();attempt=0;status='receiving';lastError='';changed();return;}
    if(frame.type==='error'){failSocket(ws,authUserId!=='0'?'GoodGame отклонил авторизацию или вход в канал. Проверь токен и права.':'Сервер GoodGame сообщил об ошибке подключения.');return;}
    if(frame.type==='message'){
     const entry=normalizeGoodGameMessage(frame.data,channelId);
@@ -82,27 +95,32 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
    if(!manualStop){scheduleReconnect();}else{status='stopped';changed();}
   });
  }
- function startResolved(next){
+ function startResolved(next,auth={userId:'0',token:''}){
   if(channelId===next&&!manualStop&&['connecting','joining','receiving','reconnecting'].includes(status))return {ok:true,message:'Подключение GoodGame уже выполняется.'};
-  stop();channelId=next;manualStop=false;attempt=0;connectSocket();
-  return {ok:true,message:'Подключение к публичному чату GoodGame запущено. Гостевой режим доступен только для чтения.'};
+  stop();channelId=next;authUserId=auth.userId;authToken=auth.token;manualStop=false;attempt=0;connectSocket();
+  return {ok:true,message:authUserId==='0'?'Подключение к публичному чату GoodGame запущено (только чтение).':'Подключение авторизованного чата GoodGame запущено.'};
  }
  function start(input){
   if(closed)return {ok:false,message:'Менеджер завершает работу.'};
   if(!WebSocketImpl)return {ok:false,message:'В этой версии Electron недоступен WebSocket.'};
   const next=normalizeChannelId(input?.channelId);
-  if(next)return startResolved(next);
+  const auth=input?.auth&&typeof input.auth==='object'?input.auth:{};
+  const requestedUserId=String(auth.userId??'0').trim();
+  const requestedToken=typeof auth.token==='string'?auth.token.trim():'';
+  if(!/^(?:0|[1-9]\d{0,11})$/.test(requestedUserId)||requestedToken.length>4096||(requestedUserId==='0'&&requestedToken)||(requestedUserId!=='0'&&requestedToken.length<8))return {ok:false,message:'Некорректные данные авторизации GoodGame.'};
+  const authConfig={userId:requestedUserId,token:requestedToken};
+  if(next)return startResolved(next,authConfig);
   const handle=typeof input?.handle==='string'?input.handle.trim().replace(/^@/,'').slice(0,120):'';
   if(!handle||typeof resolveChannelId!=='function')return {ok:false,message:'Не удалось определить ID чата GoodGame по ссылке канала.'};
   if(!(/^[\p{L}\p{N}._-]{1,120}$/u.test(handle)||/^user:[1-9]\d{0,11}$/.test(handle)))return {ok:false,message:'Некорректное имя канала GoodGame.'};
   if(channelId&&!manualStop&&['connecting','joining','receiving','reconnecting'].includes(status))return {ok:true,message:'Подключение GoodGame уже выполняется.'};
-  stop();manualStop=false;status='resolving';lastError='';const generation=++startGeneration;changed();
+  stop();authUserId=authConfig.userId;authToken=authConfig.token;manualStop=false;status='resolving';lastError='';const generation=++startGeneration;changed();
   return Promise.resolve().then(()=>resolveChannelId(handle)).then(value=>{
    if(closed||manualStop||generation!==startGeneration)return {ok:false,message:'Подключение GoodGame отменено.'};
    const resolved=normalizeChannelId(value);
    if(!resolved){status='error';lastError='GoodGame не вернул ID чата для этого канала. Проверь ссылку и доступность канала.';changed();manualStop=true;return {ok:false,message:lastError};}
    channelId=resolved;attempt=0;connectSocket();
-   return {ok:true,message:'Канал GoodGame найден. Подключение к публичному чату запущено (только чтение).'};
+   return {ok:true,message:authUserId==='0'?'Канал GoodGame найден. Подключение к публичному чату запущено (только чтение).':'Канал GoodGame найден. Подключение авторизованного чата запущено.'};
   }).catch(()=>{
    if(generation!==startGeneration)return {ok:false,message:'Подключение GoodGame отменено.'};
    status='error';lastError='Не удалось определить ID канала через API GoodGame. Попробуй позже.';changed();manualStop=true;
@@ -110,6 +128,14 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
   });
  }
  function shutdown(){closed=true;stop();}
- function sendMessage(text){\n  const message=typeof text==='string'?text.replace(/[\\x00-\\x1f\\x7f]/g,' ').trim().slice(0,MAX_TEXT):'';\n  if(!message)return {ok:false,message:'Введите текст сообщения.'};\n  if(status!=='receiving'||!socket)return {ok:false,message:'Сначала подключи чат GoodGame.'};\n  if(!authenticated)return {ok:false,message:'Отправка недоступна в гостевом режиме GoodGame.'};\n  const ok=send('send_message',{channel_id:channelId,text:message,color:'',icon:'none',role:'',mobile:0});\n  return ok?{ok:true,message:'Сообщение отправлено в GoodGame.'}:{ok:false,message:'Не удалось отправить сообщение в GoodGame.'};\n }\n return {start,stop,shutdown,snapshot,send:sendMessage};
+  function sendMessage(text){
+    const message=typeof text==='string'?text.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,MAX_TEXT):'';
+    if(!message)return {ok:false,message:'Введите текст сообщения.'};
+    if(status!=='receiving'||!socket)return {ok:false,message:'Сначала подключи чат GoodGame.'};
+    if(!authenticated)return {ok:false,message:'Отправка недоступна в гостевом режиме GoodGame.'};
+    const ok=send('send_message',{channel_id:channelId,text:message,color:'',icon:'none',role:'',mobile:0});
+    return ok?{ok:true,message:'Сообщение отправлено в GoodGame.'}:{ok:false,message:'Не удалось отправить сообщение в GoodGame.'};
+  }
+  return {start,stop,shutdown,snapshot,send:sendMessage};
 }
 module.exports={createGoodGameChat,normalizeGoodGameMessage,normalizeChannelId,ENDPOINT};
