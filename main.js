@@ -707,10 +707,10 @@ safeHandle('settings-save', (_e, input) => {
   if(bot?.connected){sendLive('runtime-settings',normalizeRuntime(settings));sendLive('automation-settings',normalizeAutomation(settings));}
   const changed = JSON.stringify(normalizeTranslationSettings(previous))!==JSON.stringify(normalizeTranslationSettings(settings));
   if (changed && bot && !bot.killed) {
-    if (!bot.connected) return { ok: true, hasToken: !!settings.oauthEncrypted, message: 'Настройки сохранены. Перезапусти бота для применения перевода.' };
+    if (!bot.connected) return { ok: true, hasToken: !!settings.oauthEncrypted, restartRequired, message: 'Настройки сохранены. Перезапусти бота для применения перевода.' };
     sendLive('translation-settings',normalizeTranslationSettings(settings));
   }
-  return { ok: true, hasToken: !!settings.oauthEncrypted, message: bot&&restartRequired?'Настройки сохранены. Перезапусти бота для применения подключения и сервиса перевода.':'Настройки сохранены.' };
+  return { ok: true, hasToken: !!settings.oauthEncrypted, restartRequired, message: bot&&restartRequired?'Настройки сохранены. Перезапусти бота для применения подключения и сервиса перевода.':'Настройки сохранены.' };
 });
 function sendLive(type,value){
  if(!bot)return true;
