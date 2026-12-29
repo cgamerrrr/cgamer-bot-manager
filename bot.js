@@ -488,7 +488,7 @@ const { topCommand, levelTopCommand } = createChatRankingCommands({
   getProfiles: getProfilesForCurrentScope, normalizeProfile, say
 });
 const { createFishingChatCommands } = require('./fishing-chat-commands');
-const { fishStatsCommand, fishDexCommand, fishTopCommand } = createFishingChatCommands({
+const { fishStatsCommand, fishDexCommand, fishTopCommand, fishRecentCommand } = createFishingChatCommands({
   getStats: () => fishingStatsSnapshot, say
 });
 
@@ -625,7 +625,7 @@ const dispatchChatCommand = createChatCommandDispatcher({
     helpCommand, profileCommand, balanceCommand, transferCommand, economyHistoryCommand,
     fishCommand, dailyCommand, shopCommand, rewardListCommand, addRewardCommand,
     removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand,
-    topCommand, levelTopCommand, fishTopCommand, fishStatsCommand, fishDexCommand, weatherCommand, timeCommand,
+    topCommand, levelTopCommand, fishTopCommand, fishStatsCommand, fishDexCommand, fishRecentCommand, weatherCommand, timeCommand,
     currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand,
     luckCommand, rouletteCommand, fortuneCommand, duelCommand
   },
