@@ -49,3 +49,16 @@ test('ignores corrupted or unsupported queue files safely',()=>{
   assert.deepEqual(createFishingQueueStore({file:f.file}).load(),[]);
  }finally{f.cleanup();}
 });
+test('preserves a corrupted queue file before accepting a new queue',()=>{
+ const f=fixture();
+ try{
+  const original='not-json-but-keep-this';fs.writeFileSync(f.file,original);
+  const store=createFishingQueueStore({file:f.file,now:()=>12345});
+  assert.deepEqual(store.load(),[]);
+  assert.equal(store.save([{id:'fish-1',name:'Viewer',platform:'twitch'}]).ok,true);
+  const recovery=fs.readdirSync(path.dirname(f.file)).find(name=>name.startsWith('queue.json.recovery-'));
+  assert.ok(recovery);
+  assert.equal(fs.readFileSync(path.join(path.dirname(f.file),recovery),'utf8'),original);
+  assert.equal(JSON.parse(fs.readFileSync(f.file,'utf8')).queue[0].name,'Viewer');
+ }finally{f.cleanup();}
+});
