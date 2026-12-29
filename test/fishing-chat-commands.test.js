@@ -43,6 +43,8 @@ test('fish stats handle a viewer without catches', () => {
   const { replies, commands } = fixture();
   commands.fishStatsCommand('NewViewer', 'twitch');
   assert.match(replies[0], /пока нет улова/);
+  assert.match(replies[0], /!рыба/);
+  assert.doesNotMatch(replies[0], /!рыбалка/);
 });
 
 test('fish dex hides undiscovered fish details and bounds chat output', () => {
