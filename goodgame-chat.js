@@ -67,6 +67,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
    send('auth',authData);
    if(socket!==ws)return;
    if(authUserId==='0')joinChannel(ws);
+   else { clearJoinTimeout(); joinTimeout=setTimeoutFn(()=>{joinTimeout=null;if(socket===ws&&status==='authenticating')failSocket(ws,'GoodGame не подтвердил OAuth-авторизацию. Проверь токен и повтори вход.');},15000); }
    heartbeat=setIntervalFn(()=>{send('ping',{});},25000);
    if(authUserId==='0')changed();
   });
@@ -76,6 +77,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
    if(!frame||typeof frame.type!=='string'||!frame.data||typeof frame.data!=='object')return;
    if(frame.type==='ping'){send('pong',{});return;}
    if(frame.type==='success_auth'){
+    if(authUserId==='0')return;
     if(String(frame.data.user_id)!==authUserId){failSocket(ws,'GoodGame подтвердил другой аккаунт. Повтори авторизацию.');return;}
     authenticated=authUserId!=='0';
     if(!joinChannel(ws))return;
@@ -96,7 +98,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
   });
  }
  function startResolved(next,auth={userId:'0',token:''}){
-  if(channelId===next&&!manualStop&&['connecting','joining','receiving','reconnecting'].includes(status))return {ok:true,message:'Подключение GoodGame уже выполняется.'};
+  if(channelId===next&&authUserId===auth.userId&&authToken===auth.token&&!manualStop&&['connecting','authenticating','joining','receiving','reconnecting'].includes(status))return {ok:true,message:'Подключение GoodGame уже выполняется.'};
   stop();channelId=next;authUserId=auth.userId;authToken=auth.token;manualStop=false;attempt=0;connectSocket();
   return {ok:true,message:authUserId==='0'?'Подключение к публичному чату GoodGame запущено (только чтение).':'Подключение авторизованного чата GoodGame запущено.'};
  }
