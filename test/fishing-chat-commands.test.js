@@ -15,6 +15,10 @@ function fixture() {
     totalCatches: 14,
     leaderboard,
     players: leaderboard,
+    recentCatches: [
+      { username: 'Viewer', platform: 'goodgame', fishName: 'Карась', displayName: 'Карась', emoji: '🐠', rarity: 'Обычная' },
+      { username: 'Viewer', platform: 'twitch', fishName: 'Щука', displayName: 'Щука', emoji: '🐡', rarity: 'Редкая' }
+    ],
     fishDex: [
       { name: 'Окунь', emoji: '🐟', rarity: 'Обычная', points: 1, discovered: true },
       { name: 'Лунная рыба', emoji: '🌟', rarity: 'Легендарная', points: 15, discovered: false }
@@ -41,7 +45,7 @@ test('fish stats handle a viewer without catches', () => {
   assert.match(replies[0], /пока нет улова/);
 });
 
-test('fish dex marks discovered and unknown fish and bounds chat output', () => {
+test('fish dex hides undiscovered fish details and bounds chat output', () => {
   const { replies, commands } = fixture();
   commands.fishDexCommand();
   assert.match(replies[0], /🐟 Окунь/);
@@ -53,8 +57,25 @@ test('fish dex marks discovered and unknown fish and bounds chat output', () => 
 test('fish leaderboard reads fishing-store snapshot', () => {
   const { replies, commands } = fixture();
   commands.fishTopCommand();
-  assert.match(replies[0], /Viewer \[twitch\] — 22 оч./);
-  assert.match(replies[0], /Viewer \[goodgame\] — 7 оч./);
+  assert.match(replies[0], /Viewer \\[twitch\\] — 22 оч./);
+  assert.match(replies[0], /Viewer \\[goodgame\\] — 7 оч./);
+});
+
+test('recent fishing catches show platform and newest entries within chat limit', () => {
+  const { replies, commands } = fixture();
+  commands.fishRecentCommand();
+  assert.match(replies[0], /GoodGame: Viewer — 🐠 Карась/);
+  assert.match(replies[0], /Twitch: Viewer — 🐡 Щука/);
+  assert.ok(replies[0].length <= 450);
+});
+
+test('recent fishing command aliases dispatch to the recent catches handler', async () => {
+  const calls = [];
+  const dispatch = createChatCommandDispatcher({ handlers: { fishRecentCommand: () => calls.push('recent') } });
+  assert.equal(resolveChatCommand('!последниеуловы'), 'fishrecent');
+  assert.equal(resolveChatCommand('!fishrecent'), 'fishrecent');
+  await dispatch({ username: 'Viewer', command: '!последниеуловы' });
+  assert.deepEqual(calls, ['recent']);
 });
 
 test('dispatcher resolves Russian and English fish command aliases', async () => {
