@@ -919,8 +919,8 @@ $('saveSettings').addEventListener('click', async () => {
       }
     }
     toast($('saveMessage').textContent||r.message);
-  } catch { toast('Не удалось сохранить настройки.'); }
-  finally { saving=false;lockQuick(); }
+  } catch(e) { if(restartTwitchAfterSave)$('saveMessage').textContent='Настройки сохранены, но перезапуск не завершён: '+(e?.message||'проверь состояние бота.');toast(e?.message||'Не удалось сохранить настройки.'); }
+  finally { restartTwitchAfterSave=false;saving=false;lockQuick(); }
 });
 $('saveTwitchSetup').addEventListener('click',()=>{ if(saving||!ready)return;restartTwitchAfterSave=true;$('saveMessage').textContent='Сохраняем параметры Twitch…';$('saveSettings').click(); });
 let configProfiles=[];
