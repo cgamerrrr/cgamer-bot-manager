@@ -69,7 +69,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
    if(authUserId==='0')joinChannel(ws);
    else { clearJoinTimeout(); joinTimeout=setTimeoutFn(()=>{joinTimeout=null;if(socket===ws&&status==='authenticating')failSocket(ws,'GoodGame не подтвердил OAuth-авторизацию. Проверь токен и повтори вход.');},15000); }
    heartbeat=setIntervalFn(()=>{send('ping',{});},25000);
-   if(authUserId==='0')changed();
+   changed();
   });
   ws.addEventListener('message',event=>{
    if(socket!==ws||manualStop)return;
