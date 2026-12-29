@@ -63,7 +63,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
    if(socket!==ws||manualStop)return;
    clearConnectTimeout();
    status='authenticating';lastError='';authenticated=false;
-   const authData={user_id:authUserId};if(authToken)authData.token=authToken;
+   const authData={user_id:Number(authUserId)};if(authToken)authData.token=authToken;
    send('auth',authData);
    if(socket!==ws)return;
    if(authUserId==='0')joinChannel(ws);
