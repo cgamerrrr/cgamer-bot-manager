@@ -2,7 +2,7 @@
 
 const COMMAND_ALIASES = Object.freeze({
   help: ['!помощь', '!help'], profile: ['!профиль', '!profile'], balance: ['!баланс', '!balance'],
-  transfer: ['!перевести', '!pay'], history: ['!история', '!history'], fish: ['!рыбалка', '!рыба', '!fish'],
+  transfer: ['!перевести', '!pay'], history: ['!история', '!history'], fish: ['!рыбалка'],
   daily: ['!ежедневно', '!daily'], shop: ['!магазин', '!shop'], rewards: ['!награды', '!rewards'],
   addreward: ['!добавитьнаграду', '!addreward'], delreward: ['!удалитьнаграду', '!delreward'],
   redeem: ['!заказать', '!redeem'], myrewards: ['!моинаграды', '!myrewards'], buy: ['!купить', '!buy'],
