@@ -180,7 +180,7 @@ test('ignores oversized persisted fishing data safely',()=>{
 test('ignores prototype-sensitive fish IDs in restored player collections',()=>{
  const f=fixture();
  try{
-  fs.writeFileSync(f.file,JSON.stringify({format:'cgamer-fishing-game',schema:1,players:{'twitch:viewer':{username:'viewer',platform:'twitch',catches:3,points:5,rareCatches:0,fish:{'__proto__':99,prototype:88,constructor:77,'Окунь':1}}},recentCatches:[],seenEvents:[]}));
+  fs.writeFileSync(f.file,JSON.stringify({format:'cgamer-fishing-game',schema:1,players:{'twitch:viewer':{username:'viewer',platform:'twitch',catches:3,points:5,rareCatches:0,fish:JSON.parse('{\"__proto__\":99,\"prototype\":88,\"constructor\":77,\"Окунь\":1}')}},recentCatches:[],seenEvents:[]}));
   const stats=createFishingStore({file:f.file}).getStats();
   const fish=stats.leaderboard[0].fish;
   assert.equal(fish['Окунь'],1);
