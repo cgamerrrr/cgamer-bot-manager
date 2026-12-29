@@ -9,6 +9,7 @@ on:
       - feat/1.25.0-independent-platform-accounts
   push:
     branches:
+      - main
       - feat/1.27.0-modern-navigation-ui
       - feat/viewer-fishing-overlay-game
     tags:
