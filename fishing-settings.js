@@ -1,7 +1,7 @@
 'use strict';
 
 const DEFAULTS = Object.freeze({
-  bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыбалка',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,
+  bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыба',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,
   fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
   fishCatalog:{
     'Окунь':{displayName:'Окунь',emoji:'🐟',rarity:'Обычная',points:1},
@@ -17,7 +17,9 @@ function cleanText(value,max,fallback=''){return String(value??fallback).replace
 function normalizeFishingSettings(input={}){
  const source=input&&typeof input==='object'&&!Array.isArray(input)?input:{};
  const keywords=String(source.rewardKeywords??DEFAULTS.rewardKeywords).split(',').map(v=>v.trim().slice(0,40)).filter(Boolean).slice(0,12);
- const command=String(source.command??DEFAULTS.command).trim().toLowerCase();
+ const requestedCommand=String(source.command??DEFAULTS.command).trim().toLowerCase();
+ // !рыбалка belongs to the legacy coin-fishing command; migrate its old default to the viewer queue game.
+ const command=(requestedCommand==='!рыбалка'?'!рыба':requestedCommand);
  const fishCatalog={};
  for(const [id,fallback] of Object.entries(DEFAULTS.fishCatalog)){
   const item=source.fishCatalog?.[id]&&typeof source.fishCatalog[id]==='object'?source.fishCatalog[id]:{};
