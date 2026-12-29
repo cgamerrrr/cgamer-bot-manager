@@ -31,6 +31,18 @@ test('rejects invalid transfers and bounds the retained journal', t => {
   assert.deepEqual(ledger.getHistory('viewer', 10).map(x => x.amount), [3, 2]);
 });
 
+test('keeps transfer history isolated by platform connection while retaining legacy Twitch history', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-ledger-scope-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ledger = createEconomyLedger(path.join(dir, 'transactions.json'));
+  ledger.recordTransfer('alice', 'bob', 10, 'twitch:twitch:primary');
+  ledger.recordTransfer('alice', 'bob', 20, 'kick:kick:primary');
+  ledger.recordTransfer('alice', 'bob', 30);
+  assert.deepEqual(ledger.getHistory('alice', 10, 'twitch:twitch:primary').map(x => x.amount), [30, 10]);
+  assert.deepEqual(ledger.getHistory('alice', 10, 'kick:kick:primary').map(x => x.amount), [20]);
+  assert.deepEqual(ledger.getHistory('alice', 10, 'youtube:youtube:primary').map(x => x.amount), []);
+});
+
 test('does not silently replace a corrupt journal', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-ledger-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -1,0 +1,133 @@
+.fishing-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 24px;border:1px solid #36556b;border-radius:15px;background:linear-gradient(110deg,#142d42,#245266 65%,#315f68);margin:12px 0 18px}.fishing-hero h2{margin:0 0 7px;font-size:19px}.fishing-hero p{margin:0;color:#c1d5db;font-size:11px;line-height:1.6}.fishing-hero .btn{white-space:nowrap}.fishing-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:14px}.fishing-panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px}.fishing-panel h3{font-size:13px;margin:0 0 12px}.fishing-preview{height:190px;border-radius:10px;overflow:hidden;position:relative;background:linear-gradient(#7ba2a5 0 48%,#286276 49%);display:grid;place-items:center}.fishing-preview:before{content:"🌲  🌲      🌲   🌲";position:absolute;top:25px;font-size:35px;letter-spacing:8px;opacity:.8}.fishing-preview:after{content:"🎣";font-size:76px;filter:drop-shadow(0 8px 8px #102b34aa);animation:preview-float 2s ease-in-out infinite}.fishing-controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}.fishing-hint{color:var(--muted);font-size:11px;line-height:1.7;margin:10px 0 0}.fishing-command{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;margin:8px 0;font-size:11px}.fishing-command code{color:#b6aaff;font-weight:700}.fishing-stat{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);font-size:11px}.fishing-stat span{color:var(--muted)}@keyframes preview-float{50%{transform:translateY(-7px)}}@media(max-width:850px){.fishing-grid{grid-template-columns:1fr}.fishing-hero{align-items:flex-start;flex-direction:column}} .fishing-leaderboard{display:grid;gap:7px;margin-top:8px}.fishing-leaderboard .fishing-command{gap:8px}.fishing-leaderboard .fishing-command b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fishing-leaderboard .fishing-command span{white-space:nowrap;font-size:10px;color:var(--muted)}.fishing-settings{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 16px}.fishing-settings label{display:grid;gap:5px;color:var(--muted);font-size:11px}.fishing-settings input{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:inherit}.fishing-settings small{font-size:10px;line-height:1.4}.fishing-settings-actions{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.fishing-settings-actions span{font-size:10px;color:var(--muted)}@media(max-width:600px){.fishing-settings{grid-template-columns:1fr}}
+.fishing-dex{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.fishing-dex-item{display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.fishing-dex-symbol{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;background:var(--panel);font-size:18px}
+.fishing-dex-details{display:grid;gap:3px;min-width:0}
+.fishing-dex-details b{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fishing-dex-details small{font-size:9px;line-height:1.4;color:var(--muted)}
+.fishing-dex-item.undiscovered .fishing-dex-symbol{color:var(--muted);font-weight:800}
+.fishing-dex-item.undiscovered .fishing-dex-details b{color:var(--muted)}
+@media(max-width:600px){.fishing-dex{grid-template-columns:1fr}}
+
+.fishing-achievements{flex:1 0 100%;color:var(--muted);font-size:9px;line-height:1.5;padding-left:2px}
+
+.fishing-moderation{align-items:center}.fishing-moderation span{flex:1 1 100%;font-size:10px;color:var(--muted)}.fishing-moderation button:disabled{opacity:.55;cursor:wait}
+
+.fishing-queue-heading{flex:1 0 100%;margin:8px 0 0;font-size:12px}.fishing-queue-list{display:grid;gap:7px;max-height:320px;overflow:auto}.fishing-queue-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}.fishing-queue-info{display:grid;gap:3px;min-width:0}.fishing-queue-info b{font-size:11px;overflow-wrap:anywhere}.fishing-queue-info small{font-size:9px;color:var(--muted)}.fishing-queue-row .btn{padding:6px 10px;font-size:10px;flex:0 0 auto}
+
+
+/* UI diagnostics #31 — keep the fishing panels content-sized and balance settings. */
+#page-fishing .fishing-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+}
+#page-fishing .fishing-panel{
+  min-width:0;
+  height:fit-content;
+}
+#page-fishing .fishing-settings>fieldset{
+  grid-column:1/-1;
+  min-width:0;
+}
+#page-fishing .fishing-weights{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+  gap:10px;
+}
+#page-fishing .fishing-weights>legend,
+#page-fishing .fishing-weights>small{
+  grid-column:1/-1;
+}
+#page-fishing .fishing-fish-editor{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+  gap:8px 10px;
+  min-width:0;
+  padding:10px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--panel2);
+}
+#page-fishing .fishing-fish-editor>b,
+#page-fishing .fishing-custom-heading{
+  grid-column:1/-1;
+}
+#page-fishing .fishing-custom-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+}
+#page-fishing .fishing-custom-list{
+  display:grid;
+  grid-column:1/-1;
+  gap:9px;
+  min-width:0;
+}
+#page-fishing .fishing-fish-editor label{
+  min-width:0;
+}
+#page-fishing .fishing-fish-editor input,
+#page-fishing .fishing-fish-editor select{
+  width:100%;
+  min-width:0;
+}
+@media(max-width:1050px){
+  #page-fishing .fishing-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+  #page-fishing .fishing-weights,
+  #page-fishing .fishing-fish-editor{grid-template-columns:minmax(0,1fr)}
+  #page-fishing .fishing-weights>legend,
+  #page-fishing .fishing-weights>small,
+  #page-fishing .fishing-fish-editor>b,
+  #page-fishing .fishing-custom-heading{grid-column:1}
+}
+
+
+/* Fishing 2.0 — animated lake scene for the in-app preview. */
+#page-fishing .fishing-preview{
+  isolation:isolate;
+  height:clamp(230px,25vw,330px);
+  display:block;
+  background:
+    radial-gradient(ellipse at 72% 28%,#fff4b9 0 4%,#fff0a0aa 5%,transparent 18%),
+    linear-gradient(180deg,#7ec4d1 0%,#b9d8c9 42%,#4b9a91 43%,#17657a 64%,#0b354c 100%);
+  box-shadow:inset 0 -24px 50px #082d3c66;
+}
+#page-fishing .fishing-preview:before{
+  content:"";
+  position:absolute;
+  inset:25% 0 36%;
+  top:auto;
+  height:42%;
+  background:
+    radial-gradient(ellipse at 15% 100%,#214e45 0 22%,transparent 23%),
+    radial-gradient(ellipse at 37% 100%,#2d6752 0 28%,transparent 29%),
+    radial-gradient(ellipse at 68% 100%,#1d5548 0 25%,transparent 26%),
+    radial-gradient(ellipse at 88% 100%,#285d4b 0 24%,transparent 25%);
+  opacity:.95;
+  letter-spacing:0;
+}
+#page-fishing .fishing-preview:after{
+  content:"🎣";
+  position:absolute;
+  z-index:2;
+  left:50%;
+  top:42%;
+  font-size:clamp(64px,8vw,94px);
+  transform:translate(-50%,-50%) rotate(-8deg);
+  filter:drop-shadow(0 9px 7px #082b3b99);
+  animation:fish-scene-cast 3.2s ease-in-out infinite;
+}
+#page-fishing .fishing-preview:focus-within{outline:2px solid #75d8ed;outline-offset:3px}
+#page-fishing .fishing-preview:before{animation:fish-scene-shimmer 8s ease-in-out infinite alternate}
+#page-fishing .fishing-preview .fishing-scene-caption{position:absolute;z-index:3;left:14px;bottom:12px;padding:7px 10px;border:1px solid #ffffff35;border-radius:8px;background:#082c3ccc;color:#eafaff;font-size:11px;backdrop-filter:blur(8px)}
+@keyframes fish-scene-cast{0%,100%{translate:0 0;rotate:-5deg}50%{translate:0 -8px;rotate:3deg}}
+@keyframes fish-scene-shimmer{from{filter:saturate(.9) brightness(.95)}to{filter:saturate(1.18) brightness(1.08)}}
+@media(prefers-reduced-motion:reduce){
+ #page-fishing .fishing-preview:before,#page-fishing .fishing-preview:after{animation:none}
+}

@@ -13,6 +13,17 @@ test('command aliases share disable and cooldown; settings normalize logins',()=
  assert.equal(commandPolicy('!rewards',settings).key,'!награды');
  assert.equal(commandPolicy('!redeem',settings).key,'!заказать');
  assert.equal(commandPolicy('!addreward',settings).key,'!добавитьнаграду');
+ assert.equal(commandPolicy('!повезёт',settings).key,'!повезет');
+ assert.equal(commandPolicy('!рулетка',settings).enabled,true);
+ assert.equal(commandPolicy('!дуэль',settings).cooldown,1500);
+});
+test('command modules can be disabled independently of individual commands',()=>{
+ const settings=normalizeRuntime({disabledCommandModules:['economy','games','invalid']});
+ assert.deepEqual(settings.disabledCommandModules,['economy','games']);
+ assert.equal(commandPolicy('!fish',settings).enabled,false);
+ assert.equal(commandPolicy('!рулетка',settings).enabled,false);
+ assert.equal(commandPolicy('!погода',settings).enabled,true);
+ assert.equal(commandPolicy('!top',settings).module,'rankings');
 });
 test('reconnect retries failed startup, doubles delay, resets online and cancels on auth failure',async()=>{
  let next;const events=[];let tries=0;let ctrl;

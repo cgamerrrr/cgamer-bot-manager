@@ -216,18 +216,20 @@ function createTranslator({
     void drain();
     return promise;
   }
-  async function auto({ username, text, tags = {}, self = false }) {
+  async function auto({ username, text, tags = {}, self = false, scope = 'legacy' }) {
     username = clean(username).toLowerCase(); text = clean(text);
+    scope = clean(scope).toLowerCase().slice(0, 160) || 'legacy';
     if (stopped || !config.translationEnabled || self || !username || IGNORED_USERS.has(username) || config.translationIgnoredUsers.includes(username) || Array.from(text).length < config.translationMinLength || tags['message-type'] === 'whisper' || isSpam(text, tags)) return false;
     if (autoActive || now() - lastOutput < limits.outputInterval) return false;
-    if (now() - (users.get(username) ?? -Infinity) < limits.userCooldown) return false;
-    const signature = comparable(text);
+    const userKey = `${scope}:${username}`;
+    if (now() - (users.get(userKey) ?? -Infinity) < limits.userCooldown) return false;
+    const signature = `${scope}:${comparable(text)}`;
     if (now() - (duplicates.get(signature) ?? -Infinity) < limits.duplicateTtl) return false;
     const from = detectLanguage(translationSample(text, tags.emotes), detectAll);
     const to = config.translationTarget;
     if (!from || from === to) return false;
     prune(users, limits.userCooldown); prune(duplicates, limits.duplicateTtl);
-    users.set(username, now()); duplicates.set(signature, now());
+    users.set(userKey, now()); duplicates.set(signature, now());
     const revision = generation;
     const admittedAt = now();
     const isCurrent = () => !stopped && generation === revision && now() - admittedAt <= limits.maxAutoAge;
