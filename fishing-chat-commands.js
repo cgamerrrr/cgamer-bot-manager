@@ -35,7 +35,9 @@ function createFishingChatCommands({ getStats = () => null, say = () => {} } = {
     const dex = Array.isArray(source.fishDex) ? source.fishDex : [];
     if (!dex.length) { say('📖 Каталог рыб пока пуст.'); return; }
     const entries = dex.slice(0, 8).map(item =>
-      `${item.discovered ? item.emoji || '🐟' : '❔'} ${clean(item.name, 24)} — ${clean(item.rarity, 16)}, ${number(item.points)} оч.${item.discovered ? '' : ' (не поймана)'}`
+      item.discovered
+        ? `${item.emoji || '🐟'} ${clean(item.name, 24)} — ${clean(item.rarity, 16)}, ${number(item.points)} оч.`
+        : '❔ Неизвестная рыба — поймай её, чтобы открыть запись'
     );
     say(`📖 КАТАЛОГ РЫБ · ${number(source.totalCatches)} уловов: ${entries.join(' | ')}`.slice(0, 450));
   }
