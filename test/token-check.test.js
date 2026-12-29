@@ -30,3 +30,16 @@ test('EventSub account discovery returns its Twitch login when no expected accou
  assert.equal(result.ok,true);
  assert.equal(result.login,'owner');
 });
+
+test('expired access tokens and revoked tokens are reported distinctly',async()=>{
+ const expired=await validateTwitchToken({get:async()=>({data:{login:'owner',scopes:['chat:read','chat:edit'],expires_in:0}})},'oauth:abc123','owner');
+ assert.equal(expired.code,'expired');assert.equal(expired.invalid,true);
+ const revoked=await validateTwitchToken({get:async()=>{const error=new Error('unauthorized');error.response={status:401};throw error;}},'oauth:abc123','owner');
+ assert.equal(revoked.code,'revoked-or-expired');assert.equal(revoked.invalid,true);
+});
+test('forbidden and network failures do not get confused with invalid credentials',async()=>{
+ const forbidden=await validateTwitchToken({get:async()=>{const error=new Error('forbidden');error.response={status:403};throw error;}},'oauth:abc123','owner');
+ assert.equal(forbidden.code,'forbidden');assert.equal(forbidden.invalid,true);
+ const network=await validateTwitchToken({get:async()=>{throw new Error('offline');}},'oauth:abc123','owner');
+ assert.equal(network.code,'network');assert.equal(network.invalid,false);
+});

@@ -3,7 +3,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const {NsisUpdater} = require('electron-updater');
-const {createUpdateController,isNewerStable,CHECK_INTERVAL_MS} = require('../update-controller');
+const {createUpdateController,isNewerStable,isNewerForChannel,CHECK_INTERVAL_MS} = require('../update-controller');
 const pkg = require('../package.json');
 const lock = require('../package-lock.json');
 const nextTick=()=>new Promise(r=>setImmediate(r));
@@ -13,15 +13,24 @@ test('semantic comparison incl 1.2.10, equal, older, invalid, build metadata and
     ['1.2.0','1.2.1',true],['1.2.1','1.2.1',false],['1.2.1','1.2.0',false],
     ['1.2.0','1.2.2',true],['1.2.1','1.2.2',true],['1.2.2','1.2.2',false],['1.2.2','1.2.3',true],['1.2.3','1.2.2',false],['1.2.2','1.2.1',false],
     ['1.2.9','1.2.10',true],['1.9.9','1.10.0',true],['1.2.1','foo',false],
-    ['1.2.1','1.2.1+new',false],['1.2.1','1.2.2-beta.1',true]
+    ['1.2.1','1.2.1+new',false],['1.2.1','1.2.2-beta.1',false]
   ]) assert.equal(isNewerStable(current,next),expected);
 });
-function fake() {
+test('release candidates are strictly isolated by selected channel',()=>{
+  assert.equal(isNewerForChannel('1.24.0','1.27.0-beta.646','latest'),false);
+  assert.equal(isNewerForChannel('1.27.0-beta.646','1.27.0-beta.647','latest'),false);
+  assert.equal(isNewerForChannel('1.27.0-beta.646','1.27.0','latest'),true);
+  assert.equal(isNewerForChannel('1.24.0','1.27.0-beta.646','beta'),true);
+  assert.equal(isNewerForChannel('1.27.0-beta.646','1.27.0-beta.647','beta'),true);
+  assert.equal(isNewerForChannel('1.24.0','1.27.0','beta'),false);
+  assert.equal(isNewerStable('1.24.0','1.27.0-beta.646'),false);
+});
+function fake(version = '1.2.1') {
   const updater = new EventEmitter();
   let checks=0, installs=0, ready=0, stopped=0, scheduled=null, canceled=null;
   updater.checkForUpdates=async()=>{checks++;};
   updater.quitAndInstall=(silent,runAfter)=>{assert.equal(silent,false);assert.equal(runAfter,true);installs++;};
-  const app={isPackaged:true,getVersion:()=> '1.2.1'};
+  const app={isPackaged:true,getVersion:()=> version};
   const states=[];
   const controller=createUpdateController({app,updater,onState:s=>states.push(s),onReady:()=>{ready++;},beforeInstall:()=>{stopped++;},
     schedule:(fn,ms)=>{scheduled={fn,ms};return 7;},unschedule:id=>{canceled=id;}});
@@ -34,7 +43,7 @@ test('auto at start+6h, duplicate check blocked, download progress then install'
   assert.equal(updater.autoInstallOnAppQuit,false);
   assert.equal(updater.allowDowngrade,false);
   assert.notEqual(updater.allowPrerelease,true);
-  assert.equal(updater.isUpdateSupported({version:'1.2.2-beta.0'}),true);
+  assert.equal(updater.isUpdateSupported({version:'1.2.2-beta.0'}),false);
   assert.equal(f.stats().scheduled.ms,CHECK_INTERVAL_MS);
   controller.check();
   assert.equal(f.stats().checks,1);
@@ -54,6 +63,59 @@ test('auto at start+6h, duplicate check blocked, download progress then install'
   assert.equal(f.stats().canceled,7);
   await nextTick();
 });
+test('switches between stable and beta channels without allowing downgrade',async()=>{
+  const f=fake();
+  f.controller.start();
+  assert.equal(f.updater.channel,'latest');
+  assert.equal(f.updater.allowPrerelease,false);
+  f.updater.emit('update-not-available',{version:'1.2.1'});
+  const beta=f.controller.setChannel('beta');
+  assert.equal(beta.ok,true);
+  assert.equal(f.updater.channel,'beta');
+  assert.equal(f.updater.allowPrerelease,true);
+  assert.equal(f.updater.allowDowngrade,false);
+  assert.equal(f.controller.getState().channel,'beta');
+  f.updater.emit('update-not-available',{version:'1.2.1'});
+  const stable=f.controller.setChannel('latest');
+  assert.equal(stable.ok,true);
+  assert.equal(f.updater.channel,'latest');
+  assert.equal(f.updater.allowPrerelease,false);
+  assert.equal(f.updater.allowDowngrade,false);
+  f.updater.emit('update-available',{version:'1.2.2'});
+  assert.equal(f.controller.setChannel('beta').ok,false);
+  f.controller.stop();
+});
+
+test('prerelease installations are pinned to beta and cannot switch to stable', async () => {
+  const f = fake('1.27.0-beta.975');
+  f.controller.start();
+  assert.equal(f.updater.channel, 'beta');
+  assert.equal(f.updater.allowPrerelease, true);
+  assert.equal(f.updater.isUpdateSupported({ version: '1.27.1' }), false);
+  assert.equal(f.updater.isUpdateSupported({ version: '1.27.0-beta.976' }), true);
+  const stable = f.controller.setChannel('latest');
+  assert.equal(stable.ok, false);
+  assert.equal(f.updater.channel, 'beta');
+  assert.equal(f.controller.getState().channel, 'beta');
+  f.controller.stop();
+});
+
+test('stable channel never offers beta and beta channel only offers newer prereleases',async()=>{
+  const f=fake('1.27.0-beta.646');
+  f.controller.start();
+  assert.match(f.controller.getState().message,/тестовые предварительные версии/);
+  assert.equal(f.updater.channel,'beta');
+  assert.equal(f.updater.isUpdateSupported({version:'1.27.0-beta.647'}),true);
+  assert.equal(f.updater.isUpdateSupported({version:'1.24.0'}),false);
+  assert.equal(f.updater.isUpdateSupported({version:'1.27.0'}),false);
+  f.updater.emit('update-available',{version:'1.27.0-beta.647'});
+  assert.equal(f.controller.getState().status,'available');
+  assert.equal(f.controller.getState().version,'1.27.0-beta.647');
+  assert.equal(f.controller.setChannel('latest').ok,false);
+  assert.equal(f.updater.channel,'beta');
+  f.controller.stop();
+});
+
 test('no update: reports installed version and does not offer downgrade',async()=>{
   const f=fake();f.controller.start();
   f.updater.emit('update-not-available',{version:'1.2.0'});
@@ -109,4 +171,40 @@ test('installation waits for data backup and aborts if backup fails',async()=>{
  c.start();updater.emit('update-downloaded',{version:'1.3.0'});
  const pending=c.install();assert.equal(installed,0);assert.equal((await c.install()).ok,false);
  release(Error('backup failed'));assert.equal((await pending).ok,false);assert.equal(installed,0);c.stop();
+});
+
+test('a silent updater response times out with a visible error and can be retried', async () => {
+  const updater = new EventEmitter();
+  let timeoutCallback = null, timeoutCleared = false, checks = 0;
+  updater.checkForUpdates = () => { checks++; return Promise.resolve(); };
+  updater.quitAndInstall = () => {};
+  const states = [];
+  const controller = createUpdateController({
+    app: { isPackaged: true, getVersion: () => '1.27.0-beta.993' },
+    updater,
+    onState: state => states.push(state),
+    schedule: () => 1,
+    unschedule: () => {},
+    setTimeoutFn: fn => { timeoutCallback = fn; return { unref() {} }; },
+    clearTimeoutFn: () => { timeoutCleared = true; },
+    checkTimeoutMs: 60 * 1000
+  });
+  controller.start();
+  await nextTick();
+  assert.equal(controller.getState().status, 'checking');
+  assert.equal(checks, 1);
+  timeoutCallback();
+  assert.equal(controller.getState().status, 'error');
+  assert.match(controller.getState().message, /не ответил за 60 секунд/);
+  assert.equal(timeoutCleared, true);
+
+  updater.checkForUpdates = () => {
+    checks++;
+    updater.emit('update-not-available', { version: '1.27.0-beta.993' });
+    return Promise.resolve();
+  };
+  assert.equal(controller.check().ok, true);
+  assert.equal(controller.getState().status, 'current');
+  assert.equal(checks, 2);
+  controller.stop();
 });

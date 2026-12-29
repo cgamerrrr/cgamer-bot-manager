@@ -81,3 +81,19 @@ test('event automation validates rules, renders Twitch placeholders and applies 
  automation.event({type:'twitch.follow',payload:{username:'viewer2'}});assert.equal(sent.length,1);
  now+=30001;automation.event({type:'twitch.follow',payload:{username:'viewer3'}});assert.equal(sent.length,2);
 });
+
+
+test('automation isolates anti-spam, greetings and custom command cooldowns by platform connection',()=>{
+ let now=100000;const sent=[];
+ const automation=createAutomation({now:()=>now,channel:'owner',send:message=>sent.push(message),initial:{antiSpam:true,greetEnabled:true,greetText:'Welcome {user}',customCommands:[{name:'!hello',reply:'Hello {user}',cooldown:5000}]}});
+ automation.setOnline(true);
+ assert.equal(automation.chat('viewer','same message',{},'twitch:twitch:primary'),true);
+ assert.equal(automation.chat('viewer','same message',{},'kick:creator'),true);
+ assert.deepEqual(sent,['Welcome viewer','Welcome viewer']);
+ assert.equal(automation.chat('viewer','same message',{},'twitch:twitch:primary'),false);
+ assert.equal(automation.command('!hello','viewer',{},[],'twitch:twitch:primary'),true);
+ assert.equal(automation.command('!hello','viewer',{},[],'kick:creator'),true);
+ assert.deepEqual(sent.slice(-2),['Hello viewer','Hello viewer']);
+ now+=5001;
+ assert.equal(automation.command('!hello','viewer',{},[],'twitch:twitch:primary'),true);
+});

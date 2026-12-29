@@ -15,10 +15,19 @@ function fixture(t) {
 
 test('recognizes channel links on all requested platforms', () => {
   assert.equal(parseChannelUrl('https://twitch.tv/creator').platform, 'twitch');
+  assert.equal(parseChannelUrl('https://www.twitch.tv/creator').platform, 'twitch');
+  assert.equal(parseChannelUrl('https://m.twitch.tv/creator').platform, 'twitch');
+  assert.equal(parseChannelUrl('https://www.kick.com/creator').platform, 'kick');
   assert.equal(parseChannelUrl('https://kick.com/creator').platform, 'kick');
   assert.equal(parseChannelUrl('https://live.vkvideo.ru/creator').platform, 'vk');
   assert.equal(parseChannelUrl('https://goodgame.ru/channel/creator/').platform, 'goodgame');
+  assert.equal(parseChannelUrl('https://goodgame.ru/cgamer__').platform, 'goodgame');
+  assert.equal(parseChannelUrl('https://www.goodgame.ru/cgamer__').handle, 'cgamer__');
+  assert.deepEqual(parseChannelUrl('https://goodgame.ru/user/378870'), { platform: 'goodgame', handle: 'user:378870', url: 'https://goodgame.ru/user/378870' });
+  assert.equal(parseChannelUrl('https://goodgame.ru/chat/123'), null);
   assert.equal(parseChannelUrl('https://youtube.com/@creator').platform, 'youtube');
+  assert.equal(parseChannelUrl('https://www.youtube.com/@creator').platform, 'youtube');
+  assert.equal(parseChannelUrl('https://m.youtube.com/@creator').platform, 'youtube');
   assert.equal(parseChannelUrl('https://www.youtube.com/channel/UC123456').handle, 'channel/UC123456');
 });
 
@@ -52,6 +61,19 @@ test('removes only the selected channel and enforces a bounded list', t => {
   assert.equal(registry.remove('twitch:one').ok, true);
   assert.deepEqual(registry.list().map(x => x.id), ['youtube:two']);
   assert.equal(registry.remove('missing').ok, false);
+});
+
+test('moves channels up and down and persists the new order', t => {
+  const { registry, file } = fixture(t);
+  registry.add({ url: 'https://twitch.tv/one' });
+  registry.add({ url: 'https://kick.com/two' });
+  registry.add({ url: 'https://goodgame.ru/three' });
+  assert.equal(registry.move('goodgame:three', 'up').ok, true);
+  assert.deepEqual(registry.list().map(x => x.id), ['twitch:one', 'goodgame:three', 'kick:two']);
+  assert.equal(registry.move('twitch:one', 'down').ok, true);
+  assert.deepEqual(createChannelRegistry({ file }).list().map(x => x.id), ['goodgame:three', 'twitch:one', 'kick:two']);
+  assert.equal(registry.move('missing', 'up').ok, false);
+  assert.equal(registry.move('kick:two', 'sideways').ok, false);
 });
 
 test('capability metadata does not imply that linked channels are authenticated', t => {
