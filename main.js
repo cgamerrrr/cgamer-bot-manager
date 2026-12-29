@@ -6,6 +6,7 @@ const {normalizeAutomation}=require('./automation');
 const {preferences,redact,readJson,atomicJson,validateProfiles,exportPreferences,importPreferences}=require('./data-safety');
 const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles}=require('./manager-resilience');
 const {validateTwitchToken}=require('./token-check');
+const {validateGoodGameToken}=require('./goodgame-oauth');
 const {createProviderRequester}=require('./translation-providers');
 const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
@@ -600,15 +601,9 @@ safeHandle('channel-credential-save',async(_e,input={})=>{
   if(!validation.ok)return validation;
   username=validation.login;
  }else if(channel.platform==='goodgame'){
-  try{
-   const response=await axios.get('https://goodgame.ru/api/4/users/@me',{headers:{Authorization:'Bearer '+input.token,Accept:'application/json','User-Agent':'CGamer-Bot-Manager/1.28'},timeout:12000,maxRedirects:0});
-   const profile=response?.data?.data??response?.data;
-   const userId=String(profile?.id??profile?.user_id??'').trim();
-   if(!/^[1-9]\d{0,11}$/.test(userId))return {ok:false,message:'GoodGame не подтвердил пользователя по OAuth-токену. Проверь токен.'};
-   username=userId;
-  }catch(error){
-   return {ok:false,message:error.response?.status===401||error.response?.status===403?'GoodGame отклонил OAuth-токен. Авторизуй аккаунт заново.':'Не удалось проверить OAuth-токен GoodGame через API.'};
-  }
+  const validation=await validateGoodGameToken(axios,input.token);
+  if(!validation.ok)return validation;
+  username=validation.userId;
  }
  const result=channelCredentials?.save(channel.id,{platform:channel.platform,username,channel:channel.handle,token:input.token});
  if(result?.ok)publishPlatforms();
