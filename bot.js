@@ -53,6 +53,7 @@ const COMMAND_COOLDOWN = 1500;
 const MANUAL_TRANSLATE_COOLDOWN = 5000;
 
 let isShuttingDown = false;
+let fishingStatsSnapshot = null;
 
 if (!OAUTH) {
   console.error('ОШИБКА: добавь TWITCH_OAUTH в переменные окружения Render.');
@@ -483,8 +484,12 @@ const {
 
 // Команды рейтингов вынесены в отдельный модуль.
 const { createChatRankingCommands } = require('./chat-ranking-commands');
-const { topCommand, levelTopCommand, fishTopCommand } = createChatRankingCommands({
+const { topCommand, levelTopCommand } = createChatRankingCommands({
   getProfiles: getProfilesForCurrentScope, normalizeProfile, say
+});
+const { createFishingChatCommands } = require('./fishing-chat-commands');
+const { fishStatsCommand, fishDexCommand, fishTopCommand } = createFishingChatCommands({
+  getStats: () => fishingStatsSnapshot, say
 });
 
 // ==================================================
@@ -522,6 +527,7 @@ const translator = createTranslator({
 });
 if (process.connected) {
   process.on('message', message => {
+    if (message?.type === 'fishing-stats-updated' && message.stats && typeof message.stats === 'object') { fishingStatsSnapshot = message.stats; return; }
     if (message?.type === 'platform-chat-message' && message.entry) {
       const entry=message.entry;
       void replyContext.run({platform:entry.platform,connectionId:entry.connectionId},()=>chatCommandEngine.handle(entry))
@@ -619,7 +625,7 @@ const dispatchChatCommand = createChatCommandDispatcher({
     helpCommand, profileCommand, balanceCommand, transferCommand, economyHistoryCommand,
     fishCommand, dailyCommand, shopCommand, rewardListCommand, addRewardCommand,
     removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand,
-    topCommand, levelTopCommand, fishTopCommand, weatherCommand, timeCommand,
+    topCommand, levelTopCommand, fishTopCommand, fishStatsCommand, fishDexCommand, weatherCommand, timeCommand,
     currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand,
     luckCommand, rouletteCommand, fortuneCommand, duelCommand
   },
@@ -627,6 +633,8 @@ const dispatchChatCommand = createChatCommandDispatcher({
   parseLanguageAndText,
   onError: () => console.error("Не удалось выполнить команду.")
 });
+
+if (process.connected) process.send({ type: 'fishing-stats-request' }, () => {});
 
 const chatCommandEngine = createChatCommandEngine({
   ignoredUsers: [...IGNORED_USERS, BOT_USERNAME],
