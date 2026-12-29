@@ -1,11 +1,18 @@
 'use strict';
+const fs=require('node:fs');
 const {atomicJson}=require('./data-safety');
 const FISH=Object.freeze({'Окунь':{rarity:'Обычная',points:1},'Карась':{rarity:'Обычная',points:1},'Щука':{rarity:'Редкая',points:3},'Золотой карп':{rarity:'Эпическая',points:7},'Лунная рыба':{rarity:'Легендарная',points:15}});
 function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\r\n]/g,'').trim().slice(0,max);}
 function empty(){return {format:'cgamer-fishing-game',schema:1,players:{},recentCatches:[],seenEvents:[]};}
 function createFishingStore({file,now=Date.now,write=atomicJson}={}){
  if(!file)throw new TypeError('A fishing game data file is required.');
- let state=empty();
+ let state=empty(),writeBlocked=false;
+ function preserveRecoveryCopy(){
+  if(!fs.existsSync(file))return true;
+  const stamp=String(now());let target=file+'.recovery-'+stamp,suffix=0;
+  while(fs.existsSync(target))target=file+'.recovery-'+stamp+'-'+(++suffix);
+  try{fs.copyFileSync(file,target,fs.constants.COPYFILE_EXCL);return true;}catch{return false;}
+ }
  let catalog=Object.fromEntries(Object.entries(FISH).map(([id,meta])=>[id,{id,displayName:id,emoji:'🐟',...meta}]));
  function setFishCatalog(value){
   if(!value||typeof value!=='object'||Array.isArray(value))return;
@@ -20,12 +27,11 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
  }
  function load(){
   try{
-   const fs=require('node:fs');
    if(!fs.existsSync(file))return;
    const stat=fs.statSync(file);
    if(!stat.isFile()||stat.size>5*1024*1024)throw new Error('Fishing data file is too large.');
    const saved=JSON.parse(fs.readFileSync(file,'utf8'));
-   if(saved?.format!=='cgamer-fishing-game'||saved.schema!==1||!saved.players||typeof saved.players!=='object'||Array.isArray(saved.players))return;
+   if(saved?.format!=='cgamer-fishing-game'||saved.schema!==1||!saved.players||typeof saved.players!=='object'||Array.isArray(saved.players))throw new Error('Unsupported fishing data format.');
    const players={};
    const bounded=(value,max)=>Number.isFinite(Number(value))?Math.max(0,Math.min(max,Math.floor(Number(value)))):0;
    for(const [key,value] of Object.entries(saved.players).slice(0,5000)){
@@ -41,7 +47,7 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
    const recentCatches=Array.isArray(saved.recentCatches)?saved.recentCatches.slice(-500).filter(item=>item&&typeof item==='object').map(item=>({username:clean(item.username,24)||'Рыбак',fishName:clean(item.fishName,40),displayName:clean(item.displayName,32),emoji:clean(item.emoji,16)||'🐟',rarity:['Обычная','Редкая','Эпическая','Легендарная'].includes(item.rarity)?item.rarity:'Обычная',points:bounded(item.points,10000),platform:['twitch','goodgame','youtube','kick','vk'].includes(item.platform)?item.platform:'twitch',time:clean(item.time,40)})):[];
    const seenEvents=Array.isArray(saved.seenEvents)?[...new Set(saved.seenEvents.filter(id=>typeof id==='string').map(id=>clean(id,128)).filter(Boolean))].slice(-2000):[];
    state={...empty(),players,recentCatches,seenEvents};
-  }catch{state=empty();}
+  }catch{if(fs.existsSync(file))writeBlocked=!preserveRecoveryCopy();state=empty();}
  }
  function snapshot(){
   const players=Object.entries(state.players).map(([key,p])=>{const username=p.username||key,platform=p.platform||'twitch';const fish={...p.fish},achievements=[];if((Number(p.catches)||0)>=1)achievements.push('Первый улов');if((Number(p.catches)||0)>=10)achievements.push('Опытный рыбак');if(Object.values(fish).filter(v=>(Number(v)||0)>0).length>=5)achievements.push('Коллекционер');if(Object.entries(fish).some(([id,count])=>(Number(count)||0)>0&&catalog[id]?.rarity==='Легендарная'))achievements.push('Легендарная добыча');if((Number(p.points)||0)>=50)achievements.push('Мастер рыбалки');return {username,platform,catches:p.catches,points:p.points,rareCatches:p.rareCatches,lastCatchAt:p.lastCatchAt,fish,achievements};}).sort((a,b)=>b.points-a.points||b.catches-a.catches||a.username.localeCompare(b.username,'ru'));
@@ -49,6 +55,7 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   return {totalCatches:players.reduce((sum,p)=>sum+p.catches,0),totalPlayers:players.length,leaderboard:players.slice(0,10),players,recentCatches:state.recentCatches.slice(-10).reverse(),fishDex};
  }
  function recordCatch(input={}){
+  if(writeBlocked)return {ok:false,message:'Не удалось сохранить резервную копию старых данных рыбалки. Запись заблокирована для защиты коллекции.'};
   let username=clean(input.username,24).replace(/^@/,'')||'Рыбак';if(['__proto__','prototype','constructor'].includes(username.toLowerCase()))username='Рыбак';
   const fishName=clean(input.fishName,40),fish=catalog[fishName];if(!fish)return {ok:false,message:'Неизвестная рыба.'};
   const eventId=clean(input.eventId,128);if(eventId&&state.seenEvents.includes(eventId))return {ok:true,duplicate:true,stats:snapshot()};
