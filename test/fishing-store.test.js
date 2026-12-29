@@ -189,3 +189,18 @@ test('ignores prototype-sensitive fish IDs in restored player collections',()=>{
   assert.equal(Object.hasOwn(fish,'constructor'),false);
  }finally{f.cleanup();}
 });
+
+test('preserves unsupported fishing data before writing a fresh schema',()=>{
+ const f=fixture();
+ try{
+  const original=JSON.stringify({format:'cgamer-fishing-game',schema:99,players:{keep:{catches:99}}});
+  fs.writeFileSync(f.file,original);
+  const store=createFishingStore({file:f.file,now:()=>12345});
+  const result=store.recordCatch({username:'viewer',fishName:'Окунь'});
+  assert.equal(result.ok,true);
+  const recovery=fs.readdirSync(path.dirname(f.file)).find(name=>name.startsWith('game.json.recovery-'));
+  assert.ok(recovery);
+  assert.equal(fs.readFileSync(path.join(path.dirname(f.file),recovery),'utf8'),original);
+  assert.equal(JSON.parse(fs.readFileSync(f.file,'utf8')).schema,1);
+ }finally{f.cleanup();}
+});
