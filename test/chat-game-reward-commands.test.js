@@ -9,6 +9,7 @@ function fixture() {
     alice: { coins: 1000, rod: 'Обычная', lastFish: 0, lastDaily: null, fish: 0, rareFish: 0, legendaryFish: 0, totalCatches: 0 }
   };
   const replies = [];
+  const overlayEvents = [];
   const rewards = [{ id: 2, name: 'VIP', price: 200 }];
   const redemptions = [];
   let saveResult = true;
@@ -33,11 +34,12 @@ function fixture() {
     say: message => replies.push(message),
     channel: 'streamer',
     getFish: () => ({ name: 'Щука', rarity: 'редкая', coins: 35, xp: 15 }),
+    publishFishingOverlay: (event, payload) => overlayEvents.push({ event, payload }),
     now: () => currentTime,
     logger: { error() {} }
   });
   return {
-    commands, profiles, replies, redemptions,
+    commands, profiles, replies, redemptions, overlayEvents,
     setSaveResult: value => { saveResult = value; },
     failRecord: () => { failRecord = true; },
     advance: ms => { currentTime += ms; }
@@ -52,6 +54,11 @@ test('fishing awards fish, coins and XP and enforces cooldown', () => {
   assert.equal(f.profiles.alice.rareFish, 1);
   assert.equal(f.profiles.alice.totalCatches, 1);
   assert.equal(f.profiles.alice.xp, 15);
+  assert.equal(f.overlayEvents.length, 1);
+  assert.equal(f.overlayEvents[0].event, 'catch');
+  assert.deepEqual(f.overlayEvents[0].payload, {
+    username: 'alice', fish: 'Щука', rarity: 'редкая', coins: 35, xp: 15
+  });
   f.commands.fishCommand('alice');
   assert.match(f.replies.at(-1), /подожди 15 сек/);
   f.advance(15000);
