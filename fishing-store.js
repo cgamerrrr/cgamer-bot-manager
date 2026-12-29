@@ -34,7 +34,7 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
     const platform=['twitch','goodgame','youtube','kick','vk'].includes(String(value.platform||'').toLowerCase())?String(value.platform).toLowerCase():(/^(twitch|goodgame|youtube|kick|vk):/i.exec(key)?.[1]?.toLowerCase()||'twitch');
     const playerKey=platform+':'+username.toLocaleLowerCase('ru-RU'),fish={};
     if(value.fish&&typeof value.fish==='object'&&!Array.isArray(value.fish)){
-     for(const [fishId,count] of Object.entries(value.fish).slice(0,100))if(clean(fishId,40))fish[clean(fishId,40)]=bounded(count,100000000);
+     for(const [fishId,count] of Object.entries(value.fish).slice(0,100)){const safeId=clean(fishId,40);if(safeId&&!['__proto__','prototype','constructor'].includes(safeId))fish[safeId]=bounded(count,100000000);}
     }
     players[playerKey]={username,platform,catches:bounded(value.catches,100000000),points:bounded(value.points,1000000000),rareCatches:bounded(value.rareCatches,100000000),lastCatchAt:clean(value.lastCatchAt,40),fish};
    }
