@@ -199,3 +199,27 @@ test('starts every EventSub subscription concurrently inside Twitch welcome wind
   await new Promise(resolve => setImmediate(resolve));
   client.stop();
 });
+
+
+test('reports the HTTP status when Twitch rejects the WebSocket upgrade', async () => {
+  class FakeSocket {
+    static instance;
+    constructor(url, options) { this.url = url; this.options = options; this.listeners = {}; this.nodeListeners = {}; FakeSocket.instance = this; }
+    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
+    on(name, callback) { (this.nodeListeners[name] ||= []).push(callback); }
+    emit(name, event) { for (const callback of this.listeners[name] || []) callback(event); }
+    emitNode(name, ...args) { for (const callback of this.nodeListeners[name] || []) callback(...args); }
+    close() {}
+  }
+  const errors = [];
+  const client = createEventSubClient({
+    axios: { post: async () => ({ status: 202 }) },
+    token: 'oauth:abc123', clientId: 'client-id', broadcasterId: '123',
+    WebSocketImpl: FakeSocket, onError: error => errors.push(error.message)
+  });
+  client.start();
+  assert.equal(FakeSocket.instance.options.handshakeTimeout, 15000);
+  FakeSocket.instance.emitNode('unexpected-response', {}, { statusCode: 403, statusMessage: 'Forbidden', resume() {} });
+  assert.match(errors[0], /HTTP 403 Forbidden/);
+  client.stop();
+});

@@ -1,5 +1,6 @@
 'use strict';
 
+const WebSocket = require('ws');
 const ENDPOINT = 'wss://eventsub.wss.twitch.tv/ws?keepalive_timeout_seconds=30';
 // Leave room for network and event-loop scheduling jitter at the keepalive boundary.
 const KEEPALIVE_GRACE_MS = 5000;
@@ -55,7 +56,7 @@ function mapNotification(type, data = {}) {
 }
 
 function createEventSubClient({
-  axios, token, clientId, broadcasterId, WebSocketImpl = globalThis.WebSocket,
+  axios, token, clientId, broadcasterId, WebSocketImpl = WebSocket,
   onEvent = () => {}, onStatus = () => {}, onError = () => {},
   reconnectDelay = 3000, maxReconnectDelay = 30000, now = Date.now,
   setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout
@@ -127,7 +128,7 @@ function createEventSubClient({
       return;
     }
     let current;
-    try { current = new WebSocketImpl(url); }
+    try { current = new WebSocketImpl(url, { handshakeTimeout: 15000 }); }
     catch (error) { onError(error); scheduleReconnect(); return; }
     socket = current;
     current.addEventListener('open', () => onStatus('connecting'));
@@ -189,7 +190,20 @@ function createEventSubClient({
         default: break;
       }
     });
-    current.addEventListener('error', event => onError(new Error('EventSub WebSocket connection error' + (event?.message ? ': ' + clean(event.message, 120) : '') + '.')));
+    current.addEventListener('error', event => {
+      const detail = event?.error?.message || event?.message || 'network error or non-101 response';
+      onError(new Error('EventSub WebSocket connection error: ' + clean(detail, 180) + '.'));
+    });
+    // The ws client exposes the HTTP response when Twitch rejects the upgrade.
+    // This distinguishes authorization/network policy responses from DNS/TLS failures.
+    if (typeof current.on === 'function') {
+      current.on('unexpected-response', (_request, response) => {
+        const status = Number(response?.statusCode) || 0;
+        const reason = clean(response?.statusMessage || '', 100);
+        onError(new Error('EventSub WebSocket handshake rejected' + (status ? ' (HTTP ' + status + (reason ? ' ' + reason : '') + ')' : '') + '.'));
+        try { response?.resume?.(); } catch {}
+      });
+    }
     current.addEventListener('close', event => {
       onStatus('socket-closed:' + Number(event?.code || 0) + ':' + clean(event?.reason || '', 100));
       if (socket === current) { socket = null; clearTimeoutFn(keepaliveTimer); keepaliveTimer = null; }

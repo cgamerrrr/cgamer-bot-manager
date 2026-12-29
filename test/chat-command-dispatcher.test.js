@@ -37,3 +37,19 @@ test('keeps usage replies and catches handler failures', async () => {
   assert.match(replies[0], /!купить/);
   assert.deepEqual(errors, ['failure']);
 });
+
+
+test('dispatches random event commands to their handlers', async () => {
+  const calls = [];
+  const dispatch = createChatCommandDispatcher({ handlers: {
+    luckCommand: (...args) => calls.push(['luck', ...args]),
+    rouletteCommand: (...args) => calls.push(['roulette', ...args]),
+    fortuneCommand: (...args) => calls.push(['fortune', ...args]),
+    duelCommand: (...args) => calls.push(['duel', ...args])
+  }});
+  await dispatch({ username: 'viewer', command: '!повезёт', args: [], roles: {} });
+  await dispatch({ username: 'viewer', command: '!рулетка', args: [], roles: {} });
+  await dispatch({ username: 'viewer', command: '!удача', args: [], roles: {} });
+  await dispatch({ username: 'viewer', command: '!дуэль', args: ['rival'], roles: {} });
+  assert.deepEqual(calls, [['luck', 'viewer'], ['roulette', 'viewer'], ['fortune', 'viewer'], ['duel', 'viewer', 'rival']]);
+});

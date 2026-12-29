@@ -61,7 +61,7 @@ function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=(
    }
    if(closed)return {ok:false,message:'Менеджер завершает работу.'};
    const encrypted=safeStorage.encryptString(token).toString('base64');
-   commit({...records,[recordKey]:{encrypted,username,channel,targetId,videoId}});return {ok:true,message:platform==='kick'?'Аккаунт Kick проверен и сохранён.':platform==='vk-bot'?'Токен аккаунта-бота VK Play Live проверен и сохранён отдельно.':'Токен владельца канала VK Play Live проверен и сохранён.'};
+   commit({...records,[recordKey]:{encrypted,username,channel,targetId,videoId}});return {ok:true,message:platform==='kick'?'Аккаунт Kick проверен и сохранён.':platform==='vk-bot'?'Токен аккаунта-бота VK Видео Live проверен и сохранён отдельно.':'Токен владельца канала VK Видео Live проверен и сохранён.'};
   }catch(e){return {ok:false,message:[401,403].includes(e.response?.status)?'Сервис отклонил токен или разрешения.':'Не удалось проверить API: сеть или сервис недоступны.'};}
   finally{busy=false;}
  }
