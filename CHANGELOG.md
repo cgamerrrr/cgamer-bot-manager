@@ -1,3 +1,42 @@
+## [1.27.0-beta] - тестовая ветка
+
+- Обновлена навигация и компоновка приложения: адаптивное боковое меню, сохранение последнего раздела и быстрый поиск по действиям через Ctrl+K.
+- Добавлены горячие клавиши Ctrl+Alt+1…9 и Ctrl+Alt+0 для переключения разделов.
+- Расширена главная панель: оперативные показатели, быстрые действия и переход к диагностике.
+- Улучшены аналитика зрителей, поиск и CSV-экспорт; история сообщений хранится до 365 дней.
+- Добавлены недельное расписание запуска и остановки бота, расширенные фильтры центра событий и экспорт мультичата по выбранному каналу.
+- Улучшено управление модулями команд, профилями, резервными копиями и восстановлением настроек.
+- Усилена диагностика Twitch OAuth, IRC, входа в канал и статусов интеграций.
+- Исправлена нормализация ролей и метаданных сообщений платформенного runtime; добавлены регрессионные тесты для Twitch emotes и badges.
+- Тестовая сборка распространяется только через Beta-канал. Стабильный канал не изменяется.
+
+## [1.27.0] - release candidate
+
+- Fixed a platform lifecycle race: disconnect now waits for an in-flight connect and performs a single adapter teardown; added regression coverage.
+
+- Refreshed the application navigation, dashboard, page layout, and responsive two-column shell.
+- Added five appearance presets with configurable accent, density, and glow preferences.
+- Added in-app stable and beta update channel selection with downgrade protection.
+- Improved button consistency, focus states, and dark/light theme contrast.
+
+## [1.26.2] - release candidate
+
+- Unified button styling with consistent sizing, spacing, rounded corners, hover, active, focus, and disabled states.
+- Improved button contrast and appearance in both dark and light themes.
+- Refined window and page alignment and added responsive behavior for narrow windows.
+
+## [1.26.1] - release candidate
+
+- Fixed the two-column application shell, sidebar and main content sizing, overflow, and top-bar behavior.
+- Improved responsive layout and reset page scrolling when switching sections.
+
+## [1.26.0] - release candidate
+
+- Added a shared connection runtime for Twitch, Kick, YouTube Live, and GoodGame, with normalized chat messages and replies routed to their source connection.
+- Separated Twitch bot chat authorization from channel-owner EventSub authorization and added independent platform account connections.
+- Added unified chat, event history, and expanded stream analytics. Experimental platform limitations are documented in the setup guide.
+
+
 ## [1.18.0] - в разработке
 
 - Добавлены настраиваемые автоответы на Follows, подписки, продления, подарки, Bits и рейды Twitch EventSub.

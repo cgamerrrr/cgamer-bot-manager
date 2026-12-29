@@ -16,7 +16,7 @@ function fixture() {
   let currentTime = Date.parse('2026-12-26T12:00:00Z');
   const commands = createGameRewardCommands({
     getProfile: name => profiles[name] || (profiles[name] = { coins: 0, rod: 'Обычная', lastFish: 0, fish: 0, rareFish: 0, legendaryFish: 0, totalCatches: 0 }),
-    addXP: (name, amount) => { profiles[name].xp = (profiles[name].xp || 0) + amount; },
+    addXP: (name, amount) => { const old = profiles[name].xp || 0; profiles[name].xp = old + amount; if (!saveResult) { profiles[name].xp = old; return false; } return true; },
     saveProfiles: () => saveResult,
     rewardStore: {
       listRewards: () => rewards,
@@ -102,4 +102,19 @@ test('buying a rod checks balance and updates the profile', () => {
   assert.equal(f.profiles.alice.coins, 500);
   f.commands.buyRodCommand('alice', 'улучшенная');
   assert.match(f.replies.at(-1), /уже есть удочка/);
+});
+
+test('fishing does not grant a catch when XP persistence fails', () => {
+  const f = fixture();
+  f.commands.fishCommand('alice');
+  const before = { ...f.profiles.alice };
+  // Force the XP persistence operation to fail on the next catch.
+  f.setSaveResult(false);
+  f.advance(15000);
+  f.commands.fishCommand('alice');
+  assert.equal(f.profiles.alice.coins, before.coins);
+  assert.equal(f.profiles.alice.fish, before.fish);
+  assert.equal(f.profiles.alice.totalCatches, before.totalCatches);
+  assert.equal(f.profiles.alice.lastFish, before.lastFish);
+  assert.match(f.replies.at(-1), /не удалось сохранить улов/);
 });

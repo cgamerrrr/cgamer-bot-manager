@@ -13,21 +13,32 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('node:readline');
 const { LANGUAGES, normalizeTranslationSettings } = require('./translation-config');
-const { normalizeRuntime, COMMAND_GROUPS }=require('./runtime-config');
+const { normalizeRuntime, COMMAND_GROUPS, COMMAND_MODULES }=require('./runtime-config');
+const { normalizeProfiles, normalizeSchedule, dueSchedules }=require('./manager-features');
 const { normalizeProvider, endpoint }=require('./translation-providers');
 const { createUpdateController } = require('./update-controller');
 const { createEventBus } = require('./event-bus');
+const { createDiagnosticGitHub } = require('./diagnostic-github');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
 const { createChannelRegistry } = require('./channel-registry');
+const { createChannelConnections } = require('./channel-connections');
+const { createChannelCredentials } = require('./channel-credentials');
 const { createYouTubeAccounts } = require('./youtube-accounts');
 const { createGoodGameChat } = require('./goodgame-chat');
+const normalizeGoodGameChannelId = value => /^[1-9]\d{0,11}$/.test(String(value ?? '').trim()) ? String(value).trim() : '';
 const { createUnifiedChatStore } = require('./unified-chat');
 const { createPlatformRuntime } = require('./platform-runtime');
+const { createTwitchChannelAdapter } = require('./channel-twitch-adapter');
+const tmi = require('tmi.js');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
 let deviceAuthBusy = false, oauthRotationTimer = null;
 
+let lastDiagnosticScreenshotPath = null;
+const diagnosticScreenshotPaths = [];
+let lastDiagnosticLayoutPath = null;
+let lastDiagnosticReportPath = null, lastDiagnosticJsonPath = null;
 let win = null;
 let tray = null;
 let bot = null;
@@ -35,7 +46,7 @@ let restartTimer = null;
 let restartAttempt = 0;
 let quitting = false;
 let stoppingByUser = false;
-let backupTimer = null;
+let backupTimer = null, scheduleTimer = null;
 let twitchWasDisconnected = false;
 let twitchConnected = false;
 let connectionState='stopped';
@@ -43,6 +54,7 @@ let eventSubStatus='stopped';
 let connectionDetail={};
 let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
 let metrics={}, lastMetricSample=null, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
+let completeShutdown=null;
 const managerEvents=createEventBus({maxHistory:500});
 function safeManagerEvent(event){
  try{const safe=JSON.parse(redact(JSON.stringify(event),secretValues));return JSON.stringify(safe).length<=24000?safe:null;}catch{return null;}
@@ -77,14 +89,16 @@ const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
+const diagnosticGitHub = createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal: url => shell.openExternal(url) });
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
 const managerEventPath=path.join(dataDir,'manager-events.json');
 let managerEventTimer=null,managerEventWriteWarned=false;
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
+const configProfilesPath = path.join(dataDir, 'configuration-profiles.json');
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
-let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
+let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, channelConnections=null, channelCredentials=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
 let twitchPlatformSendSequence=0;
 const pendingTwitchPlatformSends=new Map();
 const unifiedChat=createUnifiedChatStore({limit:300});
@@ -109,10 +123,10 @@ function requestTwitchPlatformSend(text){
   child.send({type:'twitch-platform-send',requestId,text:message},error=>{if(error){const finish=pendingTwitchPlatformSends.get(requestId);if(finish){pendingTwitchPlatformSends.delete(requestId);finish(false);}}});
  });
 }
-function platformSnapshot(){return {twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames(),eventSubStatus},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),connections:platformRuntime?.snapshot()||[],channels:channelRegistry.list()};}
+function platformSnapshot(){const credentials=channelCredentials?.list()||[];return {channelCredentials:credentials,twitch:{hasToken:!!settings.oauthEncrypted,username:settings.botUsername,channel:settings.twitchChannel,eventSubHasToken:!!settings.eventsubOAuthEncrypted,eventSubUsername:settings.activeEventSubUsername||settings.twitchChannel,eventSubAccounts:eventSubAccountNames(),eventSubStatus},...platformAccounts?.snapshot(),youtube:youtubeAccounts?.snapshot(),goodgame:goodGameChat?.snapshot(),connections:platformRuntime?.snapshot()||[],channels:(channelConnections?.snapshot()||channelRegistry.list()).map(channel=>{const hasCredential=credentials.some(item=>item.connectionId===channel.id);const credentialRequired=channel.platform!=='goodgame';const connectable=channel.connectable&&(!credentialRequired||hasCredential);return {...channel,hasCredential,connectable,reason:!connectable&&channel.connectable&&credentialRequired?'Сохрани токен авторизации этого аккаунта, чтобы подключить канал.':channel.reason};})};}
 function publishPlatforms(){const snapshot=platformSnapshot();if(win&&!win.isDestroyed())win.webContents.send('platform-state',snapshot);emitManagerEvent('platforms.changed',snapshot);}
 function publishIncomingChat(entry){
- const id=entry?.platform+':primary';
+ const id=entry?.connectionId||entry?.platform+':primary';
  if(platformRuntime){platformRuntime.publish(id,entry);return;}
  publishChat(entry?.platform,entry);
 }
@@ -193,6 +207,20 @@ function startBackupSchedule() {
   backupTimer = setInterval(()=>{automaticSettingsBackup();createAutomaticBackup();}, BACKUP_INTERVAL_MS);
   backupTimer.unref?.();
 }
+function runAutomationSchedules(now=new Date()){
+ const due=dueSchedules(settings.schedules,now);if(!due.length)return;
+ const dueById=new Map(due.map(row=>[row.id,row]));
+ const previous=settings;
+ settings={...settings,schedules:normalizeSchedule(settings.schedules).map(row=>dueById.has(row.id)?{...row,lastRun:dueById.get(row.id).lastRun}:row)};
+ try{saveSettings();}catch{settings=previous;log('warn','Не удалось сохранить состояние расписания; действия не запущены.');return;}
+ for(const row of due){
+  emitManagerEvent('automation.schedule.executed',{id:row.id,action:row.action});
+  const action=row.action==='stop'?'остановка':'запуск';
+  log('info','Выполняется расписание: '+action+' бота.');
+  const operation=row.action==='stop'?stopBot():startBot(true);
+  Promise.resolve(operation).then(result=>{if(result?.ok===false)log('warn','Расписание не выполнено: '+String(result.message||'операция отклонена.'));}).catch(()=>log('warn','Не удалось выполнить действие расписания.'));
+ }
+}
 function loadSettings() {
   try {
     if (fs.existsSync(configPath)) settings = { ...settings, ...JSON.parse(fs.readFileSync(configPath, 'utf8')) };
@@ -212,8 +240,12 @@ function loadSettings() {
   catch{log('warn','Не удалось прочитать сохранённый журнал.');}
 }
 function saveSettings() {
-  if(fs.existsSync(configPath)){try{atomicJson(path.join(dataDir,'settings-previous.json'),safePreferences(readJson(configPath),secretValues));}catch{log('warn','Не удалось сохранить предыдущую конфигурацию.');}}
+  let previous={};
+  if(fs.existsSync(configPath)){try{previous=readJson(configPath);atomicJson(path.join(dataDir,'settings-previous.json'),safePreferences(previous,secretValues));}catch{log('warn','Не удалось сохранить предыдущую конфигурацию.');}}
   atomicJson(configPath,settings);
+  const sensitive=/(?:oauth|token|secret|password|providerKeys|credential)/i;
+  const keys=[...new Set([...Object.keys(previous||{}),...Object.keys(settings||{})])].filter(key=>!sensitive.test(key)&&JSON.stringify(previous?.[key])!==JSON.stringify(settings?.[key])).sort();
+  if(keys.length)emitManagerEvent('settings.changed',{keys,source:'settings-save'});
 }
 function getToken() {
   if (!settings.oauthEncrypted) return '';
@@ -417,7 +449,7 @@ function createTray() {
 
 
 const updates = createUpdateController({
-  app, updater: autoUpdater, sanitizeError:e=>redact(e?.message||String(e),secretValues),
+  app, updater: autoUpdater, getChannel:()=>settings.updateChannel||'latest', sanitizeError:e=>redact(e?.message||String(e),secretValues),
   onState(state) {
     if (state.status !== 'downloading') log(state.status === 'error' ? 'error' : 'info', `[Обновление] ${state.message}`);
     if (win && !win.isDestroyed()) win.webContents.send('update-status', state);
@@ -438,7 +470,7 @@ const updates = createUpdateController({
     atomicJson(path.join(dataDir,'settings-before-update.json'),safePreferences(settings,secretValues));
     if(!automaticSettingsBackup())throw Error('Не удалось создать копию настроек; установка отменена.');
     flushJournal();flushManagerEvents();
-    platformAccounts?.shutdown();quitting=true;quitReady=true;
+    platformAccounts?.shutdown();channelCredentials?.shutdown();quitting=true;quitReady=true;
   }
 });
 function safeHandle(channel,handler){
@@ -457,12 +489,86 @@ safeHandle('get-initial', () => ({
   viewerAnalytics:readViewerActivity(path.join(dataDir,'viewer-analytics.json')),
   settings: {...preferences(settings),hasToken:!!settings.oauthEncrypted,hasEventSubToken:!!getEventSubToken(),eventSubAccounts:eventSubAccountNames(),activeEventSubUsername:settings.activeEventSubUsername,hasProviderKey:!!settings.providerKeys?.[settings.translationProvider]},
 
-  profileFile: profilesPath, commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
+  profileFile: profilesPath, configProfiles:readConfigProfiles(), commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
 }));
+function readConfigProfiles(){
+ try{return normalizeProfiles(readJson(configProfilesPath,2*1024*1024),{allowEmpty:true});}
+ catch{return normalizeProfiles({},{allowEmpty:true});}
+}
+safeHandle('config-profiles-list',()=>readConfigProfiles());
+safeHandle('config-profiles-save',(_e,input={})=>{
+ const name=String(input.name||'').trim().slice(0,40);
+ if(!name)return {ok:false,message:'Укажи название профиля.'};
+ const current=readConfigProfiles();
+ const id='profile-'+Date.now().toString(36);
+ const profiles=[...current.profiles,{id,name,settings:preferences(settings),channels:[]}].slice(-20);
+ const next=normalizeProfiles({profiles,activeId:id},{allowEmpty:true});
+ atomicJson(configProfilesPath,next);
+ emitManagerEvent('config.profile.saved',{id,name});
+ return {ok:true,message:'Профиль конфигурации сохранён без OAuth-токенов и API-ключей.',profiles:next};
+});
+safeHandle('config-profiles-apply',(_e,id)=>{
+ const current=readConfigProfiles(),profile=current.profiles.find(item=>item.id===String(id||''));
+ if(!profile)return {ok:false,message:'Профиль не найден.'};
+ const previous=settings,previousChannel=updates.getState().channel||'latest';
+ const normalized=preferences({...settings,...profile.settings}),nextChannel=normalized.updateChannel||'latest';
+ const updateState=updates.getState();
+ if(nextChannel!==previousChannel&&['checking','available','downloading','downloaded'].includes(updateState.status))return {ok:false,message:'Дождись завершения текущего обновления перед переключением профиля.'};
+ settings={...settings,...normalized};
+ try{
+  saveSettings();setLoginStartup(settings.launchAtLogin);try{win?.webContents.setZoomFactor(settings.zoom/100);}catch{}
+  if(nextChannel!==previousChannel){const channelResult=updates.setChannel(nextChannel);if(!channelResult.ok)throw Error(channelResult.message);}
+ }
+ catch{
+  settings=previous;
+  try{saveSettings();updates.setChannel(previousChannel);}catch{}
+  return {ok:false,message:'Не удалось применить профиль. Текущие настройки сохранены.'};
+ }
+ const updated=normalizeProfiles({...current,activeId:profile.id},{allowEmpty:true});atomicJson(configProfilesPath,updated);
+ if(bot?.connected){sendLive('runtime-settings',normalizeRuntime(settings));sendLive('automation-settings',normalizeAutomation(settings));sendLive('translation-settings',normalizeTranslationSettings(settings));}
+ const restartRequired=['botUsername','twitchChannel','translationProvider','fallbackProvider','libreEndpoint','autoReconnect'].some(key=>previous[key]!==settings[key]);
+ emitManagerEvent('config.profile.applied',{id:profile.id,name:profile.name});
+ return {ok:true,message:restartRequired?'Профиль применён. Для обновления подключения перезапусти бота.':'Профиль применён.',profiles:updated,settings:preferences(settings),restartRequired};
+});
+safeHandle('config-profiles-delete',(_e,id)=>{
+ const current=readConfigProfiles(),profiles=current.profiles.filter(item=>item.id!==String(id||''));
+ if(profiles.length===current.profiles.length)return {ok:false,message:'Профиль не найден.'};
+ const next=normalizeProfiles({profiles,activeId:current.activeId===id?profiles[0]?.id:current.activeId},{allowEmpty:true});
+ atomicJson(configProfilesPath,next);
+ emitManagerEvent('config.profile.deleted',{id:String(id||'')});
+ return {ok:true,message:'Профиль удалён.',profiles:next};
+});
 safeHandle('stats-export',async()=>{const stats=readDailyStats(path.join(dataDir,'stream-statistics.json'));const result=await dialog.showSaveDialog(win,{title:'Экспорт статистики',defaultPath:'cgamer-stream-statistics.csv',filters:[{name:'CSV',extensions:['csv']}]});if(result.canceled||!result.filePath)return {ok:false,message:'Экспорт отменён.'};fs.writeFileSync(result.filePath,toCsv(stats),'utf8');return {ok:true,message:'Статистика экспортирована в CSV.'};});
 safeHandle('platform-connect',async(_e,input={})=>{const result=await platformAccounts.connect(input.platform,input);if(result.ok)clearPlatformChat(input.platform);return result;});
 safeHandle('channel-add',(_e,input={})=>{const result=channelRegistry.add(input);if(result.ok)publishPlatforms();return result;});
-safeHandle('channel-remove',(_e,id)=>{const result=channelRegistry.remove(id);if(result.ok)publishPlatforms();return result;});
+safeHandle('channel-credential-save',async(_e,input={})=>{
+ const channel=channelRegistry.list().find(item=>item.id===String(input.id||''));
+ if(!channel)return {ok:false,message:'Сначала добавь канал в список.'};
+ const connection=platformRuntime?.snapshot().find(item=>item.id==='channel:'+channel.id.toLowerCase());
+ if(connection&&connection.status!=='disconnected'&&connection.status!=='error')return {ok:false,message:'Сначала отключи этот канал, затем обнови его токен.'};
+ let username=input.username||'';
+ if(channel.platform==='twitch'){
+  const validation=await validateTwitchToken(axios,input.token,'',['chat:read','chat:edit']);
+  if(!validation.ok)return validation;
+  username=validation.login;
+ }
+ const result=channelCredentials?.save(channel.id,{platform:channel.platform,username,channel:channel.handle,token:input.token});
+ if(result?.ok)publishPlatforms();
+ return result||{ok:false,message:'Защищённое хранилище авторизаций недоступно.'};
+});
+safeHandle('channel-credential-remove',async(_e,id)=>{
+ const channel=channelRegistry.list().find(item=>item.id===String(id||''));
+ if(!channel)return {ok:false,message:'Канал не найден.'};
+ const active=platformRuntime?.snapshot().find(item=>item.id==='channel:'+channel.id.toLowerCase());
+ if(active&&!['disconnected','error'].includes(active.status)){const stopped=await channelConnections?.disconnect(channel.id);if(!stopped?.ok)return stopped;}
+ const result=channelCredentials?.remove(channel.id)||{ok:false,message:'Хранилище авторизаций недоступно.'};
+ if(result.ok)publishPlatforms();
+ return result;
+});
+safeHandle('channel-connect',async(_e,input={})=>{const result=await channelConnections?.connect(input.id,{channelId:input.channelId});publishPlatforms();return result||{ok:false,message:'Менеджер каналов недоступен.'};});
+safeHandle('channel-disconnect',async(_e,id)=>{const result=await channelConnections?.disconnect(id);publishPlatforms();return result||{ok:false,message:'Менеджер каналов недоступен.'};});
+safeHandle('channel-remove',async(_e,id)=>{const result=await channelConnections?.remove(id)||channelRegistry.remove(id);if(result.ok){channelCredentials?.remove(String(id||''));publishPlatforms();}return result;});
+safeHandle('channel-reorder',(_e,input={})=>{const result=channelRegistry.move(input.id,input.direction);if(result.ok)publishPlatforms();return result;});
 safeHandle('youtube-connect',(_e,input={})=>youtubeAccounts.beginAuth(input));
 safeHandle('youtube-chat-start',()=>platformRuntime.connect('youtube:primary'));
 safeHandle('youtube-chat-stop',()=>platformRuntime.disconnect('youtube:primary'));
@@ -502,6 +608,13 @@ safeHandle('platform-logout',async(_e,platform)=>{
 });
 safeHandle('update-check', () => updates.check());
 safeHandle('update-install', () => updates.install());
+safeHandle('update-channel-set', (_e, channel) => {
+  const result=updates.setChannel(channel);
+  if(!result.ok)return result;
+  settings.updateChannel=result.channel;
+  saveSettings();
+  return result;
+});
 safeHandle('bot-start', () => startBot());
 safeHandle('bot-stop', () => stopBot());
 safeHandle('settings-save', (_e, input) => {
@@ -563,6 +676,38 @@ safeHandle('quick-settings',(_e,input)=>{
  const key=Object.keys(patch)[0];
  const live=key==='notificationsEnabled'||(key==='translationEnabled'?sendLive('translation-settings',normalizeTranslationSettings(settings)):sendLive('automation-settings',normalizeAutomation(settings)));
  return {ok:true,value:settings[key],message:live?'Настройка сохранена.':'Настройка сохранена. Для применения перезапусти бота.'};
+});
+safeHandle('command-modules-save',(_e,disabledModules)=>{
+ if(!Array.isArray(disabledModules)||disabledModules.length>COMMAND_MODULES.length||disabledModules.some(id=>!COMMAND_MODULES.some(module=>module.id===id)))return {ok:false,message:'Некорректный список модулей.'};
+ const previous=settings,next=normalizeRuntime({...settings,disabledCommandModules:disabledModules});
+ settings={...settings,disabledCommandModules:next.disabledCommandModules};
+ try{saveSettings();}catch{settings=previous;return {ok:false,message:'Не удалось сохранить модули.'};}
+ const live=!!bot?.connected&&sendLive('runtime-settings',normalizeRuntime(settings));
+ emitManagerEvent('bot.modules.changed',{disabled:next.disabledCommandModules});
+ return {ok:true,message:live?'Модули бота обновлены без перезапуска.':'Модули сохранены. Для применения запусти или перезапусти бота.',disabledModules:next.disabledCommandModules};
+});
+safeHandle('settings-rollback',()=>{
+ if(bot&&bot.exitCode===null)return {ok:false,message:'Перед откатом настроек останови бота.'};
+ const file=path.join(dataDir,'settings-before-update.json');
+ if(!fs.existsSync(file))return {ok:false,message:'Нет копии настроек, созданной перед обновлением.'};
+ if(!automaticSettingsBackup())return {ok:false,message:'Не удалось сохранить текущие настройки перед откатом.'};
+ let restored;try{restored=importPreferences(readJson(file,2*1024*1024));}catch{return {ok:false,message:'Копия настроек повреждена или имеет неверный формат.'};}
+ const updateState=updates.getState();
+ if(['checking','available','downloading','downloaded'].includes(updateState.status))return {ok:false,message:'Дождись завершения текущего обновления перед восстановлением настроек.'};
+ const previous=settings,previousChannel=updateState.channel||'latest',nextChannel=restored.updateChannel||'latest';
+ settings={...settings,...restored};
+ try{
+  saveSettings();refreshSecrets();
+  const channelResult=updates.setChannel(nextChannel);
+  if(!channelResult.ok)throw Error(channelResult.message);
+ }catch{
+  settings=previous;
+  try{saveSettings();refreshSecrets();updates.setChannel(previousChannel);}catch{}
+  return {ok:false,message:'Не удалось восстановить настройки. Текущая конфигурация сохранена.'};
+ }
+ emitManagerEvent('settings.rollback',{source:'settings-before-update.json'});
+ log('warn','Настройки восстановлены из копии перед обновлением. Версия приложения не изменялась.');
+ return {ok:true,message:'Настройки восстановлены из копии перед обновлением. Версия приложения не изменялась.',settings:preferences(settings)};
 });
 safeHandle('settings-backup',()=>{
  if(!automaticSettingsBackup())return {ok:false,message:'Не удалось создать копию.'};
@@ -702,12 +847,157 @@ safeHandle('profiles-restore',async()=>{
 });
 safeHandle('release-history',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-bot-manager/releases'));
 safeHandle('open-data-folder', () => require('electron').shell.openPath(dataDir));
+safeHandle('diagnostic-screenshot',async(_event,options={})=>{
+ if(!win||win.isDestroyed())return {ok:false,message:'Окно приложения недоступно.'};
+ const image=await win.webContents.capturePage();
+ const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height}};
+ // Temporary frames used by region/scroll stitching are returned in memory only; never register them as report attachments.
+ if(options?.persist===false)return {ok:true,dataUrl:image.toDataURL(),metadata};
+ const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
+ const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+ const filePath=path.join(folder,'cgamer-ui-'+stamp+'.png');
+ fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);
+ log('info','Создан скриншот для диагностики интерфейса.');
+ return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),metadata};
+});
+safeHandle('diagnostic-screenshot-crop',async(_event,dataUrl,captureMode='selected-region')=>{
+ try{
+  if(typeof dataUrl!=='string'||dataUrl.length>24000000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(dataUrl))return {ok:false,message:'Некорректное изображение области.'};
+  const buffer=Buffer.from(dataUrl.slice(dataUrl.indexOf(',')+1),'base64');
+  if(!buffer.length||buffer.length>18000000)return {ok:false,message:'Размер выбранной области слишком велик.'};
+  const image=require('electron').nativeImage.createFromBuffer(buffer);
+  if(image.isEmpty())return {ok:false,message:'Не удалось обработать выделенную область.'};
+  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+  const mode=['selected-region','scroll-sequence'].includes(captureMode)?captureMode:'selected-region';
+  const filePath=path.join(folder,'cgamer-ui-'+(mode==='scroll-sequence'?'scroll-':'region-')+stamp+'.png');
+  fs.writeFileSync(filePath,image.toPNG());lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);
+  const metadata={capturedAt:new Date().toISOString(),version:app.getVersion(),buildInfo:readBuildInfo(),imageSize:{width:image.getSize().width,height:image.getSize().height},captureMode:mode};
+  log('info','Создан скриншот выделенной области интерфейса.');
+  return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),metadata};
+ }catch(error){log('error','Не удалось сохранить выделенную область: '+error.message);return {ok:false,message:'Не удалось сохранить выделенную область.'};}
+});
+safeHandle('diagnostic-layout-save',async(_event,input={})=>{
+ try{
+  const source=input&&typeof input==='object'?input:{};
+  const safe={
+   capturedAt:String(source.capturedAt||new Date().toISOString()).slice(0,40),
+   appVersion:app.getVersion(),
+   buildInfo:readBuildInfo(),
+   viewport:source.viewport&&typeof source.viewport==='object'?{
+    innerWidth:Number(source.viewport.innerWidth)||0,innerHeight:Number(source.viewport.innerHeight)||0,devicePixelRatio:Number(source.viewport.devicePixelRatio)||1,
+    visualViewport:source.viewport.visualViewport&&typeof source.viewport.visualViewport==='object'?{width:Number(source.viewport.visualViewport.width)||0,height:Number(source.viewport.visualViewport.height)||0,scale:Number(source.viewport.visualViewport.scale)||1}:null
+   }:null,
+   activePage:String(source.activePage||'').slice(0,80),
+   activeNavigation:Array.isArray(source.activeNavigation)?source.activeNavigation.map(x=>String(x).slice(0,40)).slice(0,20):[],
+   layout:source.layout&&typeof source.layout==='object'?source.layout:{},
+   stylesheets:Array.isArray(source.stylesheets)?source.stylesheets.slice(0,30).map(x=>({href:String(x?.href||'').slice(0,200),disabled:!!x?.disabled})):[],
+   note:'Содержимое DOM, тексты чата, сообщения, OAuth-токены и API-ключи не собираются.'
+  };
+  const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-'),fileName='cgamer-layout-'+stamp+'.json',filePath=path.join(folder,fileName);
+  const output=JSON.stringify(safe,null,2);if(output.length>30000)return {ok:false,message:'Отчёт диагностики слишком большой.'};
+  fs.writeFileSync(filePath,output,'utf8');lastDiagnosticLayoutPath=filePath;clipboard.writeText(output);
+  log('info','Сохранена безопасная диагностика геометрии интерфейса.');
+  return {ok:true,fileName,folder,message:'Отчёт сохранён и скопирован.'};
+ }catch{return {ok:false,message:'Не удалось сохранить диагностику интерфейса.'};}
+});
+safeHandle('diagnostic-image-select',async()=>{
+ const result=await dialog.showOpenDialog(win,{title:'Выбери скриншот интерфейса',properties:['openFile'],filters:[{name:'Изображения',extensions:['png','jpg','jpeg','webp']}]});
+ if(result.canceled||!result.filePaths?.[0])return {ok:false,canceled:true};
+ const selected=path.resolve(result.filePaths[0]);
+ const image=require('electron').nativeImage.createFromPath(selected);
+ if(image.isEmpty())return {ok:false,message:'Не удалось прочитать выбранное изображение.'};
+ const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});
+ const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+ const extension=path.extname(selected).toLowerCase()||'.png';
+ const filePath=path.join(folder,'cgamer-ui-'+stamp+extension);
+ fs.copyFileSync(selected,filePath);lastDiagnosticScreenshotPath=filePath;diagnosticScreenshotPaths.push(filePath);
+ log('info','Добавлено изображение для диагностики интерфейса.');
+ return {ok:true,fileName:path.basename(filePath),dataUrl:image.toDataURL(),modifiedAt:fs.statSync(filePath).mtime.toISOString(),metadata:{version:app.getVersion(),buildInfo:readBuildInfo()}};
+});
+safeHandle('diagnostic-screenshot-queue-update',async(_event,fileNames)=>{
+ if(!Array.isArray(fileNames)||fileNames.length>40||fileNames.some(name=>typeof name!=='string'||path.basename(name)!==name))return {ok:false,message:'Некорректный список скриншотов.'};
+ const requested=fileNames.map(name=>diagnosticScreenshotPaths.find(file=>path.basename(file)===name)).filter(Boolean);
+ if(requested.length!==fileNames.length||new Set(requested).size!==requested.length)return {ok:false,message:'Один из скриншотов больше недоступен.'};
+ const keep=new Set(requested);
+ for(const file of diagnosticScreenshotPaths){if(!keep.has(file)){try{if(fs.existsSync(file))fs.unlinkSync(file);}catch{}}}
+ diagnosticScreenshotPaths.splice(0,diagnosticScreenshotPaths.length,...requested);
+ lastDiagnosticScreenshotPath=requested[requested.length-1]||null;
+ lastDiagnosticReportPath=null;lastDiagnosticJsonPath=null;
+ return {ok:true,count:requested.length};
+});
+safeHandle('diagnostic-report-save',async(_event,description)=>{
+ const screenshots=diagnosticScreenshotPaths.filter(file=>file&&fs.existsSync(file));
+ if(!screenshots.length)return {ok:false,message:'Сначала сделай хотя бы один скриншот.'};
+ const descriptionText=typeof description==='string'?description:description&&typeof description==='object'?String(description.description||description.message||JSON.stringify(description)):String(description||'');
+ const text=descriptionText.trim().slice(0,3000);
+ if(!text)return {ok:false,message:'Добавь краткое описание проблемы.'};
+ const folder=path.dirname(screenshots[screenshots.length-1]);
+ const reportPath=path.join(folder,'cgamer-diagnostic-'+Date.now()+'.md');
+ const jsonPath=reportPath.replace(/\\.md$/,'.json');
+ const safeDescription=redact(text,secretValues);
+ const capturedAt=new Date().toISOString(),buildInfo=readBuildInfo();
+ const screenshotNames=screenshots.map((file,index)=>({file,name:'screenshot-'+String(index+1).padStart(2,'0')+(path.extname(file).toLowerCase()||'.png')}));
+ const report=[
+  '# Диагностика интерфейса CGamer Bot Manager','',
+  '- Дата и время: '+capturedAt,
+  '- Версия приложения: '+app.getVersion(),
+  '- Номер билда: '+(buildInfo.buildNumber??'—'),
+  '- Попытка сборки: '+(buildInfo.runAttempt??'—'),
+  '- Git commit: '+(buildInfo.commit||'—'),
+  '- Ветка: '+(buildInfo.branch||'—'),
+  '- Время сборки: '+(buildInfo.builtAt||'—'),
+  '- Количество скриншотов: '+screenshots.length,
+  ...screenshotNames.map(item=>'- Скриншот: '+item.name),
+  '',
+  '## Описание проблемы','',
+  safeDescription,'',
+  '## Безопасность',
+  'Проверь все скриншоты на наличие токенов, паролей и личных данных перед отправкой.'
+ ].join('\n');
+ fs.writeFileSync(reportPath,report,'utf8');
+ fs.writeFileSync(jsonPath,JSON.stringify({format:'cgamer-ui-diagnostic',schema:2,capturedAt,app:{name:'CGamer Bot Manager',version:app.getVersion()},build:buildInfo,screenshots:screenshotNames.map(item=>path.basename(item.file)),description:safeDescription},null,2),'utf8');
+ lastDiagnosticReportPath=reportPath;lastDiagnosticJsonPath=jsonPath;
+ log('info','Подготовлен пакет диагностики интерфейса: '+screenshots.length+' скриншотов.');
+ return {ok:true,fileName:path.basename(reportPath),jsonFileName:path.basename(jsonPath),folder,screenshotCount:screenshots.length};
+});
+safeHandle('diagnostics-folder-open',()=>{
+ const folder=path.join(dataDir,'diagnostics');fs.mkdirSync(folder,{recursive:true});return shell.openPath(folder);
+});
+safeHandle('diagnostic-issue-open',()=>shell.openExternal('https://github.com/cgamerrrr/cgamer-ui-diagnostics/issues/new?template=ui-diagnostic.yml'));
+function diagnosticGitHubOperation(operation){
+ return Promise.resolve().then(operation).catch(error=>{
+  const status=Number(error?.response?.status||0);
+  const message=status===404?'Не найден приватный cgamer-ui-diagnostics или у аккаунта нет доступа к нему.':
+   status===401?'GitHub отклонил авторизацию. Подключи аккаунт заново.':
+   status===403?'GitHub запретил запись. Проверь разрешение repo и права записи в репозиторий.':
+   String(error?.message||'Не удалось выполнить операцию GitHub.').slice(0,240);
+  log('warn','GitHub диагностика: '+message);
+  return {ok:false,message};
+ });
+}
+safeHandle('diagnostic-github-state',()=>diagnosticGitHub.state());
+safeHandle('diagnostic-github-start',(_event,clientId)=>diagnosticGitHubOperation(()=>diagnosticGitHub.startDeviceFlow(clientId)));
+safeHandle('diagnostic-github-poll',()=>diagnosticGitHubOperation(()=>diagnosticGitHub.pollDeviceFlow()));
+safeHandle('diagnostic-github-open-auth',()=>diagnosticGitHub.openAuthorizationPage('https://github.com/login/device'));
+safeHandle('diagnostic-github-disconnect',()=>diagnosticGitHub.disconnect());
+safeHandle('diagnostic-github-send',async(_event,description)=>diagnosticGitHubOperation(async()=>{
+ const screenshots=diagnosticScreenshotPaths.filter(file=>file&&fs.existsSync(file));
+ if(!screenshots.length)return {ok:false,message:'Сначала сделай скриншот приложения.'};
+ const reportPath=lastDiagnosticReportPath,jsonPath=lastDiagnosticJsonPath;
+ if(!fs.existsSync(reportPath)||!fs.existsSync(jsonPath))return {ok:false,message:'Сначала нажми «Подготовить обращение».'};
+ const result=await diagnosticGitHub.sendDiagnostic({screenshotPath:lastDiagnosticScreenshotPath,screenshotPaths:screenshots,reportPath,jsonPath,layoutPath:lastDiagnosticLayoutPath,description:String(description||''),appVersion:app.getVersion()});
+ log('info','Диагностика интерфейса отправлена в приватный GitHub-репозиторий. Обращение #'+result.issueNumber+'.');
+ return result;
+}));
 
 const primary=app.requestSingleInstanceLock();
 if(!primary)app.quit();
 else {app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.show();win.focus();}});
 app.whenReady().then(() => {
   loadSettings();
+  channelCredentials=createChannelCredentials({file:path.join(dataDir,'channel-credentials.json'),safeStorage,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
   platformAccounts=createPlatformAccounts({axios,safeStorage,file:path.join(dataDir,'platform-accounts.json'),onChat:publishIncomingChat,onChange:publishPlatforms,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
   youtubeAccounts=createYouTubeAccounts({axios,safeStorage,file:path.join(dataDir,'youtube-account.json'),onChat:publishIncomingChat,onChange:publishPlatforms,openExternal:url=>shell.openExternal(url)});
   goodGameChat=createGoodGameChat({onChat:publishIncomingChat,onChange:publishPlatforms});
@@ -724,38 +1014,137 @@ app.whenReady().then(() => {
   platformRuntime.register({id:'kick:primary',platform:'kick',adapter:{connect:()=>platformAccounts.start(),disconnect:()=>platformAccounts.stop(),send:text=>platformAccounts.send(text)},capabilities:{chatRead:true,chatWrite:true}});
   platformRuntime.register({id:'youtube:primary',platform:'youtube',adapter:{connect:()=>youtubeAccounts.startChat(),disconnect:()=>youtubeAccounts.stopChat(),send:text=>youtubeAccounts.send(text)},capabilities:{chatRead:true,chatWrite:true}});
   platformRuntime.register({id:'goodgame:primary',platform:'goodgame',adapter:{connect:config=>goodGameChat.start(config),disconnect:()=>goodGameChat.stop(),send:async()=>({ok:false,message:'Отправка недоступна: гостевой чат GoodGame работает только на чтение.'})},capabilities:{chatRead:true,chatWrite:false}});
+  channelConnections=createChannelConnections({registry:channelRegistry,runtime:platformRuntime,adapterFactories:{twitch:(channel,connectionId)=>{
+    const account=channelCredentials.get(channel.id),token=channelCredentials.getToken(channel.id);
+    if(!account?.username||!token)throw Error('Missing Twitch account credentials');
+    return createTwitchChannelAdapter({Client:tmi.Client,channel:channel.handle,connectionId,token,username:account.username,onMessage:entry=>platformRuntime.publish(connectionId,entry)});
+  },goodgame:(channel,connectionId)=>{
+    const chat=createGoodGameChat({resolveChannelId:async handle=>{
+      const headers={'Accept':'application/json','User-Agent':'CGamer-Bot-Manager/1.27'};
+      const unwrap=payload=>payload?.data??payload;
+      const normalizeId=value=>normalizeGoodGameChannelId(value);
+      const streamReference=(payload,allowRootId=false)=>{
+        const seen=new Set(), queue=[{value:unwrap(payload),depth:0,nested:false}];
+        while(queue.length){
+          const current=queue.shift(), value=current.value;
+          if(!value||typeof value!=='object'||seen.has(value)||current.depth>7)continue;
+          seen.add(value);
+          if(Array.isArray(value)){for(const item of value)queue.push({value:item,depth:current.depth+1,nested:current.nested});continue;}
+          const key=String(value.channel_key??value.channelkey??value.stream_key??value.streamkey??'').trim();
+          const directId=normalizeId(value.channel_id??value.stream_id??((current.nested||allowRootId)?value.id:''));
+          if(directId||key)return {id:directId,key};
+          for(const [name,child] of Object.entries(value)){
+            if(!child||typeof child!=='object')continue;
+            const streamLike=/channel|stream/i.test(name);
+            queue.push({value:child,depth:current.depth+1,nested:current.nested||streamLike});
+          }
+        }
+        return null;
+      };
+      const resolveKey=async key=>{
+        if(!key)return '';
+        try{
+          const current=await axios.get('https://goodgame.ru/api/4/stream/'+encodeURIComponent(key)+'/',{headers,timeout:15000});
+          const ref=streamReference(current?.data,true);
+          if(ref?.id)return ref.id;
+        }catch{}
+        try{
+          const legacy=await axios.get('https://goodgame.ru/api/getchannelstatus',{params:{id:key,fmt:'json'},headers,timeout:15000});
+          const ref=streamReference(legacy?.data,true);
+          if(ref?.id)return ref.id;
+        }catch{}
+        return '';
+      };
+      if(handle.startsWith('user:')){
+        const userId=handle.slice(5);
+        // Resolve the profile first: the numeric user ID is not the chat channel ID.
+        for(const endpoint of [
+          'https://goodgame.ru/api/4/user/'+encodeURIComponent(userId)+'/view',
+          'https://goodgame.ru/api/4/users/'+encodeURIComponent(userId)
+        ]){
+          try{
+            const profile=await axios.get(endpoint,{headers,timeout:15000});
+            const ref=streamReference(profile?.data);
+            if(ref?.id)return ref.id;
+            if(ref?.key){
+              const id=await resolveKey(ref.key);
+              if(id)return id;
+            }
+          }catch{}
+        }
+        return '';
+      }
+      return await resolveKey(handle);
+    },onChat:entry=>platformRuntime.publish(connectionId,{...entry,connectionId}),onChange:publishPlatforms});
+    return {adapter:{connect:config=>chat.start({...config,handle:channel.handle}),disconnect:()=>chat.stop(),send:async()=>({ok:false,message:'Публичный чат GoodGame доступен только для чтения.'})},capabilities:{chatRead:true,chatWrite:false},channel:channel.handle,getStatus:()=>chat.snapshot(),cleanup:()=>chat.shutdown()};
+  }},onChange:publishPlatforms});
+  // Restore saved GoodGame channel connections on every application start.
+  // The registry persists channel links; runtime adapters are intentionally
+  // recreated after launch, so reconnect them once the factories are ready.
+  for(const channel of channelRegistry.list()){
+    if(channel.platform==='goodgame'||(channel.platform==='twitch'&&channelCredentials.getToken(channel.id))){
+      void channelConnections.connect(channel.id).then(result=>{
+        if(!result?.ok)log('warn','Автоподключение GoodGame ('+channel.handle+') не выполнено: '+(result?.message||'неизвестная ошибка'));
+        publishPlatforms();
+      }).catch(()=>log('warn','Не удалось восстановить подключение GoodGame ('+channel.handle+').'));
+    }
+  }
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
   startBackupSchedule();
+  clearInterval(scheduleTimer);scheduleTimer=setInterval(()=>runAutomationSchedules(),15000);scheduleTimer.unref?.();
   updates.start();
   if (settings.autoStartBot && getToken()) startBot();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else { win.show(); win.focus(); } });
 });
 app.on('before-quit', e => {
- if(quitReady){app.quit();return;}
+ console.error('[shutdown-trace] before-quit', {quitReady,quitting,hasFinalizer:typeof completeShutdown==='function'});
+ clearInterval(scheduleTimer);scheduleTimer=null;
+ if(quitReady){console.error('[shutdown-trace] already ready; requesting quit');app.quit();return;}
  e.preventDefault();
- if(quitting)return;
+ if(quitting){
+  console.error('[shutdown-trace] repeated request; entering finalizer');
+  try{completeShutdown?.();}catch(error){console.error('[shutdown-trace] finalizer threw',error);}
+  if(!quitReady){quitReady=true;try{console.error('[shutdown-trace] repeated request fallback app.quit');app.quit();}catch(error){console.error('[shutdown-trace] app.quit threw',error);}}
+  return;
+ }
  quitting=true;
+ console.error('[shutdown-trace] starting shutdown');
  let shutdownFinished=false;
+ let shutdownFallback=null;
  const finishShutdown=()=>{
   if(shutdownFinished)return;
-  shutdownFinished=true;clearTimeout(shutdownFallback);
-  flushJournal();flushManagerEvents();
-  try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}
-  quitReady=true;app.quit();
+  shutdownFinished=true;
+  try{
+   if(shutdownFallback)clearTimeout(shutdownFallback);
+   // Persistence is best-effort; it must never block application exit.
+   try{flushJournal();}catch{}
+   try{flushManagerEvents();}catch{}
+   try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{try{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}catch{}}
+  }finally{
+   completeShutdown=null;
+   quitReady=true;
+   try{console.error('[shutdown-trace] finalizer app.quit');app.quit();}catch(error){console.error('[shutdown-trace] finalizer app.quit threw',error);}
+  }
  };
- const shutdownFallback=setTimeout(()=>{try{bot?.kill();}catch{}finishShutdown();},8000);
+ completeShutdown=finishShutdown;
+ // Independent hard deadline: never wait indefinitely for platform or bot shutdown.
+ shutdownFallback=setTimeout(()=>{console.error('[shutdown-trace] hard deadline fired');try{bot?.kill();}catch{}finishShutdown();},4000);
  const shutdownTasks=[];
  for(const shutdown of [
   ()=>platformRuntime?.shutdown(),
   ()=>platformAccounts?.shutdown(),
   ()=>youtubeAccounts?.shutdown(),
+  ()=>channelConnections?.shutdown(),
+  ()=>channelCredentials?.shutdown(),
   ()=>goodGameChat?.shutdown()
  ]){
   try{shutdownTasks.push(Promise.resolve(shutdown()));}catch{}
  }
  stoppingByUser=true;clearTimeout(restartTimer);restartTimer=null;clearInterval(backupTimer);
  try{updates.stop();}catch{}
- const botShutdown=stopAndWait().catch(()=>{try{bot?.kill();}catch{}});
- Promise.allSettled([...shutdownTasks,botShutdown]).finally(finishShutdown);
+ let botShutdown;
+ try{botShutdown=Promise.resolve(stopAndWait()).catch(()=>{try{bot?.kill();}catch{}});}
+ catch{try{bot?.kill();}catch{}botShutdown=Promise.resolve();}
+ Promise.allSettled([...shutdownTasks,botShutdown]).then(finishShutdown,finishShutdown);
 });}
 app.on('window-all-closed', () => {});

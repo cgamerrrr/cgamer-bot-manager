@@ -401,6 +401,8 @@ function addXP(username, amount) {
 
   if (!xpAmount) return;
 
+  const previousXP = profile.xp;
+  const previousLevel = profile.level;
   profile.xp += xpAmount;
 
   let leveledUp = false;
@@ -411,11 +413,16 @@ function addXP(username, amount) {
     leveledUp = true;
   }
 
-  saveProfiles();
+  if (!saveProfiles()) {
+    profile.xp = previousXP;
+    profile.level = previousLevel;
+    return false;
+  }
 
   if (leveledUp) {
     say(`🎉 @${username}, новый уровень! Теперь у тебя ${profile.level}-й уровень!`);
   }
+  return true;
 }
 
 // ==================================================
@@ -531,6 +538,8 @@ const { createUtilityCommands } = require('./chat-utility-commands');
 const { currencyCommand, convertCommand, weatherCommand, timeCommand } = createUtilityCommands({
   axios, say, cleanText, formatNumber
 });
+const { createRandomEventCommands } = require('./chat-random-events');
+const { luckCommand, rouletteCommand, fortuneCommand, duelCommand } = createRandomEventCommands({ say });
 
 // ==================================================
 // ПОМОЩЬ
@@ -578,7 +587,8 @@ const dispatchChatCommand = createChatCommandDispatcher({
     fishCommand, dailyCommand, shopCommand, rewardListCommand, addRewardCommand,
     removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand,
     topCommand, levelTopCommand, fishTopCommand, weatherCommand, timeCommand,
-    currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand
+    currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand,
+    luckCommand, rouletteCommand, fortuneCommand, duelCommand
   },
   say,
   parseLanguageAndText,

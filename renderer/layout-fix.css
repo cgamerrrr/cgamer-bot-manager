@@ -1,0 +1,261 @@
+/* CGamer Bot Manager — desktop workspace layout.
+   The Electron window has a desktop minimum size. Browser zoom can reduce the CSS
+   viewport below 700px, so the workspace must NEVER move underneath the sidebar. */
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;min-width:320px;min-height:100%;margin:0}
+body{overflow-x:hidden}
+.app-shell{
+  display:grid!important;
+  grid-template-columns:264px minmax(0,1fr)!important;
+  grid-template-rows:minmax(100vh,auto)!important;
+  align-items:stretch!important;
+  width:100%!important;min-width:0!important;min-height:100vh!important;
+  height:auto!important;overflow:visible!important;
+}
+.app-shell>.sidebar{
+  grid-column:1!important;grid-row:1!important;
+  position:sticky!important;top:0!important;align-self:start!important;
+  display:flex!important;flex-direction:column!important;
+  width:264px!important;min-width:0!important;max-width:264px!important;
+  height:100vh!important;min-height:0!important;max-height:100vh!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
+}
+.app-shell>main.main{
+  grid-column:2!important;grid-row:1!important;
+  display:block!important;width:auto!important;min-width:0!important;max-width:none!important;
+  min-height:100vh!important;height:auto!important;margin:0!important;
+  padding:0 clamp(12px,3vw,42px) 32px!important;
+  overflow-x:hidden!important;overflow-y:visible!important;
+}
+main.main>.topbar,main.main>.page,main.main>footer{width:100%;min-width:0}
+main.main>.page:not(.active){display:none!important}
+main.main>.page.active{display:block!important}
+main.main>.page>*{min-width:0;max-width:100%}
+
+/* Compact desktop and high zoom: keep two columns, collapse only sidebar labels. */
+@media(max-width:1120px){
+  .app-shell{grid-template-columns:220px minmax(0,1fr)!important}
+  .app-shell>.sidebar{width:220px!important;max-width:220px!important;padding-inline:10px!important}
+  .app-shell>main.main{padding-inline:18px!important}
+}
+@media(max-width:820px){
+  .app-shell{grid-template-columns:68px minmax(0,1fr)!important}
+  .app-shell>.sidebar{
+    width:68px!important;max-width:68px!important;padding:12px 6px!important;
+  }
+  .app-shell>.sidebar .brand{justify-content:center!important;padding:0 0 14px!important}
+  .app-shell>.sidebar .brand>div:last-child,
+  .app-shell>.sidebar .sidebar-caption,
+  .app-shell>.sidebar .sidebar-bottom small,
+  .app-shell>.sidebar .mini-status span:last-child,
+  .app-shell>.sidebar .nav-group-title,
+  .app-shell>.sidebar .nav span{display:none!important}
+  .app-shell>.sidebar nav{
+    display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
+    align-items:stretch!important;gap:5px!important;overflow:visible!important;
+  }
+  .app-shell>.sidebar .nav-group{
+    display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+    flex:0 0 auto!important;gap:4px!important;margin:0 0 8px!important;
+  }
+  .app-shell>.sidebar .nav-group-bottom{margin:0!important}
+  .app-shell>.sidebar .nav{
+    display:flex!important;justify-content:center!important;align-items:center!important;
+    width:100%!important;min-width:0!important;min-height:42px!important;
+    padding:8px 4px!important;gap:0!important;
+  }
+  .app-shell>.sidebar .nav i{flex:0 0 22px!important;width:22px!important;margin:0!important}
+  .app-shell>main.main{
+    grid-column:2!important;grid-row:1!important;width:auto!important;min-width:0!important;
+    min-height:100vh!important;padding:0 12px 24px!important;margin:0!important;
+  }
+  .app-shell>main.main .topbar{gap:8px!important;flex-wrap:wrap!important}
+  .app-shell>main.main .top-right{flex-wrap:wrap!important}
+}
+@media(max-width:420px){
+  .app-shell{grid-template-columns:58px minmax(0,1fr)!important}
+  .app-shell>.sidebar{width:58px!important;max-width:58px!important;padding-inline:4px!important}
+  .app-shell>main.main{padding-inline:9px!important}
+}
+
+
+/* Admin diagnostics workspace */
+.admin-diagnostic-card{display:grid;gap:15px}
+.admin-diagnostic-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.admin-screenshot-preview{display:grid;place-items:center;min-height:150px;max-height:520px;overflow:auto;border:1px dashed var(--ui-border);border-radius:13px;background:rgba(5,10,20,.35);padding:10px}
+.admin-screenshot-preview img{display:block;width:100%;height:auto;max-height:490px;object-fit:contain;border-radius:8px}
+.admin-description-label{color:var(--ui-text);font-size:12px;font-weight:700}
+#diagnosticDescription{width:100%;min-width:0;resize:vertical;padding:12px;border:1px solid var(--ui-border);border-radius:10px;color:var(--ui-text);background:var(--ui-panel);font:inherit}
+.admin-diagnostic-status{color:var(--ui-muted);font-size:11px;overflow-wrap:anywhere}
+.admin-diagnostic-steps{margin:0;padding-left:22px;color:var(--ui-muted);font-size:12px;line-height:1.9}
+
+.admin-diagnostic-meta{padding:10px 12px;border:1px solid var(--ui-border);border-radius:10px;background:rgba(5,10,20,.22);color:var(--ui-muted);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+#openDiagnosticIssue:disabled{opacity:.45;cursor:not-allowed}
+
+/* Quick screenshot control and precise region selection */
+.top-right{position:relative}
+.top-screenshot-button{flex:0 0 36px;min-width:36px;width:36px;height:36px;padding:0;font-size:16px}
+.top-screenshot-menu{position:absolute;z-index:80;top:calc(100% + 8px);right:42px;display:grid;gap:4px;min-width:190px;padding:6px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-panel);box-shadow:0 14px 40px rgba(0,0,0,.32)}
+.top-screenshot-menu[hidden]{display:none}
+.top-screenshot-menu button{border:0;border-radius:8px;padding:10px 12px;text-align:left;color:var(--ui-text);background:transparent;font:inherit;font-size:12px;cursor:pointer}
+.top-screenshot-menu button:hover{background:var(--ui-panel-raised)}
+.screenshot-region-overlay{position:fixed;z-index:9999;inset:0;display:flex;flex-direction:column;background:#070b16;color:#fff}
+.screenshot-region-overlay[hidden]{display:none}
+.screenshot-region-toolbar{position:absolute;z-index:2;top:0;left:0;right:0;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;background:rgba(17,26,44,.96);border-bottom:1px solid rgba(255,255,255,.15)}
+.screenshot-region-toolbar b{font-size:13px}.screenshot-region-toolbar span{flex:1;color:#bac5d8;font-size:12px}
+.screenshot-region-toolbar>div{display:flex;gap:8px}
+.screenshot-region-stage{position:absolute;z-index:1;inset:66px 0 0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;scrollbar-width:thin;cursor:crosshair;touch-action:pan-y;background:#080d18}
+.screenshot-region-stage>img{display:block;width:100%;height:auto;max-width:none;object-fit:contain;pointer-events:none;user-select:none}
+.screenshot-region-selection{position:absolute;border:2px solid #8b7cff;background:rgba(139,124,255,.10);box-shadow:0 0 0 1px rgba(139,124,255,.18);outline:1px solid rgba(7,11,22,.55);pointer-events:none}
+@media(max-width:650px){.screenshot-region-toolbar{align-items:flex-start;flex-direction:column;gap:8px}.screenshot-region-toolbar>div{width:100%;justify-content:flex-end}}
+
+
+/* Direct private GitHub diagnostics */
+.github-diagnostic-connect{display:grid;gap:10px;padding:14px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-panel)}
+.diagnostic-github-client-id{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-panel-raised);color:var(--ui-text);font:inherit}
+.diagnostic-consent{display:flex;align-items:flex-start;gap:9px;max-width:620px;color:var(--ui-muted);font-size:12px;line-height:1.5}
+.diagnostic-consent input{margin-top:2px;flex:0 0 auto}
+.diagnostic-device-code{padding:12px;border:1px dashed var(--ui-border);border-radius:10px;font-size:13px;color:var(--ui-text);overflow-wrap:anywhere}
+.diagnostic-device-code strong{font-size:22px;letter-spacing:2px}
+#sendDiagnosticReport:disabled{opacity:.45;cursor:not-allowed}
+
+
+/* v1.27.0 — keep the selected workspace at the top of the content column. */
+.app-shell>main.main{position:relative!important;align-self:start!important;min-height:100vh!important;}
+.app-shell>main.main>.page{box-sizing:border-box!important;width:100%!important;min-width:0!important;margin-block-start:0!important;}
+.app-shell>main.main>.page:not(.active){display:none!important;}
+.app-shell>main.main>.page.active{display:block!important;position:relative!important;inset:auto!important;transform:none!important;visibility:visible!important;}
+
+
+/* v1.27.2 — final authoritative workspace sizing.
+   This block intentionally comes last: earlier theme layers set .main width:0
+   for a legacy flex layout, which collapses the grid content column. */
+html,body{width:100%!important;min-width:320px!important;margin:0!important;overflow-x:hidden!important}
+.app-shell{
+ display:grid!important;grid-template-columns:264px minmax(0,1fr)!important;
+ grid-template-rows:minmax(100vh,auto)!important;align-items:stretch!important;
+ width:100%!important;min-width:0!important;min-height:100vh!important;
+}
+.app-shell>.sidebar{grid-column:1!important;grid-row:1!important;width:264px!important;min-width:0!important;max-width:264px!important}
+.app-shell>main.main{
+ grid-column:2!important;grid-row:1!important;display:block!important;
+ flex:initial!important;width:auto!important;min-width:0!important;max-width:none!important;
+ min-height:100vh!important;height:auto!important;margin:0!important;
+ padding:0 clamp(12px,3vw,42px) 32px!important;overflow-x:hidden!important;overflow-y:visible!important;
+}
+.app-shell>main.main>.topbar,.app-shell>main.main>.page,.app-shell>main.main>footer{width:100%!important;min-width:0!important;max-width:100%!important}
+.app-shell>main.main>.page{margin-block:0!important}
+.app-shell>main.main>.page:not(.active){display:none!important}
+.app-shell>main.main>.page.active{display:block!important;position:relative!important;inset:auto!important;transform:none!important;visibility:visible!important}
+@media(max-width:1120px) and (min-width:821px){
+ .app-shell{grid-template-columns:220px minmax(0,1fr)!important}
+ .app-shell>.sidebar{width:220px!important;max-width:220px!important}
+ .app-shell>main.main{padding-inline:18px!important}
+}
+@media(max-width:820px){
+ .app-shell{grid-template-columns:68px minmax(0,1fr)!important;grid-template-rows:minmax(100vh,auto)!important}
+ .app-shell>.sidebar{grid-column:1!important;grid-row:1!important;width:68px!important;max-width:68px!important}
+ .app-shell>main.main{grid-column:2!important;grid-row:1!important;width:auto!important;min-width:0!important;padding:0 12px 24px!important}
+}
+@media(max-width:420px){
+ .app-shell{grid-template-columns:58px minmax(0,1fr)!important}
+ .app-shell>.sidebar{width:58px!important;max-width:58px!important}
+ .app-shell>main.main{padding-inline:9px!important}
+}
+.screenshot-region-overlay{position:fixed!important;z-index:99999!important;inset:0!important}
+.screenshot-region-toolbar{z-index:3!important;pointer-events:auto!important}
+.screenshot-region-toolbar button{position:relative;z-index:4!important;pointer-events:auto!important}
+.screenshot-region-stage{z-index:1!important;touch-action:none!important}
+.screenshot-region-stage>img{object-fit:fill!important}
+.screenshot-region-selection{pointer-events:none!important}
+
+/* v1.27.0-beta — command cards: prevent auto-fit from creating narrow columns.
+   The command label and its controls need a predictable amount of horizontal space. */
+#page-commands .command-grid{
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:14px!important;
+ align-items:stretch!important;
+}
+#page-commands .command-item{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr) minmax(112px,128px) minmax(112px,128px)!important;
+ align-items:center!important;
+ gap:12px!important;
+ min-width:0!important;
+ min-height:104px!important;
+ padding:16px!important;
+}
+#page-commands .command-item .check{
+ display:flex!important;
+ align-items:flex-start!important;
+ gap:10px!important;
+ min-width:0!important;
+ margin:0!important;
+}
+#page-commands .command-item .check input{flex:0 0 auto!important;margin-top:3px!important}
+#page-commands .command-item .check span{
+ display:grid!important;
+ gap:7px!important;
+ min-width:0!important;
+ text-align:left!important;
+ line-height:1.45!important;
+}
+#page-commands .command-item code{
+ display:block!important;
+ max-width:100%!important;
+ white-space:normal!important;
+ overflow-wrap:anywhere!important;
+ word-break:normal!important;
+ font-size:13px!important;
+ line-height:1.4!important;
+}
+#page-commands .command-item .check small{
+ display:block!important;
+ min-width:0!important;
+ color:var(--ui-muted,#8e9bb4)!important;
+ font-size:11px!important;
+ line-height:1.5!important;
+ overflow-wrap:anywhere!important;
+}
+#page-commands .command-item>label:not(.check){
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ align-content:center!important;
+ gap:7px!important;
+ width:100%!important;
+ min-width:0!important;
+ color:var(--ui-muted,#8e9bb4)!important;
+ font-size:10px!important;
+ line-height:1.35!important;
+}
+#page-commands .command-item input[type=number],
+#page-commands .command-item select{
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ max-width:100%!important;
+ min-height:38px!important;
+ margin:0!important;
+}
+#page-commands .form-actions{margin:18px 0 22px!important}
+@media(max-width:1050px){
+ #page-commands .command-grid{grid-template-columns:minmax(0,1fr)!important}
+ #page-commands .command-item{grid-template-columns:minmax(0,1fr) minmax(120px,150px) minmax(120px,150px)!important}
+}
+@media(max-width:620px){
+ #page-commands .command-item{grid-template-columns:minmax(0,1fr) minmax(100px,120px)!important}
+ #page-commands .command-item .check{grid-column:1/-1!important}
+}
+@media(max-width:390px){
+ #page-commands .command-item{grid-template-columns:minmax(0,1fr)!important}
+ #page-commands .command-item .check{grid-column:1!important}
+}
+
+.screenshot-region-ink{position:absolute;left:0;top:0;display:block;max-width:none;pointer-events:none;touch-action:none;z-index:2}
+#toggleRegionPencil.active{background:#ff4d5e;color:#fff;border-color:#ff4d5e}
+.screenshot-region-selection{z-index:3}
+.stats-group-card{margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.stats-group-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 10px}.stats-group-heading h4{margin:0;color:var(--text);font-size:13px}.stats-group-heading p{margin:0;color:var(--muted);font-size:11px}
+.stats-group-card .stats-data-table{min-width:0;width:100%}.stats-group-card .stats-table-wrap{border-radius:10px}
+@media(max-width:900px){.stats-group-card .stats-data-table{min-width:680px}.stats-group-heading{display:block}.stats-group-heading p{margin-top:4px}}

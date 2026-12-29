@@ -60,6 +60,10 @@ function createChatCommandDispatcher({ handlers = {}, say = () => {}, parseLangu
           if (!args.length) say(`@${username}, пример: !перевод Hello, how are you?`);
           else await call('manualTranslateCommand', username, args.join(' '));
           break;
+        case 'luck': call('luckCommand', username); break;
+        case 'roulette': call('rouletteCommand', username); break;
+        case 'fortune': call('fortuneCommand', username); break;
+        case 'duel': call('duelCommand', username, args[0]); break;
         case 'translate-to': {
           if (args.length < 2) {
             say(`@${username}, пример: !на английский Привет, как дела?`);

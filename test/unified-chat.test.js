@@ -28,3 +28,19 @@ test('unified chat assigns monotonic IDs, deduplicates source IDs and bounds his
  store.clear();
  assert.equal(store.snapshot().total,0);
 });
+
+test('Twitch native emote IDs and badge metadata survive unified normalization',()=>{
+ const entry=normalizeUnifiedMessage({
+  platform:'twitch',username:'viewer',text:'Kappa hello',
+  twitchEmotes:[{id:'25',start:0,end:4},{id:'1902',start:6,end:10},{id:'bad-id',start:0,end:4}],
+  twitchBadges:[{name:'moderator',version:'1'},{name:'subscriber',version:'12'}]
+ });
+ assert.deepEqual(entry.twitchEmotes,[
+  {id:'25',start:0,end:4},
+  {id:'1902',start:6,end:10}
+ ]);
+ assert.deepEqual(entry.twitchBadges,[
+  {name:'moderator',version:'1'},
+  {name:'subscriber',version:'12'}
+ ]);
+});

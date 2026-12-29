@@ -55,6 +55,10 @@ function createGameRewardCommands({
       say(`🎣 @${username}, подожди ${Math.ceil(remaining / 1000)} сек. перед следующей рыбалкой.`);
       return;
     }
+    const before = {
+      coins: profile.coins, fish: profile.fish, totalCatches: profile.totalCatches,
+      rareFish: profile.rareFish, legendaryFish: profile.legendaryFish, lastFish: profile.lastFish
+    };
     profile.lastFish = currentTime;
     const fish = getFish(profile.rod);
     profile.coins += fish.coins;
@@ -62,8 +66,12 @@ function createGameRewardCommands({
     profile.totalCatches++;
     if (fish.rarity === 'редкая') profile.rareFish++;
     if (fish.rarity === 'легендарная') profile.legendaryFish++;
-    addXP(username, fish.xp);
-    saveProfiles();
+    if (addXP(username, fish.xp) === false) {
+      Object.assign(profile, before);
+      saveProfiles();
+      say(`@${username}, не удалось сохранить улов. Попробуй ещё раз.`);
+      return;
+    }
     say(`🎣 @${username} поймал ${fish.name}! Редкость: ${fish.rarity}. +${fish.coins} монет, +${fish.xp} XP.`);
   }
 
@@ -77,9 +85,16 @@ function createGameRewardCommands({
       return;
     }
     const reward = 100;
+    const previousCoins = profile.coins;
+    const previousDaily = profile.lastDaily;
     profile.coins += reward;
     profile.lastDaily = today;
-    saveProfiles();
+    if (!saveProfiles()) {
+      profile.coins = previousCoins;
+      profile.lastDaily = previousDaily;
+      say(`@${username}, не удалось сохранить ежедневную награду. Попробуй позже.`);
+      return;
+    }
     say(`🎁 @${username}, ежедневная награда: +${reward} монет! Баланс: ${profile.coins}.`);
   }
 
@@ -198,9 +213,16 @@ function createGameRewardCommands({
       say(`@${username}, недостаточно монет. Нужно ${price}, у тебя ${profile.coins}.`);
       return;
     }
+    const previousCoins = profile.coins;
+    const previousRod = profile.rod;
     profile.coins -= price;
     profile.rod = rod;
-    saveProfiles();
+    if (!saveProfiles()) {
+      profile.coins = previousCoins;
+      profile.rod = previousRod;
+      say(`@${username}, не удалось сохранить покупку. Монеты не списаны.`);
+      return;
+    }
     say(`🎣 @${username}, ты купил удочку «${rod}» за ${price} монет!`);
   }
 

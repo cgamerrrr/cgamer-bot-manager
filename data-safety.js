@@ -5,10 +5,11 @@ const {normalizeRuntime}=require('./runtime-config');
 const {normalizeAutomation,clamp}=require('./automation');
 const {normalizeTranslationSettings}=require('./translation-config');
 const {normalizeProvider}=require('./translation-providers');
+const {normalizeSchedule}=require('./manager-features');
 function preferences(v={}){
  return {autoStartBot:v.autoStartBot!==false,autoRestartBot:v.autoRestartBot!==false,launchAtLogin:v.launchAtLogin===true,startMinimized:v.startMinimized===true,
- closeToTray:v.closeToTray!==false,theme:v.theme==='light'?'light':'dark',zoom:clamp(v.zoom,80,125,100),
- ...normalizeRuntime(v),...normalizeAutomation(v),...normalizeTranslationSettings(v),...normalizeProvider(v)};
+ closeToTray:v.closeToTray!==false,theme:v.theme==='light'?'light':'dark',zoom:clamp(v.zoom,80,125,100),updateChannel:v.updateChannel==='beta'?'beta':'latest',
+ ...normalizeRuntime(v),...normalizeAutomation(v),schedules:normalizeSchedule(v.schedules),...normalizeTranslationSettings(v),...normalizeProvider(v)};
 }
 function redact(text,secrets=[]){
  let result=String(text)
