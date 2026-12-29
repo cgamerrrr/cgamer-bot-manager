@@ -26,7 +26,7 @@ function createFishingQueueStore({file,write=atomicJson,now=Date.now}={}){
   if(!fs.existsSync(file))return true;
   const stamp=String(now());let target=file+'.recovery-'+stamp,suffix=0;
   while(fs.existsSync(target))target=file+'.recovery-'+stamp+'-'+(++suffix);
-  try{fs.copyFileSync(file,target,{flag:'wx'});return true;}catch{return false;}
+  try{fs.copyFileSync(file,target,fs.constants.COPYFILE_EXCL);return true;}catch{return false;}
  }
  function load(){
   try{
