@@ -39,6 +39,7 @@ function createGameRewardCommands({
   cleanText = value => String(value || '').trim(),
   getScope = () => 'legacy',
   getFish = getRandomFish,
+  publishFishingOverlay = () => {},
   now = Date.now,
   logger = console
 } = {}) {
@@ -71,6 +72,17 @@ function createGameRewardCommands({
       saveProfiles();
       say(`@${username}, не удалось сохранить улов. Попробуй ещё раз.`);
       return;
+    }
+    try {
+      publishFishingOverlay('catch', {
+        username: String(username).slice(0, 40),
+        fish: fish.name,
+        rarity: fish.rarity,
+        coins: fish.coins,
+        xp: fish.xp
+      });
+    } catch (error) {
+      logger.error('Не удалось отправить событие улова в OBS overlay:', error);
     }
     say(`🎣 @${username} поймал ${fish.name}! Редкость: ${fish.rarity}. +${fish.coins} монет, +${fish.xp} XP.`);
   }
