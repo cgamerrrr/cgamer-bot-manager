@@ -74,6 +74,7 @@
       "channel-registry.js",
       "youtube-accounts.js",
       "goodgame-chat.js",
+      "goodgame-oauth.js",
       "unified-chat.js",
       "platform-runtime.js",
       "channel-connections.js",
