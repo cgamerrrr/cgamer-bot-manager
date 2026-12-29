@@ -677,7 +677,6 @@ safeHandle('settings-save', (_e, input) => {
   if(Array.isArray(input.timers)&&normalizedAutomation.timers.length!==input.timers.length)return {ok:false,message:'Проверь тексты таймеров: непустое сообщение, без управляющих команд.'};
 
   if(!/^[a-z0-9_]{1,25}$/i.test(String(input.botUsername||''))||!/^[a-z0-9_]{1,25}$/i.test(String(input.twitchChannel||'')))return {ok:false,message:'Проверь логин бота и канал Twitch (латиница, цифры, _).'};
-  if(settings.activeEventSubUsername&&String(input.twitchChannel||'').trim().toLowerCase()!==String(settings.activeEventSubUsername).toLowerCase())return {ok:false,message:'Канал должен совпадать с выбранным владельцем EventSub ('+settings.activeEventSubUsername+'). Выбери другого владельца в списке или подключи его аккаунт.'};
   if(input.translationProvider==='libretranslate'&&!endpoint(input.libreEndpoint))return {ok:false,message:'Укажи HTTPS-адрес LibreTranslate или локальный HTTP-адрес.'};
   const provider=normalizeProvider(input);
   let encryptedToken=previous.oauthEncrypted;
