@@ -11,7 +11,7 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   if(!fs.existsSync(file))return true;
   const stamp=String(now());let target=file+'.recovery-'+stamp,suffix=0;
   while(fs.existsSync(target))target=file+'.recovery-'+stamp+'-'+(++suffix);
-  try{fs.copyFileSync(file,target,{flag:'wx'});return true;}catch{return false;}
+  try{fs.copyFileSync(file,target,fs.constants.COPYFILE_EXCL);return true;}catch{return false;}
  }
  let catalog=Object.fromEntries(Object.entries(FISH).map(([id,meta])=>[id,{id,displayName:id,emoji:'🐟',...meta}]));
  function setFishCatalog(value){
