@@ -1,7 +1,7 @@
 'use strict';
 
 const PLATFORMS = new Set(['twitch', 'goodgame', 'youtube', 'kick', 'vk']);
-const clean = (value, max = 32) => String(value ?? '').replace(/[<>\\u0000-\\u001f\\r\\n]/g, '').trim().slice(0, max);
+const clean = (value, max = 32) => String(value ?? '').replace(/[<>\u0000-\u001f\r\n]/g, '').trim().slice(0, max);
 const number = value => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
 
 function createFishingChatCommands({ getStats = () => null, say = () => {} } = {}) {
