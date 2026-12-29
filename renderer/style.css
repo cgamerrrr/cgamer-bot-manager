@@ -612,6 +612,19 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{min-width:0}
 /* Per-channel encrypted credential controls */
 .channel-credential-input{width:min(260px,100%);min-width:160px;padding:9px 10px;color:var(--text);background:#0d1424;border:1px solid #33435f;border-radius:8px;font:inherit;font-size:11px}.linked-channel-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;max-width:560px}.linked-channel-actions .btn{white-space:nowrap}@media(max-width:700px){.linked-channel-actions{width:100%;max-width:none;justify-content:stretch}.channel-credential-input{width:100%;min-width:0;flex:1}}
 
+
+/* v1.26.1 layout correction: keep the content column inside the flex shell. */
+.app-shell{width:100%;align-items:stretch}
+.main{flex:1 1 0;width:auto;min-width:0;max-width:1600px;margin:0;padding-inline:clamp(18px,3vw,42px)}
+.command-grid{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.command-item{min-width:0;flex-wrap:nowrap;align-items:center}
+.command-item .check{flex:1 1 auto;min-width:0}
+.command-item>label:last-child{flex:0 0 92px;min-width:0}
+.command-item input[type=number],.command-item select{width:100%;max-width:100%}
+@media(max-width:1050px){.command-grid{grid-template-columns:1fr}.command-item{flex-wrap:wrap}.command-item>label:last-child{flex:1 1 110px}}
+@media(max-width:760px){.main{width:100%;max-width:none;padding-inline:18px}}
+@media(max-width:560px){.main{padding-inline:12px}}
+
 /* Visual editor for custom fishing species */
 .fishing-custom-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:12px 0}
 .fishing-custom-fish{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:13px;border:1px solid var(--border,#34445d);border-radius:12px;background:var(--panel-soft,rgba(255,255,255,.025))}
