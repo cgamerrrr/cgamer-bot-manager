@@ -27,7 +27,7 @@ function hasFile(relativePath) {
 
 const mainPath = path.join(root, 'main.js');
 const source = fs.readFileSync(mainPath, 'utf8');
-const dependencies = [...source.matchAll(/require\\(['"]\\.\\/([^'"]+)['"]\\)/g)]
+const dependencies = [...source.matchAll(/require\(['"]\.\/([^'"]+)['"]\)/g)]
   .map(match => match[1].endsWith('.js') ? match[1] : match[1] + '.js');
 
 for (const dependency of new Set(dependencies)) {
