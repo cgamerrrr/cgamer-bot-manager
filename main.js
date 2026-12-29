@@ -462,9 +462,10 @@ function openFishingOverlay(){
 function dispatchFishingEvent(event){
  const payload=event?.payload||{};
  let username='';
- if(event?.type==='twitch.channel-points-redemption'&&isFishingReward(payload.rewardTitle,fishingSettings))username=payload.username;
- else if(event?.type==='twitch.cheer'&&Number(payload.bits)>=fishingSettings.bitsMinimum)username=payload.username;
- else if(['twitch.subscription','twitch.resubscription','twitch.subscription.gift','twitch.subscription.gift-bomb'].includes(event?.type))username=payload.recipient||payload.username;
+ if(event?.type==='twitch.channel-points-redemption'&&fishingSettings.enableChannelPoints&&isFishingReward(payload.rewardTitle,fishingSettings))username=payload.username;
+ else if(event?.type==='twitch.cheer'&&fishingSettings.enableBits&&Number(payload.bits)>=fishingSettings.bitsMinimum)username=payload.username;
+ else if(['twitch.subscription','twitch.resubscription'].includes(event?.type)&&fishingSettings.enableSubscriptions)username=payload.username;
+ else if(['twitch.subscription.gift','twitch.subscription.gift-bomb'].includes(event?.type)&&fishingSettings.enableGiftSubscriptions)username=payload.recipient||payload.username;
  if(!username)return;
  const fishingEvent={...event,payload:{...payload,username:String(username).slice(0,24)}};
  if(!fishingWindow||fishingWindow.isDestroyed()){pendingFishingEvents.push(fishingEvent);pendingFishingEvents=pendingFishingEvents.slice(-20);openFishingOverlay();return;}

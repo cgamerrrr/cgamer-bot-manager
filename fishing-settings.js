@@ -1,7 +1,7 @@
 'use strict';
 
 const DEFAULTS = Object.freeze({
-  bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыбалка',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,
+  bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыбалка',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,
   fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
   fishCatalog:{
     'Окунь':{displayName:'Окунь',emoji:'🐟',rarity:'Обычная',points:1},
@@ -40,7 +40,7 @@ function normalizeFishingSettings(input={}){
   fishWeights[id]=clamp(source.fishWeights?.[id],fallback,0,1000);
  }
  if(Object.values(fishWeights).every(v=>v===0))Object.assign(fishWeights,DEFAULTS.fishWeights);
- return {bitsMinimum:clamp(source.bitsMinimum,100,1,100000),rewardKeywords:keywords.length?keywords.join(', '):DEFAULTS.rewardKeywords,cooldownSeconds:clamp(source.cooldownSeconds,30,0,3600),command:/^![a-zа-яё0-9_]{1,24}$/i.test(command)?command:DEFAULTS.command,queueLimit:clamp(source.queueLimit,50,1,500),castDurationMs:clamp(source.castDurationMs,2600,500,15000),biteDurationMs:clamp(source.biteDurationMs,1600,300,10000),fishWeights,fishCatalog,customFish:Object.entries(fishCatalog).filter(([id])=>!Object.hasOwn(DEFAULTS.fishCatalog,id)).map(([id,item])=>({id,...item,weight:fishWeights[id]}))};
+ return {enableChatCommands:source.enableChatCommands!==false,enableChannelPoints:source.enableChannelPoints!==false,enableBits:source.enableBits!==false,enableSubscriptions:source.enableSubscriptions!==false,enableGiftSubscriptions:source.enableGiftSubscriptions!==false,bitsMinimum:clamp(source.bitsMinimum,100,1,100000),rewardKeywords:keywords.length?keywords.join(', '):DEFAULTS.rewardKeywords,cooldownSeconds:clamp(source.cooldownSeconds,30,0,3600),command:/^![a-zа-яё0-9_]{1,24}$/i.test(command)?command:DEFAULTS.command,queueLimit:clamp(source.queueLimit,50,1,500),castDurationMs:clamp(source.castDurationMs,2600,500,15000),biteDurationMs:clamp(source.biteDurationMs,1600,300,10000),fishWeights,fishCatalog,customFish:Object.entries(fishCatalog).filter(([id])=>!Object.hasOwn(DEFAULTS.fishCatalog,id)).map(([id,item])=>({id,...item,weight:fishWeights[id]}))};
 }
 function isFishingReward(title,settings){const normalized=normalizeFishingSettings(settings);const value=String(title||'').toLocaleLowerCase('ru-RU');return normalized.rewardKeywords.split(',').some(k=>value.includes(k.toLocaleLowerCase('ru-RU')));}
 module.exports={DEFAULTS,normalizeFishingSettings,isFishingReward};

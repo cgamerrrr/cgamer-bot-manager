@@ -69,6 +69,7 @@ function showFishingSettings(value){
   const field=fishingSettingsForm.elements.namedItem(key);
   if(field)field.value=value[key];
  }
+ for(const key of ['enableChatCommands','enableChannelPoints','enableBits','enableSubscriptions','enableGiftSubscriptions']){const field=fishingSettingsForm.elements.namedItem(key);if(field)field.checked=value[key]!==false;}
  const catalog=value.fishCatalog||{};
  renderCustomFishEditor(Array.isArray(value.customFish)?value.customFish:[]);
  for(const [id,fields] of Object.entries({perch:['Окунь','Окунь'],crucian:['Карась','Карась'],pike:['Щука','Щука'],golden:['Золотой карп','Золотой карп'],moon:['Лунная рыба','Лунная рыба']})){
@@ -91,7 +92,7 @@ fishingSettingsForm?.addEventListener('submit',async event=>{
  save.disabled=true;
  try{
   const result=await window.cgamer?.fishingSettingsSave?.({
-   bitsMinimum:Number(values.bitsMinimum),rewardKeywords:values.rewardKeywords,
+   enableChatCommands:values.enableChatCommands==='on',enableChannelPoints:values.enableChannelPoints==='on',enableBits:values.enableBits==='on',enableSubscriptions:values.enableSubscriptions==='on',enableGiftSubscriptions:values.enableGiftSubscriptions==='on',bitsMinimum:Number(values.bitsMinimum),rewardKeywords:values.rewardKeywords,
    cooldownSeconds:Number(values.cooldownSeconds),command:values.command,queueLimit:Number(values.queueLimit),castDurationMs:Number(values.castDurationMs),biteDurationMs:Number(values.biteDurationMs),fishWeights:{'Окунь':Number(values.fishWeightPerch),'Карась':Number(values.fishWeightCrucian),'Щука':Number(values.fishWeightPike),'Золотой карп':Number(values.fishWeightGolden),'Лунная рыба':Number(values.fishWeightMoon)},fishCatalog:Object.fromEntries(Object.entries({perch:'Окунь',crucian:'Карась',pike:'Щука',golden:'Золотой карп',moon:'Лунная рыба'}).map(([key,id])=>[id,{displayName:values['fishName'+key[0].toUpperCase()+key.slice(1)],emoji:values['fishEmoji'+key[0].toUpperCase()+key.slice(1)],rarity:values['fishRarity'+key[0].toUpperCase()+key.slice(1)],points:Number(values['fishPoints'+key[0].toUpperCase()+key.slice(1)])}])),customFish
   });
   if(result?.ok){showFishingSettings(result.settings);fishingSaveStatus.textContent='Настройки сохранены и применены к оверлею.';}
