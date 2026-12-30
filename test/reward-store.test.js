@@ -64,7 +64,7 @@ test('corrupt reward store is preserved and never silently replaced', t => {
   assert.throws(() => store.listRewards(), SyntaxError);
   assert.throws(() => store.addReward('Награда', 5), SyntaxError);
   assert.equal(fs.readFileSync(file, 'utf8'), '{broken');
-  const backup = fs.readdirSync(dir).find(name => name.startsWith('rewards.json.recovery-'));
+  const backup = fs.readdirSync(path.dirname(file)).find(name => name.startsWith('rewards.json.recovery-'));
   assert.ok(backup);
-  assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), '{broken');
+  assert.equal(fs.readFileSync(path.join(path.dirname(file), backup), 'utf8'), '{broken');
 });
