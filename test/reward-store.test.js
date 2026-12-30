@@ -101,3 +101,27 @@ test('preserves the complete reward store when one catalogue entry is invalid', 
   assert.ok(backup);
   assert.equal(fs.readFileSync(path.join(path.dirname(file), backup), 'utf8'), original);
 });
+
+test('preserves reward data when catalogue or redemption IDs are duplicated', t => {
+  for (const state of [
+    { version: 1, nextRewardId: 3, nextRedemptionId: 1, rewards: [
+      { id: 1, name: 'First reward', price: 10 }, { id: 1, name: 'Second reward', price: 20 }
+    ], redemptions: [] },
+    { version: 1, nextRewardId: 2, nextRedemptionId: 3, rewards: [
+      { id: 1, name: 'Reward', price: 10 }
+    ], redemptions: [
+      { id: 1, username: 'alice', rewardId: 1, rewardName: 'Reward', price: 10, createdAt: '2026-12-25T12:00:00.000Z' },
+      { id: 1, username: 'bob', rewardId: 1, rewardName: 'Reward', price: 10, createdAt: '2026-12-25T12:01:00.000Z' }
+    ] }
+  ]) {
+    const file = fixture(t);
+    const original = JSON.stringify(state);
+    fs.writeFileSync(file, original, 'utf8');
+    const store = createRewardStore(file);
+    assert.throws(() => store.listRewards(), /Некорректная запись/);
+    assert.equal(fs.readFileSync(file, 'utf8'), original);
+    const backup = fs.readdirSync(path.dirname(file)).find(name => name.startsWith('rewards.json.recovery-'));
+    assert.ok(backup);
+    assert.equal(fs.readFileSync(path.join(path.dirname(file), backup), 'utf8'), original);
+  }
+});
