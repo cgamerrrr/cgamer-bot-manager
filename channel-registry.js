@@ -1,6 +1,6 @@
 'use strict';
 
-const { atomicJson, readJson } = require('./data-safety');
+const { atomicJson, readJson, preserveCorruptFile } = require('./data-safety');
 
 const PLATFORM_CATALOG = Object.freeze({
   twitch: { name: 'Twitch', hosts: ['twitch.tv'], chatRead: true, chatWrite: true, events: true, accountAuth: 'OAuth' },
@@ -58,11 +58,20 @@ function parseChannelUrl(input) {
 
 function createChannelRegistry({ file, now = () => new Date().toISOString() }) {
   let records = [];
+  let writeBlocked = false;
   function load() {
     try {
+      if (!require('node:fs').existsSync(file)) return;
       const raw = readJson(file, 256 * 1024);
-      if (Array.isArray(raw)) records = raw.filter(x => x && typeof x.id === 'string' && PLATFORM_CATALOG[x.platform] && typeof x.url === 'string').slice(-100);
-    } catch { records = []; }
+      if (!Array.isArray(raw) || raw.length > 100 ||
+          raw.some(x => !x || typeof x.id !== 'string' || !PLATFORM_CATALOG[x.platform] || typeof x.url !== 'string')) {
+        throw new Error('Некорректный список каналов.');
+      }
+      records = raw.slice(-100);
+    } catch {
+      records = [];
+      if (require('node:fs').existsSync(file) && !preserveCorruptFile(file)) writeBlocked = true;
+    }
   }
   function list() {
     return records.map(({ id, platform, handle, url, createdAt }) => ({
@@ -72,6 +81,7 @@ function createChannelRegistry({ file, now = () => new Date().toISOString() }) {
     }));
   }
   function add(input) {
+    if (writeBlocked) return { ok: false, message: 'Сохранение заблокировано: повреждённый список каналов не удалось сохранить в резервную копию.' };
     const parsed = parseChannelUrl(input?.url);
     if (!parsed) return { ok: false, message: 'Ссылка не распознана. Используй HTTPS-ссылку на страницу канала поддерживаемой платформы.' };
     const existing = records.find(x => x.platform === parsed.platform && x.handle.toLowerCase() === parsed.handle.toLowerCase());
@@ -84,6 +94,7 @@ function createChannelRegistry({ file, now = () => new Date().toISOString() }) {
     return { ok: true, channel: list().find(x => x.id === id), message: PLATFORM_CATALOG[parsed.platform].name + ': канал добавлен. Это привязка ссылки, не авторизация аккаунта.' };
   }
   function remove(id) {
+    if (writeBlocked) return { ok: false, message: 'Сохранение заблокировано: повреждённый список каналов не удалось сохранить в резервную копию.' };
     const key = clean(id, 180);
     if (!records.some(x => x.id === key)) return { ok: false, message: 'Канал не найден.' };
     const next = records.filter(x => x.id !== key);
@@ -91,6 +102,7 @@ function createChannelRegistry({ file, now = () => new Date().toISOString() }) {
     catch { return { ok: false, message: 'Не удалось сохранить список каналов.' }; }
   }
   function move(id, direction) {
+    if (writeBlocked) return { ok: false, message: 'Сохранение заблокировано: повреждённый список каналов не удалось сохранить в резервную копию.' };
     const key = clean(id, 180), index = records.findIndex(x => x.id === key);
     if (index < 0) return { ok: false, message: 'Канал не найден.' };
     if (!['up', 'down'].includes(direction)) return { ok: false, message: 'Неизвестное направление перемещения.' };
