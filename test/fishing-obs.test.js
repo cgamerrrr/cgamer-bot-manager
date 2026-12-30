@@ -3,6 +3,25 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {createObsServer}=require('../fishing-game/obs-server');
+
+test('OBS announces burst catches in order and clears pending cards on reset',async()=>{
+ let timer=null,cleared=0;
+ const obs=createObsServer({directory:path.join(__dirname,'../fishing-game'),port:0,
+  setTimer:fn=>{timer=fn;return 1;},clearTimer:()=>{timer=null;cleared++;}});
+ obs.start();
+ try{
+  for(let i=0;i<100&&!obs.status().ready;i++)await new Promise(r=>setTimeout(r,10));
+  const snapshot=async()=>{const response=await fetch(new URL('/overlay/events',obs.status().url));const reader=response.body.getReader();const chunk=await reader.read();await reader.cancel();return JSON.parse(new TextDecoder().decode(chunk.value).split('\ndata: ')[1].split('\n')[0]);};
+  obs.caught({username:'Первый',displayName:'Окунь'});
+  obs.caught({username:'Второй',displayName:'Щука'});
+  assert.equal((await snapshot()).catch.username,'Первый');
+  assert.equal((await snapshot()).catchCount,2);
+  timer();
+  assert.equal((await snapshot()).catch.username,'Второй');
+  obs.reset();assert.equal(cleared,1);
+  const reset=await snapshot();assert.equal(reset.catch,null);assert.equal(reset.catchCount,0);
+ }finally{obs.close();}
+});
 test('OBS catch card names the fisher in the center announcement',()=>{
  const {JSDOM}=require('jsdom'),fs=require('node:fs');
  const dir=path.join(__dirname,'../fishing-game');
@@ -16,6 +35,10 @@ test('OBS catch card names the fisher in the center announcement',()=>{
  assert.match(toast.querySelector('.catch-who').textContent,/@Рыбак/);
  assert.match(toast.textContent,/Щука/);
  assert.equal(toast.classList.contains('show'),true);
+ stream.listeners.scene({data:JSON.stringify({active:false,count:0,until:0})});
+ assert.equal(dom.window.document.querySelector('.scene').classList.contains('live'),true);
+ stream.listeners.catch({data:JSON.stringify({value:null,until:0,count:0})});
+ assert.equal(dom.window.document.querySelector('.scene').classList.contains('live'),false);
  dom.window.close();
 });
 test('OBS serves rounded scene and command-triggered timed snapshots',async()=>{

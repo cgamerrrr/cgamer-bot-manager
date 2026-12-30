@@ -3,7 +3,7 @@
  const root=document.documentElement,scene=document.querySelector('.scene'),top=document.getElementById('obsTop'),list=document.getElementById('obsTopList'),toast=document.getElementById('catchToast');
  const weatherNames={sunny:'☀ ЯСНО',cloudy:'☁ ОБЛАЧНО',rain:'🌧 ДОЖДЬ',night:'🌙 ВЕЧЕР'};
  const revision=document.currentScript?.src?new URL(document.currentScript.src).searchParams.get('v'):'';
- let sceneTimer,topTimer,catchTimer,sceneVisible=false,lastCatch=null;
+ let sceneTimer,topTimer,catchTimer,sceneVisible=false,lastCatch=null,sceneActive=false,sceneDeadline=0,catchDeadline=0;
  function updateHud(s){
   const queue=document.getElementById('queue'),status=document.getElementById('status');
   if(!queue||!status)return;
@@ -23,6 +23,12 @@
   scene.classList.toggle('live',value);
   if(value!==sceneVisible){sceneVisible=value;root.classList.toggle('scene-suspended',!value);if(value)window.dispatchEvent(new Event('cgamer-scene-resume'));}
  }
+ function refreshVisibility(){
+  clearTimeout(sceneTimer);
+  const deadline=Math.max(sceneDeadline,catchDeadline),remaining=deadline-Date.now();
+  visible(sceneActive||remaining>0);
+  if(!sceneActive&&remaining>0)sceneTimer=setTimeout(refreshVisibility,Math.min(60000,remaining)+1);
+ }
  function until(timer,deadline,show,hide){
   clearTimeout(timer);
   if(!deadline||deadline<=Date.now()){hide();return null;}
@@ -34,9 +40,7 @@
   scene.classList.toggle('biting',s.phase==='bite');
   document.getElementById('weather').textContent=weatherNames[s.weather]||weatherNames.sunny;
   updateHud(s);
-  clearTimeout(sceneTimer);
-  if(s.active||s.count>0){visible(true);return;}
-  sceneTimer=until(null,s.until||s.sceneUntil,()=>visible(true),()=>visible(false));
+  sceneActive=!!(s.active||s.count>0);sceneDeadline=s.until||s.sceneUntil||0;refreshVisibility();
  }
  function showTop(rows,deadline,title='ТОП РЫБАКОВ'){
   top.querySelector('h2').textContent='🏆 '+title;
@@ -51,13 +55,15 @@
   topTimer=until(topTimer,deadline,()=>top.classList.add('show'),()=>top.classList.remove('show'));
  }
  function showCatch(value,deadline){
-  if(value){lastCatch=value;window.CGamerCatchCard.render(toast,value);}
-  catchTimer=until(catchTimer,deadline,()=>toast.classList.add('show'),()=>toast.classList.remove('show'));
+  if(value){lastCatch=value;window.CGamerCatchCard.render(toast,value);}else if(!deadline){lastCatch=null;}
+  catchDeadline=deadline||0;
+  catchTimer=until(catchTimer,deadline,()=>toast.classList.add('show'),()=>{toast.classList.remove('show');refreshVisibility();});
+  refreshVisibility();
  }
  function count(value){const el=document.getElementById('caughtCount');if(el)el.textContent='УЛОВ: '+(Number(value)||0);}
  const stream=new EventSource('/overlay/events'+(revision?'?v='+encodeURIComponent(revision):''));
  function listen(name,fn){stream.addEventListener(name,e=>{try{fn(JSON.parse(e.data));}catch{}});}
  listen('reload',()=>{stream.close();window.location.reload();});
  listen('snapshot',s=>{showCatch(s.catch,s.catchUntil);count(s.catchCount);updateScene({...s.scene,until:s.sceneUntil});showTop(s.top,s.topUntil,s.topTitle);});
- listen('scene',updateScene);listen('top',s=>showTop(s.rows,s.until,s.title));listen('catch',s=>{showCatch(s.value,s.until);count(s.count);});
+ listen('scene',updateScene);listen('top',s=>showTop(s.rows,s.until,s.title));listen('count',s=>count(s.count));listen('catch',s=>{showCatch(s.value,s.until);count(s.count);});
 })();

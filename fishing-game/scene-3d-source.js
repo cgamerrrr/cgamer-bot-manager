@@ -235,6 +235,7 @@ function startScene(){
   if(weather!==weatherNow||obs!==obsNow){
    weatherNow=weather;obsNow=obs;sky(weather);
    scene.background=obs?null:skyTexture;landscape.visible=!obs;water.visible=!obs;
+   fishList.forEach(f=>{f.visible=!obs;});
    sun.intensity=weather==='night'?.65:weather==='rain'?1.0:2.4;
    scene.fog=obs?null:new THREE.FogExp2(weather==='night'?0x536681:weather==='rain'?0x819ca8:0xaacac8,.012);
   }
@@ -255,7 +256,7 @@ function startScene(){
   attr.setXYZ(0,tip.x,tip.y,tip.z);temp.copy(tip).lerp(floatPos,.5);temp.y-=.28;
   attr.setXYZ(1,temp.x,temp.y,temp.z);attr.setXYZ(2,floatPos.x,floatPos.y+.1,floatPos.z);attr.needsUpdate=true;lineGeo.computeBoundingSphere();
   rings.forEach((ring,i)=>{const phase=(t*.45+i/3)%1,scale=.12+phase*(biting?1.25:.68);ring.position.set(floatPos.x,.035+i*.002,floatPos.z);ring.scale.setScalar(scale);ring.material.opacity=(1-phase)*(biting?.65:.32);});
-  fishList.forEach((f,i)=>{const a=t*(.12+(i%3)*.025)+i*1.9;f.position.set(Math.sin(a)*(5+i*.6),-.35-(i%3)*.22,-5+Math.cos(a)*(5+i*.5));f.rotation.y=-Math.atan2(-Math.sin(a)*(5+i*.5),Math.cos(a)*(5+i*.6));f.rotation.z=Math.sin(t*3+i)*.06;f.visible=!obs;});
+  if(!obs)fishList.forEach((f,i)=>{const a=t*(.12+(i%3)*.025)+i*1.9;f.position.set(Math.sin(a)*(5+i*.6),-.35-(i%3)*.22,-5+Math.cos(a)*(5+i*.5));f.rotation.y=-Math.atan2(-Math.sin(a)*(5+i*.5),Math.cos(a)*(5+i*.6));f.rotation.z=Math.sin(t*3+i)*.06;f.visible=true;});
   const caught=sceneElement.classList.contains('caught');
   jumpFish.visible=biting||caught;
   if(biting||caught){
@@ -265,9 +266,12 @@ function startScene(){
   }
   rainLines.visible=weather==='rain';
   if(rainLines.visible){
-   for(let i=0;i<rainCount;i++){
-    const [x,y,z]=drops[i],height=((y-t*7)%14+14)%14,offset=i*6;
-    rainPositions.set([x-height*.035,height,z,x-height*.035-.015,height-.35,z],offset);
+   const visibleDrops=obs?180:rainCount;
+   rainGeometry.setDrawRange(0,visibleDrops*2);
+   for(let i=0;i<visibleDrops;i++){
+    const [x,y,z]=drops[i],height=((y-t*7)%14+14)%14,offset=i*6,slant=x-height*.035;
+    rainPositions[offset]=slant;rainPositions[offset+1]=height;rainPositions[offset+2]=z;
+    rainPositions[offset+3]=slant-.015;rainPositions[offset+4]=height-.35;rainPositions[offset+5]=z;
    }
    rainGeometry.attributes.position.needsUpdate=true;
   }

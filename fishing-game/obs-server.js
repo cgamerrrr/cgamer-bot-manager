@@ -12,8 +12,9 @@ const FILES=Object.freeze({
  '/assets/obs-display.js':['obs-display.js','text/javascript; charset=utf-8']
  ,'/assets/catch-card.js':['catch-card.js','text/javascript; charset=utf-8']
 });
-function createObsServer({directory,port=17843,onClient=()=>{},revision=VERSION}={}){
+function createObsServer({directory,port=17843,onClient=()=>{},revision=VERSION,clock=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}={}){
  const clients=new Set();
+ const pendingCatches=[];let catchTimer=null;
  let state={revision,scene:{active:false,count:0,phase:'waiting',weather:'sunny',queue:[]},sceneUntil:0,top:[],topTitle:'ТОП РЫБАКОВ',topUntil:0,catch:null,catchUntil:0,catchCount:0};
  let status={ready:false,url:'http://127.0.0.1:'+port+'/overlay',message:'Запуск'};
  function send(res,event,value){res.write('event: '+event+'\ndata: '+JSON.stringify(value)+'\n\n');}
@@ -52,12 +53,23 @@ function createObsServer({directory,port=17843,onClient=()=>{},revision=VERSION}
   state.topTitle=String(title).slice(0,60);
   state.topUntil=Date.now()+Math.max(1000,Math.min(60000,duration));broadcast('top',{rows:state.top,title:state.topTitle,until:state.topUntil});
  }
- function caught(value={}){
-  state.catch={username:String(value.username||'Рыбак').slice(0,24),displayName:String(value.displayName||value.fishName||'Рыба').slice(0,32),emoji:String(value.emoji||'🐟').slice(0,16),platform:String(value.platform||'twitch').slice(0,12),rarity:String(value.rarity||'').slice(0,16),points:Number(value.points)||0,...(typeof value.image==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(value.image)?{image:value.image}:{})};
-  state.catchCount++;state.catchUntil=Date.now()+6500;broadcast('catch',{value:state.catch,until:state.catchUntil,count:state.catchCount});
+ function showNextCatch(){
+  catchTimer=null;
+  if(!pendingCatches.length)return;
+  state.catch=pendingCatches.shift();state.catchUntil=clock()+6500;
+  broadcast('catch',{value:state.catch,until:state.catchUntil,count:state.catchCount});
+  catchTimer=setTimer(showNextCatch,6500);catchTimer?.unref?.();
  }
- function reset(){state.scene={active:false,count:0,phase:'waiting',weather:'sunny',queue:[]};state.sceneUntil=Date.now();state.catchCount=0;state.catch=null;state.catchUntil=0;broadcast('scene',{...state.scene,until:state.sceneUntil});}
- function close(){for(const res of clients)res.end();clients.clear();server.close();}
+ function caught(value={}){
+  const card={username:String(value.username||'Рыбак').slice(0,24),displayName:String(value.displayName||value.fishName||'Рыба').slice(0,32),emoji:String(value.emoji||'🐟').slice(0,16),platform:String(value.platform||'twitch').slice(0,12),rarity:String(value.rarity||'').slice(0,16),points:Number(value.points)||0,...(typeof value.image==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(value.image)?{image:value.image}:{})};
+  state.catchCount++;pendingCatches.push(card);
+  if(pendingCatches.length>12)pendingCatches.shift();
+  if(catchTimer===null)showNextCatch();
+  else broadcast('count',{count:state.catchCount});
+ }
+ function clearCatches(){if(catchTimer!==null)clearTimer(catchTimer);catchTimer=null;pendingCatches.length=0;state.catchCount=0;state.catch=null;state.catchUntil=0;}
+ function reset(){state.scene={active:false,count:0,phase:'waiting',weather:'sunny',queue:[]};state.sceneUntil=clock();clearCatches();broadcast('scene',{...state.scene,until:state.sceneUntil});broadcast('catch',{value:null,until:0,count:0});}
+ function close(){clearCatches();for(const res of clients)res.end();clients.clear();server.close();}
  return {start,close,scene,top,caught,reset,hasClients:()=>clients.size>0,status:()=>({...status})};
 }
 module.exports={createObsServer};
