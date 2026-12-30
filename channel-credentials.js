@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const { atomicJson, readJson } = require('./data-safety');
 
 const PLATFORMS = new Set(['twitch', 'kick', 'vk', 'youtube', 'goodgame']);
@@ -30,17 +31,42 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
 
   let records = Object.create(null);
   let closed = false;
+  let writeBlocked = false;
+
+  function encryptionAvailable() {
+    try { return safeStorage.isEncryptionAvailable() === true; } catch { return false; }
+  }
+
+  function preserveRecoveryCopy() {
+    if (!fs.existsSync(file)) return true;
+    const stamp = String(Date.now());
+    let target = file + '.recovery-' + stamp;
+    let suffix = 0;
+    while (fs.existsSync(target)) target = file + '.recovery-' + stamp + '-' + (++suffix);
+    try {
+      fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   function load() {
     records = Object.create(null);
     try {
       const raw = readJson(file, 512 * 1024);
       if (!raw || raw.version !== 1 || !raw.accounts ||
-          typeof raw.accounts !== 'object' || Array.isArray(raw.accounts)) return;
+          typeof raw.accounts !== 'object' || Array.isArray(raw.accounts) ||
+          Object.keys(raw.accounts).length > MAX_ACCOUNTS) {
+        throw new Error('Unsupported credential file format.');
+      }
+      const canDecrypt = encryptionAvailable();
       for (const [connectionId, row] of Object.entries(raw.accounts).slice(0, MAX_ACCOUNTS)) {
         if (!validConnectionId(connectionId) || !row || typeof row !== 'object' ||
             !PLATFORMS.has(row.platform) || typeof row.encryptedToken !== 'string' ||
-            row.encryptedToken.length > 25000) continue;
+            row.encryptedToken.length > 25000) {
+          throw new Error('Invalid credential record.');
+        }
         records[connectionId] = {
           platform: row.platform,
           username: clean(row.username, 80),
@@ -48,19 +74,23 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
           encryptedToken: row.encryptedToken,
           updatedAt: clean(row.updatedAt, 40)
         };
-        const token = decrypt(connectionId);
+        const token = decrypt(connectionId, canDecrypt);
+        if (canDecrypt && !token) {
+          throw new Error('Invalid encrypted credential.');
+        }
         if (token) {
           try { onSecret(token); } catch {}
         }
       }
     } catch {
       records = Object.create(null);
+      if (fs.existsSync(file)) writeBlocked = !preserveRecoveryCopy();
     }
   }
 
-  function decrypt(connectionId) {
+  function decrypt(connectionId, available) {
     const row = records[connectionId];
-    if (!row || !safeStorage.isEncryptionAvailable()) return '';
+    if (!row || !(available === undefined ? encryptionAvailable() : available)) return '';
     try {
       const token = safeStorage.decryptString(Buffer.from(row.encryptedToken, 'base64'));
       return validToken(token) ? token : '';
@@ -81,17 +111,18 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
   }
 
   function persist(next) {
+    if (writeBlocked) throw new Error('Credential recovery copy could not be preserved.');
     atomicJson(file, { version: 1, accounts: next });
     records = next;
   }
 
   function save(connectionId, input = {}) {
     if (closed) return { ok: false, message: 'Хранилище авторизаций закрывается.' };
-    if (!validConnectionId(connectionId) || !PLATFORMS.has(input.platform) ||
+    if (!validConnectionId(connectionId) || !input || !PLATFORMS.has(input.platform) ||
         !validToken(input.token)) {
       return { ok: false, message: 'Проверь платформу, ID подключения и токен.' };
     }
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!encryptionAvailable()) {
       return { ok: false, message: 'Защищённое хранилище Windows недоступно. Токен не сохранён.' };
     }
     if (!records[connectionId] && Object.keys(records).length >= MAX_ACCOUNTS) {
@@ -138,6 +169,9 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
 
   function remove(connectionId) {
     if (closed) return { ok: false, message: 'Хранилище авторизаций закрывается.' };
+    if (!encryptionAvailable()) {
+      return { ok: false, message: 'Защищённое хранилище Windows недоступно. Авторизация не удалена.' };
+    }
     if (!validConnectionId(connectionId) || !records[connectionId]) {
       return { ok: false, message: 'Авторизация канала не найдена.' };
     }
