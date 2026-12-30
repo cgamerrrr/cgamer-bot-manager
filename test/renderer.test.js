@@ -14,12 +14,15 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
  let csvExports=0,csvBlob=null,csvText='';w.URL.createObjectURL=blob=>{csvExports++;csvBlob=blob;return 'blob:test';};w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=function(){};
  const wait=()=>new Promise(r=>setImmediate(r)), $=id=>w.document.getElementById(id);
  try{
-  w.eval(fs.readFileSync(path.join(dir,'navigation-search.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
+  w.eval(fs.readFileSync(path.join(dir,'navigation-search.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'activity-period.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'chat-view.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
   // Wait for the initial() promise to render viewer analytics before checking its search control.
   await wait();
   // Let the mocked initial() promise finish rendering analytics before querying its controls.
   await wait();
   metricsCb({messages:123,participants:17,commands:9,latency:54});
+  $('activityPeriod').value='all';$('activityPeriod').dispatchEvent(new w.Event('change'));
+  assert.equal($('activityPeriodSummary').querySelector('strong').textContent,'14');
+  assert.match($('activityPeriodStatus').textContent,/Дней с данными: 3/);
   assert.equal($('dashboardMessages').textContent,'123');assert.equal($('dashboardParticipants').textContent,'17');assert.equal($('dashboardCommands').textContent,'9');assert.equal($('dashboardLatency').textContent,'54 мс');
   const viewerSearch=$('viewerAnalytics').querySelector('input[type=search]');assert.ok(viewerSearch);viewerSearch.value='beta';viewerSearch.dispatchEvent(new w.Event('input'));assert.match($('viewerAnalytics').textContent,/beta/);assert.doesNotMatch($('viewerAnalytics').textContent,/alpha/);$('viewerAnalytics').querySelector('button').click();assert.equal(csvExports,1);assert.ok(csvBlob);const csvBytes=await new Promise((resolve,reject)=>{const reader=new w.FileReader();reader.onload=()=>resolve(Buffer.from(reader.result));reader.onerror=()=>reject(reader.error||new Error('CSV read failed'));reader.readAsArrayBuffer(csvBlob);});assert.equal(csvBytes.subarray(0,3).toString('hex'),'efbbbf');csvText=csvBytes.toString('utf8');assert.match(csvText,/\r\n/);assert.match(csvText,/\"beta\"/);
   $('openQuickActions').click();$('quickActionsQuery').value='oauth';$('quickActionsQuery').dispatchEvent(new w.Event('input'));
@@ -92,7 +95,7 @@ test('platform dashboard and multichat: account actions, filters, text-safe rend
  w.cgamer=new Proxy(mock,{get:(o,k)=>o[k]||(()=>{})});
  const $=id=>w.document.getElementById(id),wait=()=>new Promise(r=>setImmediate(r));
  try{
-  w.eval(fs.readFileSync(path.join(dir,'navigation-search.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
+  w.eval(fs.readFileSync(path.join(dir,'navigation-search.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'activity-period.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'chat-view.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
   assert.equal($('twitchLogout').disabled,false);assert.equal($('kickSubscribe').disabled,false);assert.equal($('vkLogout').disabled,true);
   chatCb({id:2,platform:'kick',username:'viewer',text:'<img src=x onerror=alert(1)>',time:new Date().toISOString()});
   assert.equal($('multiChatFeed').querySelectorAll('img').length,0);

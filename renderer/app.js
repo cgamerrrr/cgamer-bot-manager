@@ -724,6 +724,22 @@ function renderMetrics(m){latestMetrics=m||{};
  renderUptime();}
 function renderUptime(){const n=latestMetrics.connectionSince?Math.floor(Math.max(0,Date.now()-latestMetrics.connectionSince)/1000):null;$('statUptime').textContent=n===null?'—':Math.floor(n/3600)+'ч '+Math.floor(n%3600/60)+'м';}
 setInterval(renderUptime,1000);window.cgamer.onMetrics(renderMetrics);
+function renderActivityPeriod(){
+ const target=$('activityPeriodSummary'),status=$('activityPeriodStatus'),select=$('activityPeriod');
+ if(!target||!status||!select)return;
+ const result=window.cgamerActivityPeriod.compare(dailyStatsData,select.value);
+ status.textContent=result.daysWithData?'Дней с данными: '+result.daysWithData+(result.previous?' · в предыдущем периоде: '+result.previousDays:' · нет данных для сравнения'):'За выбранный период данных пока нет.';
+ const labels={messages:'Сообщения',commands:'Команды',translations:'Переводы',participants:'Пик участников за день',follows:'Новые Follows',subscriptions:'Подписки',bits:'Bits',raids:'Рейды'};
+ target.replaceChildren(...Object.entries(labels).map(([key,label])=>{
+  const tile=document.createElement('div');tile.className='stat-tile';
+  const title=document.createElement('small');title.textContent=label;
+  const value=document.createElement('strong');value.textContent=result.current[key].toLocaleString('ru-RU');
+  const change=document.createElement('small'),before=result.previous?.[key],difference=result.current[key]-before;
+  change.textContent=before===undefined?'Нет сравнения':before===0?'Ранее 0':(difference>0?'+':'')+Math.round(difference/before*100)+'% к прошлому периоду';
+  tile.append(title,value,change);return tile;
+ }));
+}
+$('activityPeriod').onchange=renderActivityPeriod;
 function renderAnalyticsCharts(rows){
  const target=$('analyticsCharts');if(!target)return;const entries=Object.entries(rows||{}).sort(([a],[b])=>a.localeCompare(b)).slice(-14);
  if(!entries.length){target.textContent='Графики появятся после получения статистики от бота.';return;}
@@ -774,7 +790,7 @@ function renderGroupedStatsTable(title,description,entries,columns,tableClass='s
  table.append(thead,tbody);wrap.append(table);card.append(heading,wrap);return card;
 }
 function renderDailyStats(rows){
- dailyStatsData=rows&&typeof rows==='object'?rows:{};renderAnalyticsCharts(dailyStatsData);renderMonthlyStats(dailyStatsData);
+ dailyStatsData=rows&&typeof rows==='object'?rows:{};renderActivityPeriod();renderAnalyticsCharts(dailyStatsData);renderMonthlyStats(dailyStatsData);
  const target=$('dailyStats');if(!target)return;const entries=Object.entries(dailyStatsData).sort(([a],[b])=>b.localeCompare(a));
  if(!entries.length){target.textContent='История появится после получения статистики от бота.';return;}
  const format=day=>new Date(day+'T00:00:00').toLocaleDateString('ru-RU',{day:'2-digit',month:'short',year:'numeric'});
@@ -1237,15 +1253,13 @@ function renderTwitchBadges(badges=[]){
  return wrap;
 }
 function multiChatPlatformLabel(platform){return ({twitch:{icon:'T',label:'Twitch'},kick:{icon:'K',label:'Kick'},youtube:{icon:'▶',label:'YouTube'},goodgame:{icon:'G',label:'GoodGame'}})[platform]||{icon:'•',label:platform};}
+function selectVisibleChat(){
+ return window.cgamerChatView.select(multiEntries,{platform:$('platformFilter').value,channel:$('multiChatChannelFilter').value,author:$('multiChatAuthor').value,query:$('multiChatQuery').value,sort:$('multiChatSort').value});
+}
 function renderPlatformChat(){
  const feed=$('multiChatFeed');
- const selected=$('platformFilter').value;
- const selectedChannel=$('multiChatChannelFilter')?.value||'all';
- const authorQuery=$('multiChatAuthor').value.trim().toLocaleLowerCase('ru-RU');
- const textQuery=$('multiChatQuery').value.trim().toLocaleLowerCase('ru-RU');
- const sort=$('multiChatSort')?.value||'newest';
- const filtered=multiEntries.filter(entry=>(selected==='all'||entry.platform===selected)&&(selectedChannel==='all'||entry.platform+'|'+entry.channel===selectedChannel)&&(!authorQuery||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(authorQuery))&&(!textQuery||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(textQuery)));
- const rows=filtered.slice().sort((x,y)=>sort==='newest'?y.id-x.id:x.id-y.id);
+ const rows=selectVisibleChat();
+ const filtered=rows;
  const uniqueAuthors=new Set(multiEntries.map(entry=>String(entry.username||'').toLocaleLowerCase('ru-RU')).filter(Boolean)).size;
  $('multiChatTotal').textContent=multiEntries.length.toLocaleString('ru-RU');
  $('multiChatAuthors').textContent=uniqueAuthors.toLocaleString('ru-RU');
@@ -1271,7 +1285,7 @@ function renderMultiChatStatus(){const s=platformState||{},tw=s.twitch||{},yt=s.
 $('platformFilter').onchange=renderPlatformChat;$('multiChatChannelFilter').onchange=renderPlatformChat;$('multiChatAuthor').oninput=renderPlatformChat;$('multiChatQuery').oninput=renderPlatformChat;$('multiChatSort').onchange=renderPlatformChat;
 $('resetMultiChatFilters').onclick=()=>{$('platformFilter').value='all';$('multiChatChannelFilter').value='all';$('multiChatAuthor').value='';$('multiChatQuery').value='';$('multiChatSort').value='newest';renderPlatformChat();};
 $('exportMultiChat').onclick=()=>{
- const rows=multiEntries.filter(entry=>{const platform=$('platformFilter').value,channel=$('multiChatChannelFilter').value,author=$('multiChatAuthor').value.trim().toLocaleLowerCase('ru-RU'),query=$('multiChatQuery').value.trim().toLocaleLowerCase('ru-RU');return(platform==='all'||entry.platform===platform)&&(channel==='all'||entry.platform+'|'+entry.channel===channel)&&(!author||String(entry.username||'').toLocaleLowerCase('ru-RU').includes(author))&&(!query||String(entry.text||'').toLocaleLowerCase('ru-RU').includes(query));});
+ const rows=selectVisibleChat();
  const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
  const csv=['Платформа,Автор,Время,Сообщение',...rows.map(entry=>[entry.platform,entry.username,entry.time,entry.text].map(quote).join(','))].join('\r\n');
  const blob=new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
