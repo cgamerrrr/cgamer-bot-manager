@@ -140,3 +140,15 @@ test('GoodGame authenticated channel instances keep credentials and disconnects 
  assert.ok(second.sent.some(frame=>frame.type==='send_message'&&frame.data.text==='still connected'));
  second.manager.stop();
 });
+
+test('GoodGame ignores success_join before OAuth authentication is complete',()=>{
+ const {manager,sent,handlers}=harness();
+ assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
+ const ws=handlers.socket;ws.readyState=1;ws.emit('open');
+ ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
+ assert.equal(manager.snapshot().status,'error');
+ assert.equal(manager.snapshot().authenticated,false);
+ assert.equal(sent.some(frame=>frame.type==='join'),false);
+ assert.equal(manager.send('must not send').ok,false);
+ manager.stop();
+});
