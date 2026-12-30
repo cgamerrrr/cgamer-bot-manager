@@ -20,18 +20,26 @@ function normalizeState(value) {
       !Array.isArray(value.rewards) || !Array.isArray(value.redemptions)) {
     throw new Error('Некорректный формат магазина наград.');
   }
-  const rewards = value.rewards.filter(item =>
+  const validRewards = value.rewards.filter(item =>
     item && Number.isSafeInteger(item.id) && item.id > 0 &&
     typeof item.name === 'string' && item.name.length >= 2 && item.name.length <= 60 &&
     Number.isSafeInteger(item.price) && item.price > 0 && item.price <= MAX_PRICE
-  ).slice(-MAX_REWARDS);
-  const redemptions = value.redemptions.filter(item =>
+  );
+  const validRedemptions = value.redemptions.filter(item =>
     item && Number.isSafeInteger(item.id) && item.id > 0 &&
     typeof item.username === 'string' && USERNAME.test(item.username) &&
     Number.isSafeInteger(item.rewardId) && item.rewardId > 0 &&
     typeof item.rewardName === 'string' && Number.isSafeInteger(item.price) && item.price > 0 &&
     typeof item.createdAt === 'string' && Number.isFinite(Date.parse(item.createdAt))
-  ).map(item => ({ ...item, scope: typeof item.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(item.scope) ? item.scope : 'legacy' })).slice(-MAX_REDEMPTIONS);
+  );
+  if (validRewards.length !== value.rewards.length || validRedemptions.length !== value.redemptions.length) {
+    throw new Error('Некорректная запись в магазине наград.');
+  }
+  const rewards = validRewards.slice(-MAX_REWARDS);
+  const redemptions = validRedemptions.map(item => ({
+    ...item,
+    scope: typeof item.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(item.scope) ? item.scope : 'legacy'
+  })).slice(-MAX_REDEMPTIONS);
   return {
     version: 1,
     nextRewardId: Math.max(value.nextRewardId, ...rewards.map(item => item.id + 1), 1),
