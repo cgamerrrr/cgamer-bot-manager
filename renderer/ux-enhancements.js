@@ -3,7 +3,10 @@
 // Small, dependency-free UX helpers shared by every page.
 (()=>{
  const STORAGE_KEY='cgamer:last-page:v1';
- const pages=['overview','bot','platforms','multichat','commands','automation','translations','events','logs','settings'];
+ // Keep this list aligned with every data-page and page-* section in index.html.
+ const pages=['overview','bot','analytics','platforms','fishing','multichat','commands','automation','translations','events','logs','settings','admin'];
+ // Preserve the original shortcuts so existing muscle memory does not change.
+ const shortcuts={'1':'overview','2':'bot','3':'platforms','4':'multichat','5':'commands','6':'automation','7':'translations','8':'events','9':'logs','0':'settings'};
  const editable=target=>!!target?.closest?.('input,textarea,select,[contenteditable="true"],[role="textbox"]');
  const validPage=name=>pages.includes(name)&&document.getElementById('page-'+name);
  const readPage=()=>{try{return localStorage.getItem(STORAGE_KEY)||'';}catch{return '';}};
@@ -13,9 +16,9 @@
   window.showPage=function(name){originalShowPage(name);savePage(name);};
  }
  document.querySelectorAll('.nav[data-page]').forEach(button=>{
-  const index=pages.indexOf(button.dataset.page);
-  if(index<0)return;
-  const shortcut=index===9?'Ctrl+Alt+0':`Ctrl+Alt+${index+1}`;
+  const key=Object.keys(shortcuts).find(candidate=>shortcuts[candidate]===button.dataset.page);
+  if(!key)return;
+  const shortcut=key==='0'?'Ctrl+Alt+0':`Ctrl+Alt+${key}`;
   button.setAttribute('aria-keyshortcuts',shortcut);
   if(!button.title)button.title=button.textContent.trim()+' · '+shortcut;
  });
@@ -25,10 +28,8 @@
  if(validPage(restore)&&typeof window.showPage==='function')window.showPage(restore);
  document.addEventListener('keydown',event=>{
   if(!(event.ctrlKey&&event.altKey)||event.metaKey||event.shiftKey||editable(event.target))return;
-  const index=event.key==='0'?9:Number(event.key)-1;
-  if(!Number.isInteger(index)||index<0||index>=pages.length)return;
-  const name=pages[index];
-  if(!validPage(name)||typeof window.showPage!=='function')return;
+  const name=shortcuts[event.key];
+  if(!name||!validPage(name)||typeof window.showPage!=='function')return;
   event.preventDefault();
   window.showPage(name);
  });
