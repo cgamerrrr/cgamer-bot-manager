@@ -3,6 +3,11 @@ name: GoodGame OAuth tests
 on:
   pull_request:
     branches:
+      - main
+      - feat/goodgame-oauth-issue-44
+  push:
+    branches:
+      - integration/goodgame-oauth-on-main
       - feat/goodgame-oauth-issue-44
 
 permissions:

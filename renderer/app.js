@@ -242,10 +242,11 @@ function renderDashboardPlatforms(){
  setDashboardPlatform('Kick',kickView[0],kickView[1],kickView[2]);
  const ggChannels=(s.channels||[]).filter(item=>item.platform==='goodgame');
  const ggReceiving=ggChannels.filter(item=>item.status==='receiving');
+ const ggAuthenticatedReceiving=ggReceiving.filter(item=>item.hasCredential);
  const ggBusy=ggChannels.filter(item=>['resolving','connecting','joining','reconnecting','connected'].includes(item.status));
  const ggErrors=ggChannels.filter(item=>item.status==='error');
  let ggView;
- if(ggReceiving.length)ggView=['Активно: '+ggReceiving.length+' канал(а)','Гостевой приём сообщений · только чтение','green'];
+ if(ggReceiving.length){const guestCount=ggReceiving.length-ggAuthenticatedReceiving.length;const detail=ggAuthenticatedReceiving.length&&guestCount?'OAuth: '+ggAuthenticatedReceiving.length+' · гостевых: '+guestCount:ggAuthenticatedReceiving.length?'Авторизованный чат · отправка доступна':'Гостевой приём сообщений · только чтение';ggView=['Активно: '+ggReceiving.length+' канал(а)',detail,'green'];}
  else if(ggBusy.length)ggView=['Подключение: '+ggBusy.length+' канал(а)','Проверь статусы в списке каналов','blue'];
  else if(ggErrors.length)ggView=['Ошибка: '+ggErrors.length+' канал(а)','Открой список каналов для подробностей','red'];
  else if(ggChannels.length)ggView=['Добавлено: '+ggChannels.length+' канал(а)','Нажми «Подключить» в нужной строке',''];
@@ -1043,24 +1044,27 @@ function renderLinkedChannels(channels,credentials=[]){
   const title=document.createElement('b');title.textContent=channel.platformName+' · '+channel.handle;
   const url=document.createElement('small');url.textContent=channel.url;
   const status=document.createElement('small');
-  status.textContent=channel.status==='receiving'?'Чат подключён · '+(channel.statusMessage||'получение сообщений'):channel.status==='resolving'?'Определяем канал GoodGame…':channel.status==='connecting'?'Подключение…':channel.status==='reconnecting'?'Переподключение…':channel.status==='connected'?'Подключение запущено':channel.reason||'Ссылка добавлена · подключение не запущено';
+  status.textContent=channel.status==='receiving'?'Чат подключён · '+(channel.statusMessage||'получение сообщений'):channel.status==='resolving'?'Определяем канал GoodGame…':channel.status==='authenticating'?'Проверяем OAuth GoodGame…':channel.status==='connecting'?'Подключение…':channel.status==='reconnecting'?'Переподключение…':channel.status==='connected'?'Подключение запущено':channel.reason||'Ссылка добавлена · подключение не запущено';
   info.append(title,url,status);
   if(channel.platform==='twitch'){
    const credential=credentials.find(item=>item.connectionId===channel.id);
    const credentialStatus=document.createElement('small');credentialStatus.textContent=credential?.hasToken?'OAuth сохранён · канал готов к подключению':'Нужен OAuth-токен Twitch с chat:read и chat:edit';info.append(credentialStatus);
-  }else if(channel.platform!=='goodgame'){
+  }else if(channel.platform==='goodgame'){
+   const credential=credentials.find(item=>item.connectionId===channel.id);
+   const credentialStatus=document.createElement('small');credentialStatus.textContent=credential?.hasToken?'GoodGame OAuth-токен сохранён · проверка авторизации при подключении':'Гостевой режим · только чтение. Для отправки нужен OAuth-токен';info.append(credentialStatus);
+  }else{
    const credentialStatus=document.createElement('small');credentialStatus.textContent='Независимая авторизация этой платформы ещё в разработке';info.append(credentialStatus);
   }
   const actions=document.createElement('div');actions.className='linked-channel-actions';
   if(channel.connectable){
-   const connect=document.createElement('button');connect.className='btn';connect.type='button';connect.textContent=['connected','receiving','connecting','joining','reconnecting'].includes(channel.status)?'Отключить':'Подключить';connect.dataset.channelAction=channel.id;connect.dataset.connected=['connected','receiving','connecting','joining','reconnecting'].includes(channel.status)?'true':'false';actions.append(connect);
+   const connect=document.createElement('button');connect.className='btn';connect.type='button';connect.textContent=['connected','receiving','connecting','authenticating','joining','reconnecting'].includes(channel.status)?'Отключить':'Подключить';connect.dataset.channelAction=channel.id;connect.dataset.connected=['connected','receiving','connecting','authenticating','joining','reconnecting'].includes(channel.status)?'true':'false';actions.append(connect);
   }
   const up=document.createElement('button');up.className='btn secondary';up.type='button';up.textContent='↑';up.title='Переместить выше';up.setAttribute('aria-label','Переместить канал выше');up.dataset.moveChannel=channel.id;up.dataset.direction='up';
   const down=document.createElement('button');down.className='btn secondary';down.type='button';down.textContent='↓';down.title='Переместить ниже';down.setAttribute('aria-label','Переместить канал ниже');down.dataset.moveChannel=channel.id;down.dataset.direction='down';
   actions.append(up,down);
-  if(channel.platform==='twitch'){
-   const token=document.createElement('input');token.type='password';token.autocomplete='off';token.placeholder='Twitch OAuth: oauth:…';token.setAttribute('aria-label','OAuth-токен Twitch для '+channel.handle);token.dataset.channelCredentialInput=channel.id;token.className='channel-credential-input';
-   const save=document.createElement('button');save.className='btn secondary';save.type='button';save.textContent='Сохранить OAuth';save.dataset.channelCredentialSave=channel.id;
+  if(channel.platform==='twitch'||channel.platform==='goodgame'){
+   const token=document.createElement('input');token.type='password';token.autocomplete='off';token.placeholder=channel.platform==='twitch'?'Twitch OAuth: oauth:…':'GoodGame OAuth access token';token.setAttribute('aria-label',(channel.platform==='twitch'?'OAuth-токен Twitch для ':'OAuth-токен GoodGame для ')+channel.handle);token.dataset.channelCredentialInput=channel.id;token.className='channel-credential-input';
+   const save=document.createElement('button');save.className='btn secondary';save.type='button';save.textContent='Проверить и сохранить OAuth';save.dataset.channelCredentialSave=channel.id;
    actions.append(token,save);
    if(credentials.some(item=>item.connectionId===channel.id&&item.hasToken)){const clear=document.createElement('button');clear.className='btn danger';clear.type='button';clear.textContent='Удалить OAuth';clear.dataset.channelCredentialRemove=channel.id;actions.append(clear);}
   }
