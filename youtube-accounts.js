@@ -2,7 +2,7 @@
 
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { atomicJson, readJson } = require('./data-safety');
+const { atomicJson, readJson, preserveCorruptFile } = require('./data-safety');
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -35,7 +35,7 @@ function normalizeYouTubeMessage(item) {
 
 function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, onChange = () => {}, openExternal = () => Promise.resolve(), now = Date.now, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout }) {
   let record = null, server = null, pending = null, pollTimer = null, chatId = '', chatStatus = 'stopped', authStatus = 'idle', authMessage = '';
-  let busy = false, closed = false, lastSend = 0, pageToken = '', pollingInterval = 3000, pollFailures = 0, chatGeneration = 0, chatStarting = false;
+  let busy = false, closed = false, writeBlocked = false, lastSend = 0, pageToken = '', pollingInterval = 3000, pollFailures = 0, chatGeneration = 0, chatStarting = false;
   const seen = new Map();
 
   function token(encrypted) {
@@ -54,6 +54,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
   }
   function changed() { onChange(snapshot()); }
   function persist(next) {
+    if (writeBlocked) throw new Error('YouTube account recovery copy could not be preserved.');
     atomicJson(file, next);
     record = next;
     changed();
@@ -70,11 +71,16 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
   function load() {
     try {
       const raw = readJson(file, 65536);
-      if (raw && typeof raw.accessEncrypted === 'string' && typeof raw.refreshEncrypted === 'string' && typeof raw.clientId === 'string') {
-        record = { accessEncrypted: raw.accessEncrypted, refreshEncrypted: raw.refreshEncrypted, clientId: clean(raw.clientId, 300), username: clean(raw.username, 100), channelId: clean(raw.channelId, 100), expiresAt: Number(raw.expiresAt) || 0 };
-        authStatus = 'connected'; authMessage = 'Аккаунт YouTube подключён.';
-      }
-    } catch {}
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+          typeof raw.accessEncrypted !== 'string' || !raw.accessEncrypted || raw.accessEncrypted.length > 25000 ||
+          typeof raw.refreshEncrypted !== 'string' || !raw.refreshEncrypted || raw.refreshEncrypted.length > 25000 ||
+          typeof raw.clientId !== 'string' || !raw.clientId) throw new Error('Invalid YouTube account document.');
+      record = { accessEncrypted: raw.accessEncrypted, refreshEncrypted: raw.refreshEncrypted, clientId: clean(raw.clientId, 300), username: clean(raw.username, 100), channelId: clean(raw.channelId, 100), expiresAt: Number(raw.expiresAt) || 0 };
+      authStatus = 'connected'; authMessage = 'Аккаунт YouTube подключён.';
+    } catch {
+      record = null;
+      if (file && require('node:fs').existsSync(file)) writeBlocked = !preserveCorruptFile(file);
+    }
   }
   async function exchangeCode(code, verifier, redirectUri, clientId) {
     const body = new URLSearchParams({ code, code_verifier: verifier, client_id: clientId, grant_type: 'authorization_code', redirect_uri: redirectUri });
