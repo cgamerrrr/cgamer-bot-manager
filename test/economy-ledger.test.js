@@ -50,5 +50,9 @@ test('does not silently replace a corrupt journal', t => {
   fs.writeFileSync(file, '{broken', 'utf8');
   const ledger = createEconomyLedger(file);
   assert.throws(() => ledger.recordTransfer('viewer', 'other', 5));
+  assert.throws(() => ledger.getHistory('viewer'), SyntaxError);
   assert.equal(fs.readFileSync(file, 'utf8'), '{broken');
+  const backup = fs.readdirSync(dir).find(name => name.startsWith('transactions.json.recovery-'));
+  assert.ok(backup);
+  assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), '{broken');
 });
