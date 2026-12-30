@@ -66,6 +66,24 @@ test('refuses plaintext persistence when OS encryption is unavailable', t => {
   assert.equal(vault.getToken('twitch:one'), '');
 });
 
+test('preserves encrypted credentials when OS encryption is temporarily unavailable', t => {
+  const f = fixture(t, false);
+  const original = JSON.stringify({
+    version: 1,
+    accounts: {
+      'twitch:one': {
+        platform: 'twitch',
+        encryptedToken: Buffer.from('opaque-value').toString('base64')
+      }
+    }
+  });
+  fs.writeFileSync(f.file, original);
+  const vault = f.create();
+  assert.equal(vault.list().length, 1);
+  assert.equal(vault.remove('twitch:one').ok, false);
+  assert.equal(fs.readFileSync(f.file, 'utf8'), original);
+});
+
 test('rejects malformed IDs, platforms, tokens and secret-like public metadata', t => {
   const f = fixture(t), vault = f.create();
   assert.equal(vault.save('../unsafe', { platform: 'twitch', token: 'oauth:secret123' }).ok, false);
