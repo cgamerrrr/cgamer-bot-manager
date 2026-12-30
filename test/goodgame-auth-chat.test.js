@@ -42,6 +42,19 @@ test('GoodGame authenticated chat waits for success_auth before joining and can 
  assert.equal(manager.snapshot().authenticated,false);
 });
 
+test('GoodGame refuses channel join confirmation before OAuth authentication',()=>{
+ const {manager,sent,handlers}=harness();
+ assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
+ const ws=handlers.socket;ws.readyState=1;ws.emit('open');
+ ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
+ assert.equal(manager.snapshot().status,'authenticating');
+ assert.equal(manager.snapshot().authenticated,false);
+ assert.equal(sent.some(frame=>frame.type==='join'),false);
+ assert.equal(manager.send('must not send').ok,false);
+ assert.equal(sent.some(frame=>frame.type==='send_message'),false);
+ manager.stop();
+});
+
 test('GoodGame authenticated chat rejects mismatched authenticated identity',()=>{
  const {manager,sent,handlers,timers}=harness();
  assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
@@ -82,6 +95,19 @@ test('GoodGame authenticated chat times out if OAuth authentication is not confi
  manager.stop();
 });
 
+test('GoodGame clears authenticated state on unexpected socket close before reconnect',()=>{
+ const {manager,handlers}=harness();
+ assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
+ const ws=handlers.socket;ws.readyState=1;ws.emit('open');
+ ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'12345'}})});
+ ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
+ assert.equal(manager.snapshot().authenticated,true);
+ ws.emit('close');
+ assert.equal(manager.snapshot().authenticated,false);
+ assert.equal(manager.snapshot().status,'reconnecting');
+ manager.stop();
+});
+
 test('GoodGame rejects incomplete authenticated credentials and keeps guest send read-only',()=>{
  const {manager,sent,handlers}=harness();
  assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:''}}).ok,false);
@@ -113,4 +139,33 @@ test('GoodGame authenticated channel instances keep credentials and disconnects 
  assert.equal(second.manager.send('still connected').ok,true);
  assert.ok(second.sent.some(frame=>frame.type==='send_message'&&frame.data.text==='still connected'));
  second.manager.stop();
+});
+
+test('GoodGame ignores a late duplicate success_auth after authentication has advanced',()=>{
+ const {manager,sent,handlers}=harness();
+ assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
+ const ws=handlers.socket;ws.readyState=1;ws.emit('open');
+ ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'12345'}})});
+ assert.equal(manager.snapshot().status,'joining');
+ assert.equal(manager.snapshot().authenticated,true);
+ const joinCount=sent.filter(frame=>frame.type==='join').length;
+ ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'99999'}})});
+ assert.equal(manager.snapshot().status,'joining');
+ assert.equal(manager.snapshot().authenticated,true);
+ assert.equal(sent.filter(frame=>frame.type==='join').length,joinCount);
+ manager.stop();
+});
+
+test('GoodGame ignores success_join for a different channel while joining',()=>{
+ const {manager,sent,handlers}=harness();
+ assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
+ const ws=handlers.socket;ws.readyState=1;ws.emit('open');
+ ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'12345'}})});
+ assert.equal(manager.snapshot().status,'joining');
+ ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'84'}})});
+ assert.equal(manager.snapshot().status,'joining');
+ assert.equal(manager.snapshot().authenticated,true);
+ ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
+ assert.equal(manager.snapshot().status,'receiving');
+ manager.stop();
 });
