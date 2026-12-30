@@ -12,7 +12,7 @@ const { languageCode, parseLanguageAndText } = require('./translation-config');
 const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_TRANSLATE_LENGTH, IGNORED_USERS } = require('./translator');
 const { createEconomyLedger } = require('./economy-ledger');
 const { createRewardStore } = require('./reward-store');
-const { preserveCorruptFile } = require('./data-safety');
+const { preserveCorruptFile, atomicJson } = require('./data-safety');
 const { attachTwitchEvents } = require('./twitch-events');
 const { createEventSubClient } = require('./eventsub-client');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
@@ -355,21 +355,7 @@ function saveProfiles() {
     return false;
   }
   try {
-    const directory = path.dirname(DATA_FILE);
-
-    fs.mkdirSync(directory, {
-      recursive: true
-    });
-
-    const tempFile = `${DATA_FILE}.${process.pid}.tmp`;
-
-    fs.writeFileSync(
-      tempFile,
-      JSON.stringify(profiles, null, 2),
-      'utf8'
-    );
-
-    fs.renameSync(tempFile, DATA_FILE);
+    atomicJson(DATA_FILE, profiles);
     return true;
 
   } catch (error) {
