@@ -18,8 +18,9 @@ function validateStore(value){
   for(const field of ['firstSeen','lastSeen']){
    if(viewer[field]!==undefined&&(typeof viewer[field]!=='string'||!Number.isFinite(Date.parse(viewer[field]))))throw new Error('Invalid viewer timestamp.');
   }
-  if(!viewer.daily||typeof viewer.daily!=='object'||Array.isArray(viewer.daily))throw new Error('Invalid viewer daily activity.');
-  for(const [day,count] of Object.entries(viewer.daily)){
+  // Older viewer records may omit daily activity; the runtime already treats it as empty.
+  if(viewer.daily!==undefined&&(!viewer.daily||typeof viewer.daily!=='object'||Array.isArray(viewer.daily)))throw new Error('Invalid viewer daily activity.');
+  for(const [day,count] of Object.entries(viewer.daily||{})){
    if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||new Date(day).toISOString?.().slice(0,10)!==day||!Number.isSafeInteger(count)||count<0)throw new Error('Invalid viewer daily counter.');
   }
  }
