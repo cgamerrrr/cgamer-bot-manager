@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.42.0",
+  "version": "1.42.1",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -43,6 +43,7 @@
       "preload.js",
       "translation-config.js",
       "update-controller.js",
+      "renderer/runtime-messages.js",
       "renderer/**/*",
       "fishing-game/**/*",
       "fishing-store.js",

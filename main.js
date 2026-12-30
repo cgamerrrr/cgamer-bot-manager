@@ -415,7 +415,11 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     log('info', 'Запуск cgamer_bot…');
     // readline сохраняет UTF-8 и целые строки при разделении stdout на части.
     readline.createInterface({ input: child.stdout }).on('line', line => { if (line) log(/warn|переподключение|отключение от twitch|пауза перевода|лимит переводчика/i.test(line)?'warn':'info', line); });
-    readline.createInterface({ input: child.stderr }).on('line', line => { if (line) log('error', line); });
+    readline.createInterface({ input: child.stderr }).on('line', line => {
+      if (!line) return;
+      const level = require('./renderer/runtime-messages').classify(line);
+      if (level !== 'trace') log(level, line);
+    });
     child.on('message', message => {
       if(child!==bot)return;
       if(message?.type==='fishing-stats-request'){if(child.connected)child.send({type:'fishing-stats-updated',stats:fishingStore.getStats()},()=>{});return;}

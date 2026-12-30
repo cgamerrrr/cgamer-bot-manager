@@ -13,7 +13,10 @@ test('notification panel displays updates, opens events and closes with Escape',
  d.getElementById('managerEventMarkAllRead').onclick=()=>all++;
  try{
   mount(w);const trigger=d.getElementById('notificationCenterButton'),panel=d.getElementById('notificationCenterPanel');
+  assert.equal(panel.parentElement,d.body);
+  trigger.getBoundingClientRect=()=>({left:12,top:20,bottom:56});
   trigger.click();assert.equal(panel.hidden,false);
+  assert.equal(panel.style.left,'12px');assert.equal(panel.style.top,'65px');
   panel.querySelector('.notification-item').click();assert.equal(opened,7);assert.equal(panel.hidden,true);
   trigger.click();panel.querySelector('.notification-read-all').click();assert.equal(all,1);
   w.dispatchEvent(new w.CustomEvent('cgamer-notifications-changed',{detail:{unread:0,items:[]}}));

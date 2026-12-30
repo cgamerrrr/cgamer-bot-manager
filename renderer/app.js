@@ -85,17 +85,27 @@ function managerEventSummary(event){
   case 'bot.modules.changed':return 'Изменены модули бота · отключено: '+(Array.isArray(p.disabled)&&p.disabled.length?p.disabled.join(', '):'нет');
   case 'automation.schedule.executed':return 'Расписание выполнено: '+(p.action==='stop'?'остановка':'запуск')+' бота';
   case 'metrics.updated':return 'Сообщений: '+Number(p.messages||0)+' · участников: '+Number(p.participants||0)+' · команд: '+Number(p.commands||0);
-  case 'log.created':return '['+String(p.level||'info')+'] '+String(p.message||'');
+  case 'log.created':{
+   const kind=window.cgamerRuntimeMessages?.classify(p.message);
+   const level=kind==='warn'?'warn':kind==='trace'?'info':String(p.level||'info');
+   return '['+level+'] '+(window.cgamerRuntimeMessages?.summary(p.message)??String(p.message||''));
+  }
   default:return 'Событие получено';
  }
 }
 function managerEventSeverity(event){
+ if(event?.type==='log.created'&&window.cgamerRuntimeMessages){
+  const kind=window.cgamerRuntimeMessages.classify(event.payload?.message);
+  if(kind==='trace')return 'info';
+  if(kind==='warn')return 'warning';
+ }
  const level=String(event?.payload?.level||'').toLowerCase(),type=String(event?.type||''),state=String(event?.payload?.state||'');
  if(level==='error'||level==='fatal'||type.includes('error')||type.includes('failed')||state==='auth-error')return 'error';
  if(level==='warn'||level==='warning'||(type==='connection.changed'&&state==='disconnected'))return 'warning';
  return 'info';
 }
 function isNotificationEvent(event){
+ if(event?.type==='log.created'&&window.cgamerRuntimeMessages?.classify(event.payload?.message)==='trace')return false;
  const type=String(event?.type||'');
  return managerEventSeverity(event)!=='info'||type==='settings.changed'||type.startsWith('twitch.')||(type==='connection.changed'&&event?.payload?.state!=='connected');
 }
@@ -606,6 +616,12 @@ $('topScreenshotScroll').addEventListener('click',async()=>{topShotMenu.hidden=t
 document.addEventListener('pointerdown',event=>{if(!topShotMenu.hidden&&!topShotMenu.contains(event.target)&&!topShotButton.contains(event.target)){topShotMenu.hidden=true;topShotButton.setAttribute('aria-expanded','false');}});
 $('openDiagnosticsFolder').addEventListener('click',()=>window.cgamer.openDiagnosticsFolder());
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
+document.querySelectorAll('[data-save-manager-settings]').forEach(button=>button.addEventListener('click',()=>{
+ if(!$('saveSettings').disabled)$('saveSettings').click();
+}));
+new MutationObserver(()=>{
+ document.querySelectorAll('[data-settings-result]').forEach(el=>el.textContent=$('saveMessage').textContent);
+}).observe($('saveMessage'),{childList:true,subtree:true,characterData:true});
 document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const target=$(button.dataset.dashboardAction);if(target)target.click();}));
 function syncDashboardDiagnostic(){const source=$('diagnosticResult'),target=$('dashboardDiagnosticResult');if(!source||!target)return;target.replaceChildren(...Array.from(source.childNodes,node=>node.cloneNode(true)));}
 const diagnosticSource=$('diagnosticResult');if(diagnosticSource){new MutationObserver(syncDashboardDiagnostic).observe(diagnosticSource,{childList:true,subtree:true,characterData:true});syncDashboardDiagnostic();}
