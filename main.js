@@ -562,6 +562,7 @@ function readConfigProfiles(){
 }
 safeHandle('config-profiles-list',()=>readConfigProfiles());
 safeHandle('config-profiles-save',(_e,input={})=>{
+ if(configProfilesWriteBlocked)return {ok:false,message:'Сохранение заблокировано: повреждённый файл профилей не удалось сохранить в резервную копию.'};
  const name=String(input.name||'').trim().slice(0,40);
  if(!name)return {ok:false,message:'Укажи название профиля.'};
  const current=readConfigProfiles();
@@ -573,6 +574,7 @@ safeHandle('config-profiles-save',(_e,input={})=>{
  return {ok:true,message:'Профиль конфигурации сохранён без OAuth-токенов и API-ключей.',profiles:next};
 });
 safeHandle('config-profiles-apply',(_e,id)=>{
+ if(configProfilesWriteBlocked)return {ok:false,message:'Применение заблокировано: повреждённый файл профилей не удалось сохранить в резервную копию.'};
  const current=readConfigProfiles(),profile=current.profiles.find(item=>item.id===String(id||''));
  if(!profile)return {ok:false,message:'Профиль не найден.'};
  const previous=settings,previousChannel=updates.getState().channel||'latest';
@@ -596,6 +598,7 @@ safeHandle('config-profiles-apply',(_e,id)=>{
  return {ok:true,message:restartRequired?'Профиль применён. Для обновления подключения перезапусти бота.':'Профиль применён.',profiles:updated,settings:preferences(settings),restartRequired};
 });
 safeHandle('config-profiles-delete',(_e,id)=>{
+ if(configProfilesWriteBlocked)return {ok:false,message:'Удаление заблокировано: повреждённый файл профилей не удалось сохранить в резервную копию.'};
  const current=readConfigProfiles(),profiles=current.profiles.filter(item=>item.id!==String(id||''));
  if(profiles.length===current.profiles.length)return {ok:false,message:'Профиль не найден.'};
  const next=normalizeProfiles({profiles,activeId:current.activeId===id?profiles[0]?.id:current.activeId},{allowEmpty:true});
