@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const {readJson,readJsonRecover,preserveCorruptFile,atomicJson,redact,exportPreferences}=require('./data-safety');
+const {readJson,preserveCorruptFile,atomicJson,redact,exportPreferences}=require('./data-safety');
 const FLAGS=Object.freeze(['commandsEnabled','timersEnabled','translationEnabled','greetEnabled','antiSpam','notificationsEnabled']);
 function quickPatch(input){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Некорректный переключатель.');
@@ -27,14 +27,17 @@ function validLogDocument(data){
 }
 function loadLogs(file,secrets=[]){
  if(!fs.existsSync(file))return [];
- const loaded=readJsonRecover(file,16*1024*1024,Date.now,validLogDocument);
- if(!loaded.ok){
-  if(loaded.writeBlocked){const error=Error('Повреждённый журнал не удалось сохранить в резервную копию; запись заблокирована.');error.writeBlocked=true;throw error;}
-  const cleaned=[];
-  saveLogs(file,cleaned,secrets);
-  return cleaned;
+ let value;
+ try{
+  value=JSON.parse(fs.readFileSync(file,'utf8'));
+  if(!validLogDocument(value))throw Error('Некорректная структура журнала.');
+ }catch(error){
+  const recoveryFile=preserveCorruptFile(file);
+  if(!recoveryFile){const blocked=Error('Повреждённый журнал не удалось сохранить в резервную копию; запись заблокирована.');blocked.writeBlocked=true;throw blocked;}
+  saveLogs(file,[],secrets);
+  return [];
  }
- const cleaned=loaded.value.slice(-2000).map((e,i)=>({id:i+1,time:new Date(e.time).toISOString(),level:e.level,message:sanitizeLogMessage(e.message,secrets)}));
+ const cleaned=value.slice(-2000).map((e,i)=>({id:i+1,time:new Date(e.time).toISOString(),level:e.level,message:sanitizeLogMessage(e.message,secrets)}));
  // Rewrite the journal immediately so credentials from older app versions are removed from disk.
  saveLogs(file,cleaned,secrets);
  return cleaned;
