@@ -2,6 +2,10 @@
 const game=window.CGamerFishingEngine;
 const queueEl=document.getElementById('queue'),statusEl=document.getElementById('status'),countEl=document.getElementById('caughtCount'),queueCount=document.getElementById('queueCount'),toast=document.getElementById('catchToast'),bobber=document.getElementById('bobber');
 const sceneElement=document.querySelector('.scene');
+function publishScene(){
+ if(!queueRestored)return;
+ window.cgamer?.fishingSceneState?.({active,count:queue.length,phase:sceneElement.dataset.phase||'waiting',weather:sceneElement.dataset.weather||'sunny'});
+}
 let queuePaused=false,catchVisualTimer=null;
 let width=0,height=0,tick=0,caught=0,queue=[],active=false,weatherIndex=0,castTimers=[],advanceTimer=null,queueId=0,queueRestored=false,currentCatchEventId=null,currentCatchFish=null;
 let settings={autoCatch:true,weatherMode:'auto',bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыба',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},fishCatalog:{}};
@@ -10,7 +14,7 @@ const weatherModes=['sunny','cloudy','rain','night'];
 const weather=['☀ ЯСНО','☁ ОБЛАЧНО','🌧 ДОЖДЬ','🌙 ВЕЧЕР'];
 const fish=[{name:'Окунь',emoji:'🐟',rarity:'Обычная',weight:1},{name:'Карась',emoji:'🐠',rarity:'Обычная',weight:1},{name:'Щука',emoji:'🐡',rarity:'Редкая',weight:3},{name:'Золотой карп',emoji:'🐠',rarity:'Эпическая',weight:7},{name:'Лунная рыба',emoji:'🌟',rarity:'Легендарная',weight:15}];
 
-function renderQueue(){if(queueRestored)window.cgamer?.fishingQueueUpdate?.(queue.map((item,index)=>({id:item.id,name:item.name,platform:item.platform,active:index===0&&active})));queueEl.replaceChildren();queue.slice(0,4).forEach((item,i)=>{const row=document.createElement('div');row.className='queue-item'+(i===0&&active?' active':'');const number=document.createElement('span');number.className='number';number.textContent=String(i+1).padStart(2,'0');const name=document.createElement('b');name.textContent=item.name;const small=document.createElement('small');const platformLabel=({twitch:'TWITCH',goodgame:'GOODGAME',youtube:'YOUTUBE',kick:'KICK',vk:'VK'})[item.platform]||'CHAT';small.textContent=platformLabel+' · '+(i===0&&active?'ЛОВИТ…':'ОЖИДАНИЕ');row.append(number,name,small);queueEl.append(row)});if(!queue.length){const empty=document.createElement('span');empty.className='empty';empty.textContent='Ожидаем рыбаков из чата…';queueEl.append(empty)}queueCount.textContent=queue.length+' в очереди';}
+function renderQueue(){publishScene();if(queueRestored)window.cgamer?.fishingQueueUpdate?.(queue.map((item,index)=>({id:item.id,name:item.name,platform:item.platform,active:index===0&&active})));queueEl.replaceChildren();queue.slice(0,4).forEach((item,i)=>{const row=document.createElement('div');row.className='queue-item'+(i===0&&active?' active':'');const number=document.createElement('span');number.className='number';number.textContent=String(i+1).padStart(2,'0');const name=document.createElement('b');name.textContent=item.name;const small=document.createElement('small');const platformLabel=({twitch:'TWITCH',goodgame:'GOODGAME',youtube:'YOUTUBE',kick:'KICK',vk:'VK'})[item.platform]||'CHAT';small.textContent=platformLabel+' · '+(i===0&&active?'ЛОВИТ…':'ОЖИДАНИЕ');row.append(number,name,small);queueEl.append(row)});if(!queue.length){const empty=document.createElement('span');empty.className='empty';empty.textContent='Ожидаем рыбаков из чата…';queueEl.append(empty)}queueCount.textContent=queue.length+' в очереди';}
 async function showCatch(item,username,platform,fishId=item.name,eventId){let result;try{result=await window.cgamer?.fishingRecordCatch?.({username,fishName:fishId,platform,eventId});}catch{result={ok:false};}if(!result||result.ok===false){statusEl.textContent='Не удалось сохранить улов '+username+' — повтори подсечку';return false;}if(result.duplicate===true){statusEl.textContent='Этот улов уже сохранён — повторное начисление предотвращено';return true;}caught++;sceneElement.classList.add('caught');clearTimeout(catchVisualTimer);catchVisualTimer=setTimeout(()=>sceneElement.classList.remove('caught'),3200);toast.innerHTML='';const strong=document.createElement('strong');strong.textContent=item.emoji+' '+item.name;const small=document.createElement('small');const platformLabel=({twitch:'TWITCH',goodgame:'GOODGAME',youtube:'YOUTUBE',kick:'KICK',vk:'VK'})[platform]||'CHAT';small.textContent=platformLabel+' • '+item.rarity+' • +'+item.weight+' очков';if(item.image){const image=document.createElement('img');image.src=item.image;image.alt='';image.className='catch-image';toast.append(image);}toast.append(strong,small);toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),3200);countEl.textContent='УЛОВ: '+caught;return true;}
 function cast(name,platform='twitch'){const clean=game.sanitizeName(name),source=['twitch','goodgame','youtube','kick','vk'].includes(String(platform).toLowerCase())?String(platform).toLowerCase():'twitch',key=game.viewerIdentityKey(clean,source),now=Date.now();if(queue.length>=settings.queueLimit||queue.some(x=>x.platform===source&&x.name.toLocaleLowerCase('ru-RU')===clean.toLocaleLowerCase('ru-RU'))||!joinCooldown.allow(key,now,settings.cooldownSeconds*1000))return false;queue.push({id:'fish-'+(++queueId),name:clean,platform:source});renderQueue();if(!active)nextCast();return true;}
 function clearCastTimers(){document.querySelector('.scene').classList.remove('biting');castTimers.forEach(clearTimeout);castTimers=[];clearTimeout(advanceTimer);advanceTimer=null;}
@@ -57,6 +61,7 @@ function nextCast(){
  castTimers.push(setTimeout(()=>{
   if(!active||queue[0]!==player)return;
   biteWindowOpen=true;sceneElement.dataset.phase='bite';document.querySelector('.scene').classList.add('biting');
+  publishScene();
   statusEl.textContent=settings.autoCatch!==false?'Поклёвка! Автоматическая подсечка…':'ПОКЛЁВКА! '+player.name+', пиши !подсечь или !hook!';
   bobber.style.transform='translateY(-18px)';
   castTimers.push(setTimeout(()=>finishBite(player,settings.autoCatch!==false),Math.max(700,Number(settings.biteDurationMs)||1600)));
@@ -89,6 +94,7 @@ function applyWeather(){
   if(fixed>=0)weatherIndex=fixed;
   document.querySelector('.scene').dataset.weather=weatherModes[weatherIndex];
   document.getElementById('weather').textContent=weather[weatherIndex];
+  publishScene();
  }
  applyWeather();
  setInterval(()=>{if(settings.weatherMode==='auto'){weatherIndex=(weatherIndex+1)%weather.length;applyWeather();}},45000);

@@ -4,11 +4,11 @@ function startScene(){
  const sceneElement=document.querySelector('.scene'), canvas=document.createElement('canvas');
  canvas.id='sceneWebGL';canvas.setAttribute('aria-hidden','true');sceneElement.prepend(canvas);
  let renderer;
- try{renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});}
+ try{renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'low-power'});}
  catch{canvas.remove();return;}
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(43,1,.1,240);
  camera.position.set(4,5.3,11);camera.lookAt(-2,.7,-9);
- renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1));
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
  renderer.setClearColor(0x000000,0);
@@ -218,7 +218,8 @@ function startScene(){
  }
  addEventListener('resize',resize);resize();
  function frame(ms){
-  frameId=requestAnimationFrame(frame);if(ms-last<33)return;last=ms;
+  if(document.documentElement.classList.contains('scene-suspended')){frameId=0;return;}
+  frameId=requestAnimationFrame(frame);if(ms-last<42)return;last=ms;
   const t=ms/1000,weather=sceneElement.dataset.weather||'sunny',obs=document.documentElement.classList.contains('obs-mode');
   if(weather!==weatherNow||obs!==obsNow){
    weatherNow=weather;obsNow=obs;sky(weather);
@@ -261,7 +262,8 @@ function startScene(){
   }
   renderer.render(scene,camera);
  }
- sceneElement.classList.add('canvas-scene','webgl-scene');requestAnimationFrame(frame);
+ window.addEventListener('cgamer-scene-resume',()=>{if(!frameId){last=0;frameId=requestAnimationFrame(frame);}});
+ sceneElement.classList.add('canvas-scene','webgl-scene');frameId=requestAnimationFrame(frame);
  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();cancelAnimationFrame(frameId);canvas.remove();sceneElement.classList.remove('webgl-scene','canvas-scene');window.CGamerFishingFallback?.();});
 }
 try{startScene();}catch(error){console.warn('3D fishing scene unavailable',error);}

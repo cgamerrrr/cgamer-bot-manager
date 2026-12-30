@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru" class="scene-suspended">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CGamer Fishing · OBS</title>
+<link rel="stylesheet" href="/assets/overlay.css">
+<style>
+html,body{background:transparent!important}
+.scene{width:100vw;height:100vh;min-height:0;border-radius:24px;overflow:hidden;clip-path:inset(0 round 24px);opacity:0;transition:opacity .3s}
+.scene.live{opacity:1}
+.window-tools,.watermark,.leaderboard-panel,.hud{display:none!important}
+.scene .title{top:5%;left:4%}
+.scene .weather{top:5%}
+.scene .catch-toast{top:48%}
+#obsTop{position:absolute;z-index:20;right:4%;top:8%;width:min(340px,44vw);padding:16px;background:#102938ed;border:1px solid #bde5df66;border-radius:20px;color:#effbf7;box-shadow:0 8px 30px #071a2566;opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s;pointer-events:none}
+#obsTop.show{opacity:1;transform:none}
+#obsTop h2{font-size:12px;letter-spacing:2px;margin:0 0 9px}
+#obsTop ol{padding:0;margin:0;list-style:none}
+#obsTop .top-row{display:flex}
+#obsTop .top-empty{display:block}
+@media(max-width:480px){#obsTop{width:60vw;padding:9px}.scene .title strong{font-size:18px}.top-row{font-size:10px;gap:4px}}
+</style>
+</head>
+<body>
+<main class="scene" aria-label="Игровая рыбалка">
+<canvas id="sceneArt" aria-hidden="true"></canvas>
+<div class="sky"></div><div class="sun"></div><div class="far-hills"></div><div class="near-hills"></div><div class="lake"></div><div class="shore"></div>
+<div class="title"><span>CGAMER</span><strong>FISHING CLUB</strong><small>ЧАТ РЫБАЧИТ — СТРИМ ЖИВЁТ</small></div>
+<div class="weather" id="weather">☀ ЯСНО</div>
+<div class="dock"><div class="dock-post"></div><div class="dock-board"></div><div class="angler">🎣</div><div class="rod-line"></div><div class="bobber"></div></div>
+<div class="catch-toast" id="catchToast"></div>
+</main>
+<section id="obsTop" aria-live="polite"><h2>🏆 ТОП РЫБАКОВ</h2><ol id="obsTopList"></ol></section>
+<script src="/assets/obs-display.js"></script>
+<script src="/assets/scene-3d.js"></script>
+<script src="/assets/scene-art.js"></script>
+</body></html>

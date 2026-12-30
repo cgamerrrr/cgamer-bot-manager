@@ -5,6 +5,10 @@
  const list=document.getElementById('overlayLeaderboard'), top=document.getElementById('toggleTop');
  const resize=document.getElementById('widgetResize');
  let state={enabled:false,locked:false},collapsed=false;
+ api?.onFishingDisplay?.(shown=>{
+  root.classList.toggle('scene-suspended',!shown);
+  if(shown)window.dispatchEvent(new Event('cgamer-scene-resume'));
+ });
  function apply(value){
   if(!value)return;state=value;
   root.classList.toggle('widget-mode',!!state.enabled);
@@ -32,6 +36,13 @@
   });
  }
  api?.onFishingStats?.(render);
+ let topTimer;
+ api?.onFishingTop?.(rows=>{
+  render({leaderboard:rows});
+  const panel=list?.closest('.leaderboard-panel');if(!panel)return;
+  panel.classList.add('top-visible');clearTimeout(topTimer);
+  topTimer=setTimeout(()=>panel.classList.remove('top-visible'),12000);
+ });
  api?.fishingStatsGet?.().then(r=>render(r?.stats)).catch(()=>{});
  top?.addEventListener('click',()=>{collapsed=!collapsed;list.hidden=collapsed;top.textContent=collapsed?'+':'−';top.setAttribute('aria-expanded',String(!collapsed));});
  let start=null,frame=0,pending=null;

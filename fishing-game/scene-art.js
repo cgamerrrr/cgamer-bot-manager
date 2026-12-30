@@ -6,7 +6,7 @@ window.CGamerFishingFallback=()=>{
  const canvas=document.getElementById('sceneArt'),ctx=canvas.getContext('2d');
  const W=1280,H=720,scene=canvas.closest('.scene'),cache=document.createElement('canvas');
  cache.width=W;cache.height=H;const bg=cache.getContext('2d');
- let cached='',lastFrame=0;
+ let cached='',lastFrame=0,frameId=0;
  const poly=(c,points,color)=>{c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=color;c.fill();};
  const ellipse=(c,x,y,rx,ry,color)=>{c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=color;c.fill();};
  const gradient=(c,x,y,X,Y,stops)=>{const g=c.createLinearGradient(x,y,X,Y);stops.forEach(([p,v])=>g.addColorStop(p,v));return g;};
@@ -138,8 +138,9 @@ window.CGamerFishingFallback=()=>{
  }
  function liftValue(t){return Math.sin(t*1.8)*2;}
  function frame(ms){
-  requestAnimationFrame(frame);if(ms-lastFrame<33)return;lastFrame=ms;
-  const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr);
+  if(document.documentElement.classList.contains('scene-suspended')){frameId=0;return;}
+  frameId=requestAnimationFrame(frame);if(ms-lastFrame<50)return;lastFrame=ms;
+  const dpr=1,w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr);
   if(!w||!h)return;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   ctx.setTransform(w/W,0,0,h/H,0,0);ctx.clearRect(0,0,W,H);
   const weather=scene.dataset.weather||'sunny',obs=document.documentElement.classList.contains('obs-mode'),t=ms/1000;
@@ -166,7 +167,8 @@ window.CGamerFishingFallback=()=>{
    for(let i=0;i<110;i++){const x=(i*139+t*95)%W,y=(i*83+t*490)%H;ctx.moveTo(x,y);ctx.lineTo(x-5,y+13);}ctx.stroke();
   }
  }
- scene.classList.add('canvas-scene');requestAnimationFrame(frame);
+ window.addEventListener('cgamer-scene-resume',()=>{if(!frameId){lastFrame=0;frameId=requestAnimationFrame(frame);}});
+ scene.classList.add('canvas-scene');frameId=requestAnimationFrame(frame);
 })();
 
 };

@@ -4,7 +4,7 @@ const demoButton=document.getElementById('fishingDemoCast');
 const helpButton=document.getElementById('fishingOverlayHelp');
 fishingButton?.addEventListener('click',async()=>{fishingButton.disabled=true;try{const result=await window.cgamer?.openFishingOverlay?.();if(result?.ok){fishingButton.textContent='Оверлей открыт ✓';setTimeout(()=>{fishingButton.textContent='Открыть игровой оверлей ↗'},2200)}else{fishingButton.textContent='Не удалось открыть';}}catch{fishingButton.textContent='Ошибка открытия';}finally{fishingButton.disabled=false;}});
 demoButton?.addEventListener('click',async()=>{demoButton.disabled=true;demoButton.textContent='Запускаем заброс…';try{await window.cgamer?.fishingDemoCast?.('Тестовый зритель');}finally{demoButton.disabled=false;demoButton.textContent='🎣 Тестовый заброс';}});
-helpButton?.addEventListener('click',()=>{window.alert('В OBS добавь источник «Захват окна» и выбери окно CGamer Fishing Overlay. Для участия зрители пишут в подключённый чат: !рыба, !fish или !cast. По умолчанию подсечка автоматическая. Для ручного режима — !подсечь во время поклёвки. Не закрывай окно оверлея во время стрима.');});
+helpButton?.addEventListener('click',()=>{window.alert('OBS → Источники → + → Браузер. Скопируй URL кнопкой в разделе «Рыбалка» и вставь в поле URL. Размер 960×540. Оставь менеджер запущенным. !рыбалка покажет сцену, !топрыбаки покажет топ на 12 секунд.');});
 
 const leaderboard=document.getElementById('fishingLeaderboard');
 function renderFishingStats(stats){
@@ -160,3 +160,10 @@ widgetLockButton?.addEventListener('click',()=>widgetAction(fishingWidgetState.l
 resetWidget?.addEventListener('click',()=>widgetAction('reset'));
 window.cgamer?.onFishingWidget?.(renderWidgetState);
 window.cgamer?.fishingWidgetGet?.().then(r=>renderWidgetState(r?.state)).catch(()=>{});
+
+const obsCopy=document.getElementById('copyFishingObs');
+const obsStatus=document.getElementById('fishingObsStatus');
+window.cgamer?.fishingObsGet?.().then(s=>{if(obsStatus)obsStatus.textContent=s.ready?s.url:s.message;if(obsCopy)obsCopy.disabled=!s.ready;}).catch(()=>{});
+obsCopy?.addEventListener('click',async()=>{
+ try{const r=await window.cgamer?.fishingObsCopy?.();if(obsStatus)obsStatus.textContent=r?.ok?'URL скопирован. Вставь его в источник «Браузер» в OBS.':r?.message||'Не удалось скопировать URL.';}catch{if(obsStatus)obsStatus.textContent='Не удалось скопировать URL.';}
+});

@@ -1,0 +1,56 @@
+'use strict';
+const http=require('node:http');
+const fs=require('node:fs');
+const path=require('node:path');
+const FILES=Object.freeze({
+ '/overlay':['obs.html','text/html; charset=utf-8'],
+ '/overlay/':['obs.html','text/html; charset=utf-8'],
+ '/assets/overlay.css':['overlay.css','text/css; charset=utf-8'],
+ '/assets/scene-3d.js':['scene-3d.js','text/javascript; charset=utf-8'],
+ '/assets/scene-art.js':['scene-art.js','text/javascript; charset=utf-8'],
+ '/assets/obs-display.js':['obs-display.js','text/javascript; charset=utf-8']
+});
+function createObsServer({directory,port=17843}={}){
+ const clients=new Set();
+ let state={scene:{active:false,count:0,phase:'waiting',weather:'sunny'},sceneUntil:0,top:[],topUntil:0,catch:null,catchUntil:0};
+ let status={ready:false,url:'http://127.0.0.1:'+port+'/overlay',message:'Запуск'};
+ function send(res,event,value){res.write('event: '+event+'\ndata: '+JSON.stringify(value)+'\n\n');}
+ function broadcast(event,value){for(const res of clients){try{send(res,event,value);}catch{clients.delete(res);}}}
+ const server=http.createServer((req,res)=>{
+  const route=String(req.url||'').split('?')[0];
+  if(req.method!=='GET'){res.writeHead(405);res.end();return;}
+  if(route==='/overlay/events'){
+   res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache','Connection':'keep-alive'});
+   send(res,'snapshot',state);clients.add(res);req.on('close',()=>clients.delete(res));return;
+  }
+  const file=FILES[route];
+  if(!file){res.writeHead(404);res.end();return;}
+  fs.readFile(path.join(directory,file[0]),(err,data)=>{
+   if(err){res.writeHead(503);res.end('Overlay unavailable');return;}
+   res.writeHead(200,{'Content-Type':file[1],'Cache-Control':'no-cache'});res.end(data);
+  });
+ });
+ server.on('error',()=>{status={...status,ready:false,message:'Не удалось запустить OBS-источник. Проверь, свободен ли порт '+port+'.'};});
+ function start(){server.listen(port,'127.0.0.1',()=>{const actual=server.address().port;status={ready:true,url:'http://127.0.0.1:'+actual+'/overlay',message:'Готово'};});server.unref();}
+ function scene(value={}){
+  const phase=['waiting','casting','bite'].includes(value.phase)?value.phase:'waiting';
+  const weather=['sunny','cloudy','rain','night'].includes(value.weather)?value.weather:'sunny';
+  const count=Math.max(0,Math.min(500,Math.floor(Number(value.count)||0)));
+  const wasActive=state.scene.active||state.scene.count>0;
+  state.scene={active:value.active===true,count,phase,weather};
+  state.sceneUntil=state.scene.active||count>0?0:wasActive?Date.now()+8000:state.sceneUntil;
+  broadcast('scene',{...state.scene,until:state.sceneUntil});
+ }
+ function top(rows){
+  state.top=(Array.isArray(rows)?rows:[]).slice(0,5).map(p=>({username:String(p.username||'Рыбак').slice(0,24),platform:String(p.platform||'').slice(0,12),points:Number(p.points)||0,catches:Number(p.catches)||0}));
+  state.topUntil=Date.now()+12000;broadcast('top',{rows:state.top,until:state.topUntil});
+ }
+ function caught(value={}){
+  state.catch={username:String(value.username||'Рыбак').slice(0,24),displayName:String(value.displayName||value.fishName||'Рыба').slice(0,32),rarity:String(value.rarity||'').slice(0,16),points:Number(value.points)||0};
+  state.catchUntil=Date.now()+6500;broadcast('catch',{value:state.catch,until:state.catchUntil});
+ }
+ function reset(){state.scene={active:false,count:0,phase:'waiting',weather:'sunny'};state.sceneUntil=Date.now();broadcast('scene',{...state.scene,until:state.sceneUntil});}
+ function close(){for(const res of clients)res.end();clients.clear();server.close();}
+ return {start,close,scene,top,caught,reset,status:()=>({...status})};
+}
+module.exports={createObsServer};

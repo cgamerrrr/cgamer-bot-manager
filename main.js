@@ -23,6 +23,7 @@ const { createDiagnosticGitHub } = require('./diagnostic-github');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { createFishingStore } = require('./fishing-store');
 const { createFishingQueueStore } = require('./fishing-queue-store');
+const { createObsServer } = require('./fishing-game/obs-server');
 const { normalizeFishingSettings, isFishingReward, isFishingJoinCommand } = require('./fishing-settings');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
@@ -98,6 +99,8 @@ const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
 const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
+const fishingObs=createObsServer({directory:path.join(__dirname,'fishing-game')});
+const fishingChatRoutes=new Map();
 const fishingQueueStore=createFishingQueueStore({file:path.join(dataDir,'fishing-queue.json')});
 fishingQueueSnapshot=fishingQueueStore.load();
 let fishingQueueWriteWarned=false;
@@ -143,6 +146,16 @@ function publishChat(platform,row){
  if(platform==='twitch'&&entry.username){try{const file=path.join(dataDir,'viewer-analytics.json');recordViewerMessage(file,entry.username);if(!viewerAnalyticsTimer){viewerAnalyticsTimer=setTimeout(()=>{viewerAnalyticsTimer=null;try{emitManagerEvent('viewer.analytics.updated',readViewerActivity(file));}catch{log('warn','Не удалось обновить аналитику активности зрителей.');}},2000);viewerAnalyticsTimer.unref?.();}}catch{log('warn','Не удалось сохранить аналитику активности зрителей.');}}
  const safe=unifiedChat.add({...entry,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)});if(!safe)return;
  chatId=safe.id;chatBuffer=unifiedChat.list();
+ const command=safe.text.trim().split(/\s+/,1)[0].toLocaleLowerCase('ru-RU');
+ if(fishingSettings.enableChatCommands&&['!топрыбаки','!fishtop'].includes(command)){
+  const rows=fishingStore.getStats().leaderboard;fishingObs.top(rows);
+  if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-top-show',rows);
+ }
+ if(fishingSettings.enableChatCommands&&isFishingJoinCommand(safe.text,fishingSettings)){
+  const key=platform+':'+safe.username.slice(0,24).toLocaleLowerCase('ru-RU');
+  fishingChatRoutes.set(key,typeof row?.connectionId==='string'?row.connectionId:platform+':primary');
+  if(fishingChatRoutes.size>1000)fishingChatRoutes.delete(fishingChatRoutes.keys().next().value);
+ }
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
  deliverFishingChat(safe);
  emitManagerEvent('chat.message',safe);
@@ -152,7 +165,7 @@ function deliverFishingChat(entry){
  if(!fishingWindow||fishingWindow.isDestroyed()){
   if(!join)return;
   pendingFishingChats.push(entry);pendingFishingChats=pendingFishingChats.slice(-100);
-  openFishingOverlay();return;
+  openFishingOverlay({background:true});return;
  }
  if(fishingWindow.webContents.isLoading()){
   pendingFishingChats.push(entry);pendingFishingChats=pendingFishingChats.slice(-100);return;
@@ -484,18 +497,20 @@ function createWindow() {
   win.once('ready-to-show', () => { if (!settings.startMinimized && !process.argv.includes('--start-minimized')) win.show(); });
   win.on('close', e => { if (!quitting && settings.closeToTray) { e.preventDefault(); win.hide(); } else if(!quitting){e.preventDefault();app.quit();} });
 }
-function openFishingOverlay(){
- if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.show();fishingWindow.focus();return {ok:true};}
- fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,frame:false,title:'CGamer Fishing Overlay',transparent:true,backgroundColor:'#00000000',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+function openFishingOverlay({background=false}={}){
+ if(fishingWindow&&!fishingWindow.isDestroyed()){if(!background){fishingWindow.show();fishingWindow.focus();}return {ok:true};}
+ fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,frame:false,title:'CGamer Fishing Overlay',transparent:true,backgroundColor:'#00000000',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
  fishingWindow.setMenu(null);
  if(widgetState.enabled)applyWidget();
  const scheduleWidgetSave=()=>{if(!widgetState.enabled||!fishingWindow||fishingWindow.isDestroyed())return;widgetState.bounds=fishingWindow.getBounds();clearTimeout(widgetSaveTimer);widgetSaveTimer=setTimeout(saveWidget,350);};
  fishingWindow.on('move',scheduleWidgetSave);fishingWindow.on('resize',scheduleWidgetSave);
- fishingWindow.loadFile(path.join(__dirname,'fishing-game','overlay.html'));
- fishingWindow.webContents.on('did-finish-load',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.webContents.send('fishing-widget-updated',widgetSnapshot());fishingWindow.webContents.send('fishing-stats-updated',fishingStore.getStats());fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);fishingWindow.webContents.send('fishing-queue-restore',fishingQueueSnapshot);const chats=pendingFishingChats;pendingFishingChats=[];for(const chat of chats)fishingWindow.webContents.send('fishing-chat',chat);}const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
+ fishingWindow.loadFile(path.join(__dirname,'fishing-game','overlay.html'),{query:{controller:'1'}});
+ fishingWindow.webContents.on('did-finish-load',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.webContents.send('fishing-display',fishingWindow.isVisible());fishingWindow.webContents.send('fishing-widget-updated',widgetSnapshot());fishingWindow.webContents.send('fishing-stats-updated',fishingStore.getStats());fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);fishingWindow.webContents.send('fishing-queue-restore',fishingQueueSnapshot);const chats=pendingFishingChats;pendingFishingChats=[];for(const chat of chats)fishingWindow.webContents.send('fishing-chat',chat);}const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
  fishingWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
- fishingWindow.once('ready-to-show',()=>fishingWindow?.show());
- fishingWindow.on('closed',()=>{fishingWindow=null;});
+ fishingWindow.on('show',()=>fishingWindow?.webContents.send('fishing-display',true));
+ fishingWindow.on('hide',()=>fishingWindow?.webContents.send('fishing-display',false));
+ fishingWindow.once('ready-to-show',()=>{if(!background)fishingWindow?.show();});
+ fishingWindow.on('closed',()=>{fishingWindow=null;fishingObs.reset();});
  return {ok:true};
 }
 function dispatchFishingEvent(event){
@@ -507,7 +522,7 @@ function dispatchFishingEvent(event){
  else if(['twitch.subscription.gift','twitch.subscription.gift-bomb'].includes(event?.type)&&fishingSettings.enableGiftSubscriptions)username=payload.recipient||payload.username;
  if(!username)return;
  const fishingEvent={...event,payload:{...payload,username:String(username).slice(0,24)}};
- if(!fishingWindow||fishingWindow.isDestroyed()){pendingFishingEvents.push(fishingEvent);pendingFishingEvents=pendingFishingEvents.slice(-20);openFishingOverlay();return;}
+ if(!fishingWindow||fishingWindow.isDestroyed()){pendingFishingEvents.push(fishingEvent);pendingFishingEvents=pendingFishingEvents.slice(-20);openFishingOverlay({background:true});return;}
  if(fishingWindow.webContents.isLoading()){pendingFishingEvents.push(fishingEvent);pendingFishingEvents=pendingFishingEvents.slice(-20);return;}
  fishingWindow.webContents.send('fishing-event',fishingEvent);
 }
@@ -555,6 +570,11 @@ function safeHandle(channel,handler){
  ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
 }
 safeHandle('fishing-overlay-open',()=>openFishingOverlay());
+safeHandle('fishing-obs-get',()=>fishingObs.status());
+safeHandle('fishing-obs-copy',()=>{const status=fishingObs.status();if(!status.ready)return {ok:false,message:status.message};clipboard.writeText(status.url);return {ok:true};});
+ipcMain.on('fishing-scene-state',(event,value)=>{
+ if(fishingWindow&&!fishingWindow.isDestroyed()&&event.sender===fishingWindow.webContents&&value&&typeof value==='object')fishingObs.scene(value);
+});
 safeHandle('fishing-widget-get',()=>({ok:true,state:widgetSnapshot()}));
 safeHandle('fishing-widget-action',(_event,action)=>{
  if(!['enable','disable','lock','unlock','reset','close'].includes(action))return {ok:false};
@@ -573,7 +593,22 @@ safeHandle('fishing-widget-resize',(_event,size)=>{
 safeHandle('fishing-queue-action',(_event,action)=>{const valid=['skip-current','clear-queue','pause-queue','resume-queue'].includes(action)||(action&&typeof action==='object'&&action.type==='remove'&&typeof action.id==='string'&&/^fish-\d{1,12}$/.test(action.id));if(!valid)return {ok:false,message:'Неизвестная команда очереди.'};if(!fishingWindow||fishingWindow.isDestroyed())return {ok:false,message:'Игровой оверлей не открыт.'};fishingWindow.webContents.send('fishing-queue-action',action);return {ok:true};});
 ipcMain.on('fishing-queue-update',(event,queue)=>{if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents)return;if(!Array.isArray(queue))return;const saved=fishingQueueStore.save(queue);fishingQueueSnapshot=saved.queue;if(!saved.ok&&!fishingQueueWriteWarned){fishingQueueWriteWarned=true;log('warn','Не удалось сохранить очередь рыбалки. Текущая очередь останется доступна до закрытия приложения.');}else if(saved.ok)fishingQueueWriteWarned=false;if(win&&!win.isDestroyed())win.webContents.send('fishing-queue-updated',fishingQueueSnapshot);});
 safeHandle('fishing-demo-cast',async(_event,name)=>{openFishingOverlay();const label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);await new Promise(resolve=>setTimeout(resolve,900));if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-demo-cast',label);return {ok:true};});
-safeHandle('fishing-catch-record',(_event,payload)=>{const result=fishingStore.recordCatch(payload||{});if(result.ok&&!result.duplicate){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-stats-updated',result.stats);if(win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);if(bot?.connected)bot.send({type:'fishing-stats-updated',stats:result.stats},()=>{});}return result;});
+safeHandle('fishing-catch-record',(_event,payload)=>{
+ const result=fishingStore.recordCatch(payload||{});
+ if(result.ok&&!result.duplicate){
+  fishingObs.caught(result.catch);
+  if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-stats-updated',result.stats);
+  if(win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);
+  if(bot?.connected)bot.send({type:'fishing-stats-updated',stats:result.stats},()=>{});
+  const c=result.catch,key=c.platform+':'+c.username.toLocaleLowerCase('ru-RU');
+  const route=fishingChatRoutes.get(key)||(c.platform==='twitch'&&c.username!=='Тестовый зритель'?'twitch:primary':'');
+  if(route&&platformRuntime){
+   const message='🎣 @'+c.username+' поймал '+c.displayName+'! '+c.rarity+' · +'+c.points+' оч.';
+   Promise.resolve(platformRuntime.send(route,message)).catch(()=>{});
+  }
+ }
+ return result;
+});
 safeHandle('fishing-stats-get',()=>({ok:true,stats:fishingStore.getStats()}));
 safeHandle('fishing-settings-get',()=>({ok:true,settings:{...fishingSettings}}));
 safeHandle('fishing-settings-save',(_event,input)=>{const next=normalizeFishingSettings(input);atomicJson(fishingSettingsPath,next);fishingSettings=next;fishingStore.setFishCatalog(fishingSettings.fishCatalog);if(win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',fishingStore.getStats());if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);return {ok:true,settings:{...fishingSettings}};});
@@ -1100,6 +1135,7 @@ const primary=app.requestSingleInstanceLock();
 if(!primary)app.quit();
 else {app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.show();win.focus();}});
 app.whenReady().then(() => {
+  fishingObs.start();
   loadSettings();
   channelCredentials=createChannelCredentials({file:path.join(dataDir,'channel-credentials.json'),safeStorage,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
   platformAccounts=createPlatformAccounts({axios,safeStorage,file:path.join(dataDir,'platform-accounts.json'),onChat:publishIncomingChat,onChange:publishPlatforms,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
@@ -1253,4 +1289,5 @@ app.on('before-quit', e => {
  catch{try{bot?.kill();}catch{}botShutdown=Promise.resolve();}
  Promise.allSettled([...shutdownTasks,botShutdown]).then(finishShutdown,finishShutdown);
 });}
+app.on('will-quit',()=>fishingObs.close());
 app.on('window-all-closed', () => {});

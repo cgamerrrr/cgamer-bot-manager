@@ -91,3 +91,8 @@ html.widget-mode .widget-resize{display:block}
  html.widget-mode .hud .queue{display:none}
  html.widget-mode .hud-foot{margin-top:5px}
 }
+
+/* Rounded desktop overlay and command-triggered leaderboard. */
+.scene{border-radius:22px;clip-path:inset(0 round 22px)}
+.leaderboard-panel{display:none}
+.leaderboard-panel.top-visible{display:block}
