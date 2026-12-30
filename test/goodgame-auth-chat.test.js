@@ -141,14 +141,17 @@ test('GoodGame authenticated channel instances keep credentials and disconnects 
  second.manager.stop();
 });
 
-test('GoodGame ignores success_join before OAuth authentication is complete',()=>{
+test('GoodGame ignores a late duplicate success_auth after authentication has advanced',()=>{
  const {manager,sent,handlers}=harness();
  assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
  const ws=handlers.socket;ws.readyState=1;ws.emit('open');
- ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
- assert.equal(manager.snapshot().status,'authenticating');
- assert.equal(manager.snapshot().authenticated,false);
- assert.equal(sent.some(frame=>frame.type==='join'),false);
- assert.equal(manager.send('must not send').ok,false);
+ ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'12345'}})});
+ assert.equal(manager.snapshot().status,'joining');
+ assert.equal(manager.snapshot().authenticated,true);
+ const joinCount=sent.filter(frame=>frame.type==='join').length;
+ ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'99999'}})});
+ assert.equal(manager.snapshot().status,'joining');
+ assert.equal(manager.snapshot().authenticated,true);
+ assert.equal(sent.filter(frame=>frame.type==='join').length,joinCount);
  manager.stop();
 });
