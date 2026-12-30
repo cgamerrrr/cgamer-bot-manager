@@ -52,7 +52,8 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
     try {
       const raw = readJson(file, 512 * 1024);
       if (!raw || raw.version !== 1 || !raw.accounts ||
-          typeof raw.accounts !== 'object' || Array.isArray(raw.accounts)) {
+          typeof raw.accounts !== 'object' || Array.isArray(raw.accounts) ||
+          Object.keys(raw.accounts).length > MAX_ACCOUNTS) {
         throw new Error('Unsupported credential file format.');
       }
       for (const [connectionId, row] of Object.entries(raw.accounts).slice(0, MAX_ACCOUNTS)) {
