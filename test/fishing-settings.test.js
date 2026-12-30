@@ -55,3 +55,11 @@ test('rejects prototype-sensitive IDs in custom fish catalog',()=>{
  assert.deepEqual(settings.customFish.map(fish=>fish.id),['safe_fish']);
  assert.equal(Object.hasOwn(settings.fishCatalog,'__proto__'),false);
 });
+
+test('game mode and custom catch artwork are normalized',()=>{
+ const image='data:image/png;base64,iVBORw0KGgo=';
+ const settings=normalizeFishingSettings({autoCatch:false,weatherMode:'rain',customFish:[{id:'test',displayName:'Тест',image}]});
+ assert.equal(settings.autoCatch,false);assert.equal(settings.weatherMode,'rain');assert.equal(settings.customFish[0].image,image);
+ assert.equal(normalizeFishingSettings({weatherMode:'unknown'}).weatherMode,'auto');
+ assert.equal(normalizeFishingSettings({customFish:[{id:'test',displayName:'Тест',image:'invalid'}]}).customFish[0].image,undefined);
+});

@@ -43,7 +43,7 @@ test('fishing redemption matching recognizes channel reward names',()=>{
 test('fishing settings are normalized and bounded',()=>{
  const {normalizeFishingSettings}=require('../fishing-settings');
  assert.deepEqual(normalizeFishingSettings({bitsMinimum:0,cooldownSeconds:99999,command:'bad command',queueLimit:900}),{
-  enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыба',queueLimit:500,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
+  autoCatch:true,weatherMode:'auto',enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,bitsMinimum:1,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:3600,command:'!рыба',queueLimit:500,castDurationMs:2600,biteDurationMs:1600,fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
   fishCatalog:require('../fishing-settings').DEFAULTS.fishCatalog,
   customFish:[]
  });

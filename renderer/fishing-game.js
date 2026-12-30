@@ -4,7 +4,7 @@ const demoButton=document.getElementById('fishingDemoCast');
 const helpButton=document.getElementById('fishingOverlayHelp');
 fishingButton?.addEventListener('click',async()=>{fishingButton.disabled=true;try{const result=await window.cgamer?.openFishingOverlay?.();if(result?.ok){fishingButton.textContent='Оверлей открыт ✓';setTimeout(()=>{fishingButton.textContent='Открыть игровой оверлей ↗'},2200)}else{fishingButton.textContent='Не удалось открыть';}}catch{fishingButton.textContent='Ошибка открытия';}finally{fishingButton.disabled=false;}});
 demoButton?.addEventListener('click',async()=>{demoButton.disabled=true;demoButton.textContent='Запускаем заброс…';try{await window.cgamer?.fishingDemoCast?.('Тестовый зритель');}finally{demoButton.disabled=false;demoButton.textContent='🎣 Тестовый заброс';}});
-helpButton?.addEventListener('click',()=>{window.alert('В OBS добавь источник «Захват окна» и выбери окно CGamer Fishing Overlay. Для участия зрители пишут в подключённый чат: !рыба, !fish или !cast. Для подсечки во время поклёвки — !подсечь. Не закрывай окно оверлея во время стрима.');});
+helpButton?.addEventListener('click',()=>{window.alert('В OBS добавь источник «Захват окна» и выбери окно CGamer Fishing Overlay. Для участия зрители пишут в подключённый чат: !рыба, !fish или !cast. По умолчанию подсечка автоматическая. Для ручного режима — !подсечь во время поклёвки. Не закрывай окно оверлея во время стрима.');});
 
 const leaderboard=document.getElementById('fishingLeaderboard');
 function renderFishingStats(stats){
@@ -53,12 +53,27 @@ function customFishRow(fish={},index=0){
   else{input=document.createElement('input');input.type=type;input.value=value;if(name==='id')input.maxLength=24;if(name==='displayName')input.maxLength=32;if(name==='emoji')input.maxLength=16;if(name==='points'){input.min=0;input.max=10000;}if(name==='weight'){input.min=0;input.max=1000;}}
   input.name='customFish_'+index+'_'+name;input.dataset.field=name;input.required=true;wrap.append(input);row.append(wrap);
  }
+ row.fishingImage=fish.image||'';
+ const imageControls=document.createElement('div');imageControls.className='fishing-image-controls';
+ const preview=document.createElement('img');preview.alt='Предпросмотр рыбы';preview.className='fishing-image-preview';
+ const choose=document.createElement('button');choose.type='button';choose.className='btn secondary';choose.textContent='Выбрать изображение';
+ const clear=document.createElement('button');clear.type='button';clear.className='btn secondary';clear.textContent='Убрать изображение';
+ const file=document.createElement('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.hidden=true;
+ const refresh=()=>{preview.hidden=!row.fishingImage;clear.hidden=!row.fishingImage;if(row.fishingImage)preview.src=row.fishingImage;else preview.removeAttribute('src');};
+ choose.addEventListener('click',()=>file.click());
+ clear.addEventListener('click',()=>{row.fishingImage='';refresh();});
+ file.addEventListener('change',()=>{
+  const selected=file.files?.[0];if(!selected)return;
+  if(!['image/png','image/jpeg','image/webp'].includes(selected.type)||selected.size>256*1024){window.alert('Выбери PNG, JPEG или WebP размером до 256 КБ.');file.value='';return;}
+  const reader=new FileReader();reader.onload=()=>{row.fishingImage=String(reader.result||'');refresh();file.value='';};reader.readAsDataURL(selected);
+ });
+ imageControls.append(preview,choose,clear,file);row.append(imageControls);refresh();
  row.querySelector('[data-field="displayName"]').addEventListener('input',event=>{title.textContent=event.target.value||'Новая рыба';});
  return row;
 }
 function updateCustomFishCount(){const count=customFishList?.querySelectorAll('[data-custom-fish]').length||0;if(customFishCount)customFishCount.textContent=count+' / 50';const add=document.getElementById('addCustomFish');if(add)add.disabled=count>=50;}
 function renderCustomFishEditor(items){if(!customFishList)return;customFishList.replaceChildren();items.slice(0,50).forEach((fish,index)=>customFishList.append(customFishRow(fish,index)));updateCustomFishCount();}
-function collectCustomFish(){return Array.from(customFishList?.querySelectorAll('[data-custom-fish]')||[]).map(row=>{const value={};row.querySelectorAll('[data-field]').forEach(input=>{value[input.dataset.field]=input.type==='number'?Number(input.value):input.value.trim();});return value;});}
+function collectCustomFish(){return Array.from(customFishList?.querySelectorAll('[data-custom-fish]')||[]).map(row=>{const value={};row.querySelectorAll('[data-field]').forEach(input=>{value[input.dataset.field]=input.type==='number'?Number(input.value):input.value.trim();});if(row.fishingImage)value.image=row.fishingImage;return value;});}
 document.getElementById('addCustomFish')?.addEventListener('click',()=>{const count=customFishList?.querySelectorAll('[data-custom-fish]').length||0;if(count>=50)return;customFishList.append(customFishRow({id:'fish_'+(Date.now().toString(36)),displayName:'Новая рыба',emoji:'🐟',rarity:'Обычная',points:1,weight:10},count));updateCustomFishCount();});
 
 const fishingSettingsForm=document.getElementById('fishingSettingsForm');
@@ -69,7 +84,8 @@ function showFishingSettings(value){
   const field=fishingSettingsForm.elements.namedItem(key);
   if(field)field.value=value[key];
  }
- for(const key of ['enableChatCommands','enableChannelPoints','enableBits','enableSubscriptions','enableGiftSubscriptions']){const field=fishingSettingsForm.elements.namedItem(key);if(field)field.checked=value[key]!==false;}
+ for(const key of ['autoCatch','enableChatCommands','enableChannelPoints','enableBits','enableSubscriptions','enableGiftSubscriptions']){const field=fishingSettingsForm.elements.namedItem(key);if(field)field.checked=value[key]!==false;}
+ const weatherField=fishingSettingsForm.elements.namedItem('weatherMode');if(weatherField)weatherField.value=value.weatherMode||'auto';
  const catalog=value.fishCatalog||{};
  renderCustomFishEditor(Array.isArray(value.customFish)?value.customFish:[]);
  for(const [id,fields] of Object.entries({perch:['Окунь','Окунь'],crucian:['Карась','Карась'],pike:['Щука','Щука'],golden:['Золотой карп','Золотой карп'],moon:['Лунная рыба','Лунная рыба']})){
@@ -105,7 +121,7 @@ fishingSettingsForm?.addEventListener('submit',async event=>{
  save.disabled=true;
  try{
   const result=await window.cgamer?.fishingSettingsSave?.({
-   enableChatCommands:values.enableChatCommands==='on',enableChannelPoints:values.enableChannelPoints==='on',enableBits:values.enableBits==='on',enableSubscriptions:values.enableSubscriptions==='on',enableGiftSubscriptions:values.enableGiftSubscriptions==='on',bitsMinimum:Number(values.bitsMinimum),rewardKeywords:values.rewardKeywords,
+   autoCatch:values.autoCatch==='on',weatherMode:values.weatherMode||'auto',enableChatCommands:values.enableChatCommands==='on',enableChannelPoints:values.enableChannelPoints==='on',enableBits:values.enableBits==='on',enableSubscriptions:values.enableSubscriptions==='on',enableGiftSubscriptions:values.enableGiftSubscriptions==='on',bitsMinimum:Number(values.bitsMinimum),rewardKeywords:values.rewardKeywords,
    cooldownSeconds:Number(values.cooldownSeconds),command:values.command,queueLimit:Number(values.queueLimit),castDurationMs:Number(values.castDurationMs),biteDurationMs:Number(values.biteDurationMs),fishWeights:{'Окунь':Number(values.fishWeightPerch),'Карась':Number(values.fishWeightCrucian),'Щука':Number(values.fishWeightPike),'Золотой карп':Number(values.fishWeightGolden),'Лунная рыба':Number(values.fishWeightMoon)},fishCatalog:Object.fromEntries(Object.entries({perch:'Окунь',crucian:'Карась',pike:'Щука',golden:'Золотой карп',moon:'Лунная рыба'}).map(([key,id])=>[id,{displayName:values['fishName'+key[0].toUpperCase()+key.slice(1)],emoji:values['fishEmoji'+key[0].toUpperCase()+key.slice(1)],rarity:values['fishRarity'+key[0].toUpperCase()+key.slice(1)],points:Number(values['fishPoints'+key[0].toUpperCase()+key.slice(1)])}])),customFish
   });
   if(result?.ok){showFishingSettings(result.settings);fishingSaveStatus.textContent='Настройки сохранены и применены к оверлею.';}
@@ -117,7 +133,9 @@ window.cgamer?.onFishingSettings?.(showFishingSettings);
 
 const queueSkipButton=document.getElementById('fishingQueueSkip');
 const queueClearButton=document.getElementById('fishingQueueClear');
-async function sendFishingQueueAction(action,button){if(!button)return;button.disabled=true;try{const result=await window.cgamer?.fishingQueueAction?.(action);if(!result?.ok){const status=document.getElementById('fishingQueueStatus');if(status)status.textContent=result?.message||'Открой игровой оверлей для управления очередью.';}else{const status=document.getElementById('fishingQueueStatus');if(status)status.textContent=action==='skip-current'?'Команда пропуска отправлена.':action==='clear-queue'?'Команда очистки отправлена.':'Команда удаления отправлена.';}}catch{const status=document.getElementById('fishingQueueStatus');if(status)status.textContent='Не удалось отправить команду оверлею.';}finally{button.disabled=false;}}
+async function sendFishingQueueAction(action,button){if(!button)return;button.disabled=true;try{const result=await window.cgamer?.fishingQueueAction?.(action);if(!result?.ok){const status=document.getElementById('fishingQueueStatus');if(status)status.textContent=result?.message||'Открой игровой оверлей для управления очередью.';}else{const status=document.getElementById('fishingQueueStatus');if(status)status.textContent=action==='pause-queue'?'Пауза очереди запрошена.':action==='resume-queue'?'Продолжение очереди запрошено.':action==='skip-current'?'Команда пропуска отправлена.':action==='clear-queue'?'Команда очистки отправлена.':'Команда удаления отправлена.';}}catch{const status=document.getElementById('fishingQueueStatus');if(status)status.textContent='Не удалось отправить команду оверлею.';}finally{button.disabled=false;}}
+document.getElementById('fishingQueuePause')?.addEventListener('click',event=>sendFishingQueueAction('pause-queue',event.currentTarget));
+document.getElementById('fishingQueueResume')?.addEventListener('click',event=>sendFishingQueueAction('resume-queue',event.currentTarget));
 queueSkipButton?.addEventListener('click',()=>sendFishingQueueAction('skip-current',queueSkipButton));
 queueClearButton?.addEventListener('click',()=>sendFishingQueueAction('clear-queue',queueClearButton));
 

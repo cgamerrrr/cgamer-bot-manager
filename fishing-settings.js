@@ -1,7 +1,7 @@
 'use strict';
 
 const DEFAULTS = Object.freeze({
-  bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыба',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,
+  autoCatch:true,weatherMode:'auto',bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыба',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,
   fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
   fishCatalog:{
     'Окунь':{displayName:'Окунь',emoji:'🐟',rarity:'Обычная',points:1},
@@ -14,6 +14,12 @@ const DEFAULTS = Object.freeze({
 const RARITIES=['Обычная','Редкая','Эпическая','Легендарная'];
 const clamp=(value,fallback,min,max)=>{const n=Number(value);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.round(n))):fallback;};
 function cleanText(value,max,fallback=''){return String(value??fallback).replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,max)||fallback;}
+function imageData(value){
+ const data=String(value||'');
+ const [header,payload,...extra]=data.split(',');
+ const valid=['data:image/png;base64','data:image/jpeg;base64','data:image/webp;base64'].includes(header.toLowerCase())&&/^[A-Za-z0-9+/]+={0,2}$/.test(payload||'')&&!extra.length;
+ return data.length<=350000&&valid?data:'';
+}
 function normalizeFishingSettings(input={}){
  const source=input&&typeof input==='object'&&!Array.isArray(input)?input:{};
  const keywords=String(source.rewardKeywords??DEFAULTS.rewardKeywords).split(',').map(v=>v.trim().slice(0,40)).filter(Boolean).slice(0,12);
@@ -33,7 +39,7 @@ function normalizeFishingSettings(input={}){
   if(!id||Object.hasOwn(fishCatalog,id)||Object.keys(fishCatalog).length>=55)continue;
   const displayName=cleanText(raw.displayName,32);
   if(!displayName)continue;
-  fishCatalog[id]={displayName,emoji:Array.from(cleanText(raw.emoji,16,'🐟')).slice(0,4).join(''),rarity:RARITIES.includes(raw.rarity)?raw.rarity:'Обычная',points:clamp(raw.points,1,0,10000)};
+  fishCatalog[id]={displayName,emoji:Array.from(cleanText(raw.emoji,16,'🐟')).slice(0,4).join(''),rarity:RARITIES.includes(raw.rarity)?raw.rarity:'Обычная',points:clamp(raw.points,1,0,10000),...(imageData(raw.image)?{image:imageData(raw.image)}:{})};
  }
  const fishWeights={};
  for(const [id,item] of Object.entries(fishCatalog)){
@@ -42,7 +48,7 @@ function normalizeFishingSettings(input={}){
   fishWeights[id]=clamp(source.fishWeights?.[id],fallback,0,1000);
  }
  if(Object.values(fishWeights).every(v=>v===0))Object.assign(fishWeights,DEFAULTS.fishWeights);
- return {enableChatCommands:source.enableChatCommands!==false,enableChannelPoints:source.enableChannelPoints!==false,enableBits:source.enableBits!==false,enableSubscriptions:source.enableSubscriptions!==false,enableGiftSubscriptions:source.enableGiftSubscriptions!==false,bitsMinimum:clamp(source.bitsMinimum,100,1,100000),rewardKeywords:keywords.length?keywords.join(', '):DEFAULTS.rewardKeywords,cooldownSeconds:clamp(source.cooldownSeconds,30,0,3600),command:/^![a-zа-яё0-9_]{1,24}$/i.test(command)?command:DEFAULTS.command,queueLimit:clamp(source.queueLimit,50,1,500),castDurationMs:clamp(source.castDurationMs,2600,500,15000),biteDurationMs:clamp(source.biteDurationMs,1600,300,10000),fishWeights,fishCatalog,customFish:Object.entries(fishCatalog).filter(([id])=>!Object.hasOwn(DEFAULTS.fishCatalog,id)).map(([id,item])=>({id,...item,weight:fishWeights[id]}))};
+ return {autoCatch:source.autoCatch!==false,weatherMode:['auto','sunny','cloudy','rain','night'].includes(source.weatherMode)?source.weatherMode:'auto',enableChatCommands:source.enableChatCommands!==false,enableChannelPoints:source.enableChannelPoints!==false,enableBits:source.enableBits!==false,enableSubscriptions:source.enableSubscriptions!==false,enableGiftSubscriptions:source.enableGiftSubscriptions!==false,bitsMinimum:clamp(source.bitsMinimum,100,1,100000),rewardKeywords:keywords.length?keywords.join(', '):DEFAULTS.rewardKeywords,cooldownSeconds:clamp(source.cooldownSeconds,30,0,3600),command:/^![a-zа-яё0-9_]{1,24}$/i.test(command)?command:DEFAULTS.command,queueLimit:clamp(source.queueLimit,50,1,500),castDurationMs:clamp(source.castDurationMs,2600,500,15000),biteDurationMs:clamp(source.biteDurationMs,1600,300,10000),fishWeights,fishCatalog,customFish:Object.entries(fishCatalog).filter(([id])=>!Object.hasOwn(DEFAULTS.fishCatalog,id)).map(([id,item])=>({id,...item,weight:fishWeights[id]}))};
 }
 function isFishingReward(title,settings){const normalized=normalizeFishingSettings(settings);const value=String(title||'').toLocaleLowerCase('ru-RU');return normalized.rewardKeywords.split(',').some(k=>value.includes(k.toLocaleLowerCase('ru-RU')));}
 module.exports={DEFAULTS,normalizeFishingSettings,isFishingReward};

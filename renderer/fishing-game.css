@@ -131,3 +131,6 @@
 @media(prefers-reduced-motion:reduce){
  #page-fishing .fishing-preview:before,#page-fishing .fishing-preview:after{animation:none}
 }
+.fishing-image-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;grid-column:1/-1}
+.fishing-image-preview{width:48px;height:48px;object-fit:contain;border-radius:8px;background:#16263b}
+.fishing-image-controls [hidden]{display:none!important}

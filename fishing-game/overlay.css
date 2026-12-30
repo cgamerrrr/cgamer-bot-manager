@@ -10,3 +10,23 @@ html.obs-mode .catch-toast{top:48%}
 html.obs-no-hud .hud{display:none!important}
 html.obs-no-branding .title,html.obs-no-branding .watermark{display:none!important}
 html.obs-mode #water{display:none!important}
+/* Weather and bite animation */
+.scene[data-weather="cloudy"] .sky{background:linear-gradient(#26364b,#77929c 85%,#a5b6b2)}
+.scene[data-weather="cloudy"] .sun,.scene[data-weather="rain"] .sun{opacity:0}
+.scene[data-weather="rain"] .sky{background:linear-gradient(#1c3044,#526c7c)}
+.scene[data-weather="night"] .sky{background:linear-gradient(#10152f,#27385b 80%,#5c6585)}
+.scene[data-weather="night"] .sun{width:clamp(42px,6vw,90px);background:radial-gradient(circle,#e9efff 0 48%,#cbdafa66 67%,transparent 73%);filter:drop-shadow(0 0 22px #b7c9ff88)}
+.weather-effects{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:0}
+.scene[data-weather="rain"] .weather-effects{opacity:.42;background-image:repeating-linear-gradient(110deg,transparent 0 28px,#d2ecff66 29px 30px,transparent 31px 55px);background-size:100px 110px;animation:rainfall .7s linear infinite;mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent)}
+@keyframes rainfall{from{background-position:0 0}to{background-position:-35px 110px}}
+.leaping-fish{position:absolute;z-index:7;left:60%;top:57%;width:clamp(55px,9vw,140px);opacity:0;pointer-events:none;filter:drop-shadow(0 6px 5px #102c3d88)}
+.scene.biting .leaping-fish{animation:fish-leap 1s ease-in-out infinite}
+@keyframes fish-leap{0%{opacity:0;transform:translate(20px,30px) rotate(-25deg)}25%{opacity:1}55%{transform:translate(0,-30px) rotate(10deg)}100%{opacity:0;transform:translate(-25px,30px) rotate(30deg)}}
+@media(prefers-reduced-motion:reduce){.scene.biting .leaping-fish,.scene[data-weather="rain"] .weather-effects{animation:none}.scene.biting .leaping-fish{opacity:1}}
+.catch-image{display:block;width:100px;height:75px;object-fit:contain;margin:0 auto 8px}
+.angler{width:clamp(58px,8vw,120px);height:auto;font-size:0;transform:none;left:2%;bottom:24%}
+.angler svg{display:block;width:100%;height:auto}
+.shore-reeds{position:absolute;z-index:6;left:-1%;bottom:10%;width:clamp(70px,13vw,210px);pointer-events:none;filter:drop-shadow(0 3px 3px #183a3b66)}
+html.obs-mode .shore-reeds{display:none}
+.sky:after{content:"";position:absolute;inset:8% 0 12%;opacity:.22;background:radial-gradient(ellipse at 22% 30%,#e1edf0 0 3%,transparent 10%),radial-gradient(ellipse at 69% 15%,#e1edf0 0 4%,transparent 12%),radial-gradient(ellipse at 91% 48%,#e1edf0 0 2%,transparent 8%);pointer-events:none}
+.scene[data-weather="night"] .sky:after{opacity:.08}
