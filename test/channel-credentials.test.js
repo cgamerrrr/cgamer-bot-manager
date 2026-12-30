@@ -219,3 +219,29 @@ test('preserves credential files when an encrypted token cannot be decrypted', t
   assert.ok(recovery);
   assert.equal(fs.readFileSync(path.join(path.dirname(f.file), recovery), 'utf8'), original);
 });
+
+test('preserves credentials when safeStorage availability check throws', t => {
+  const f = fixture(t);
+  const original = JSON.stringify({
+    version: 1,
+    accounts: {
+      'twitch:one': {
+        platform: 'twitch',
+        encryptedToken: Buffer.from('opaque-encrypted-token').toString('base64')
+      }
+    }
+  });
+  fs.writeFileSync(f.file, original);
+  f.safeStorage.isEncryptionAvailable = () => { throw new Error('safeStorage temporarily unavailable'); };
+  const vault = f.create();
+  assert.equal(vault.list().length, 1);
+  assert.equal(vault.getToken('twitch:one'), '');
+  assert.equal(vault.remove('twitch:one').ok, false);
+  assert.equal(vault.save('twitch:two', {
+    platform: 'twitch',
+    token: 'oauth:another123'
+  }).ok, false);
+  assert.equal(fs.readFileSync(f.file, 'utf8'), original);
+  assert.equal(fs.readdirSync(path.dirname(f.file)).some(name =>
+    name.startsWith('channel-credentials.json.recovery-')), false);
+});
