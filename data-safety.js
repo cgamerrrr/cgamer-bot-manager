@@ -79,6 +79,18 @@ function validateFishingSettingsDocument(value){
  return true;
 }
 
+function validateConfigProfilesDocument(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||!Array.isArray(value.profiles)||value.profiles.length>20)return false;
+ if(value.activeId!==undefined&&typeof value.activeId!=='string')return false;
+ return value.profiles.every(profile=>{
+  if(!profile||typeof profile!=='object'||Array.isArray(profile))return false;
+  if(profile.id!==undefined&&typeof profile.id!=='string')return false;
+  if(profile.name!==undefined&&typeof profile.name!=='string')return false;
+  if(profile.settings!==undefined&&(!profile.settings||typeof profile.settings!=='object'||Array.isArray(profile.settings)))return false;
+  if(profile.channels!==undefined&&(!Array.isArray(profile.channels)||profile.channels.length>10||profile.channels.some(channel=>!channel||typeof channel!=='object'||Array.isArray(channel)||(channel.channel!==undefined&&typeof channel.channel!=='string'))))return false;
+  return true;
+ });
+}
 function validateProfiles(data){
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length>100000)throw Error('Неверный файл профилей.');
  for(const [name,row] of Object.entries(data)){
@@ -94,4 +106,4 @@ function validateProfiles(data){
 }
 function exportPreferences(settings){return {format:'cgamer-preferences',schema:1,settings:preferences(settings)};}
 function importPreferences(data){if(data?.format!=='cgamer-preferences'||data.schema!==1||!data.settings||typeof data.settings!=='object'||Array.isArray(data.settings))throw Error('Неподдерживаемый формат настроек.');return preferences(data.settings);}
-module.exports={preferences,redact,readJson,readJsonRecover,preserveCorruptFile,atomicJson,validateProfiles,validateSettingsDocument,validateFishingSettingsDocument,exportPreferences,importPreferences};
+module.exports={preferences,redact,readJson,readJsonRecover,preserveCorruptFile,atomicJson,validateProfiles,validateSettingsDocument,validateFishingSettingsDocument,validateConfigProfilesDocument,exportPreferences,importPreferences};
