@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const { atomicJson, readJson } = require('./data-safety');
 
 const PLATFORMS = new Set(['twitch', 'kick', 'vk', 'youtube', 'goodgame']);
@@ -8,7 +9,7 @@ const MAX_TOKEN = 4096;
 
 function clean(value, max = 120) {
   return typeof value === 'string'
-    ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max)
+    ? value.replace(/[\\x00-\\x1f\\x7f]/g, ' ').trim().slice(0, max)
     : '';
 }
 
@@ -20,7 +21,7 @@ function validConnectionId(value) {
 function validToken(value) {
   return typeof value === 'string' &&
     value.length >= 8 && value.length <= MAX_TOKEN &&
-    /^[\x21-\x7e]+$/.test(value);
+    /^[\\x21-\\x7e]+$/.test(value);
 }
 
 function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {}) {
@@ -30,13 +31,30 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
 
   let records = Object.create(null);
   let closed = false;
+  let writeBlocked = false;
+
+  function preserveRecoveryCopy() {
+    if (!fs.existsSync(file)) return true;
+    const stamp = String(Date.now());
+    let target = file + '.recovery-' + stamp;
+    let suffix = 0;
+    while (fs.existsSync(target)) target = file + '.recovery-' + stamp + '-' + (++suffix);
+    try {
+      fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   function load() {
     records = Object.create(null);
     try {
       const raw = readJson(file, 512 * 1024);
       if (!raw || raw.version !== 1 || !raw.accounts ||
-          typeof raw.accounts !== 'object' || Array.isArray(raw.accounts)) return;
+          typeof raw.accounts !== 'object' || Array.isArray(raw.accounts)) {
+        throw new Error('Unsupported credential file format.');
+      }
       for (const [connectionId, row] of Object.entries(raw.accounts).slice(0, MAX_ACCOUNTS)) {
         if (!validConnectionId(connectionId) || !row || typeof row !== 'object' ||
             !PLATFORMS.has(row.platform) || typeof row.encryptedToken !== 'string' ||
@@ -55,6 +73,7 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
       }
     } catch {
       records = Object.create(null);
+      if (fs.existsSync(file)) writeBlocked = !preserveRecoveryCopy();
     }
   }
 
@@ -81,13 +100,14 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
   }
 
   function persist(next) {
+    if (writeBlocked) throw new Error('Credential recovery copy could not be preserved.');
     atomicJson(file, { version: 1, accounts: next });
     records = next;
   }
 
   function save(connectionId, input = {}) {
     if (closed) return { ok: false, message: 'Хранилище авторизаций закрывается.' };
-    if (!validConnectionId(connectionId) || !PLATFORMS.has(input.platform) ||
+    if (!validConnectionId(connectionId) || !input || !PLATFORMS.has(input.platform) ||
         !validToken(input.token)) {
       return { ok: false, message: 'Проверь платформу, ID подключения и токен.' };
     }
