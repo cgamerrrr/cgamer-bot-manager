@@ -2,7 +2,23 @@
 (() => {
  const root=document.documentElement,scene=document.querySelector('.scene'),top=document.getElementById('obsTop'),list=document.getElementById('obsTopList'),toast=document.getElementById('catchToast');
  const weatherNames={sunny:'☀ ЯСНО',cloudy:'☁ ОБЛАЧНО',rain:'🌧 ДОЖДЬ',night:'🌙 ВЕЧЕР'};
- let sceneTimer,topTimer,catchTimer,sceneVisible=false;
+ const revision=document.currentScript?.src?new URL(document.currentScript.src).searchParams.get('v'):'';
+ let sceneTimer,topTimer,catchTimer,sceneVisible=false,lastCatch=null;
+ function updateHud(s){
+  const queue=document.getElementById('queue'),status=document.getElementById('status');
+  if(!queue||!status)return;
+  document.getElementById('queueCount').textContent=(Number(s.count)||0)+' в очереди';
+  queue.replaceChildren();
+  const rows=Array.isArray(s.queue)?s.queue:[];
+  rows.slice(0,4).forEach((p,i)=>{
+   const row=document.createElement('div'),rank=document.createElement('span'),name=document.createElement('b'),meta=document.createElement('small');
+   row.className='queue-item'+(i===0&&s.active?' active':'');rank.className='number';rank.textContent=String(i+1).padStart(2,'0');
+   name.textContent=p.name||'Рыбак';meta.textContent=String(p.platform||'chat').toUpperCase()+' · '+(i===0&&s.active?'ЛОВИТ…':'ОЖИДАНИЕ');
+   row.append(rank,name,meta);queue.append(row);
+  });
+  if(!rows.length){const empty=document.createElement('span');empty.className='empty';empty.textContent='Ожидаем рыбаков из чата…';queue.append(empty);}
+  status.textContent=s.active&&rows[0]?rows[0].name+(s.phase==='bite'?' — поклёвка!':' забрасывает удочку…'):lastCatch?lastCatch.username+' поймал: '+lastCatch.displayName:'Забрасываем удочку…';
+ }
  function visible(value){
   scene.classList.toggle('live',value);
   if(value!==sceneVisible){sceneVisible=value;root.classList.toggle('scene-suspended',!value);if(value)window.dispatchEvent(new Event('cgamer-scene-resume'));}
@@ -17,6 +33,7 @@
   scene.dataset.phase=s.phase||'waiting';scene.dataset.weather=s.weather||'sunny';
   scene.classList.toggle('biting',s.phase==='bite');
   document.getElementById('weather').textContent=weatherNames[s.weather]||weatherNames.sunny;
+  updateHud(s);
   clearTimeout(sceneTimer);
   if(s.active||s.count>0){visible(true);return;}
   sceneTimer=until(null,s.until||s.sceneUntil,()=>visible(true),()=>visible(false));
@@ -34,12 +51,13 @@
   topTimer=until(topTimer,deadline,()=>top.classList.add('show'),()=>top.classList.remove('show'));
  }
  function showCatch(value,deadline){
-  if(value){toast.replaceChildren();const who=document.createElement('span'),name=document.createElement('strong'),meta=document.createElement('small');who.className='catch-who';who.textContent='🎣 @'+String(value.username||'Рыбак').replace(/^@/,'')+' поймал';
-   name.textContent='🐟 '+value.displayName;meta.textContent=value.rarity+' · +'+value.points+' оч.';toast.append(who,name,meta);}
+  if(value){lastCatch=value;window.CGamerCatchCard.render(toast,value);}
   catchTimer=until(catchTimer,deadline,()=>toast.classList.add('show'),()=>toast.classList.remove('show'));
  }
- const stream=new EventSource('/overlay/events');
+ function count(value){const el=document.getElementById('caughtCount');if(el)el.textContent='УЛОВ: '+(Number(value)||0);}
+ const stream=new EventSource('/overlay/events'+(revision?'?v='+encodeURIComponent(revision):''));
  function listen(name,fn){stream.addEventListener(name,e=>{try{fn(JSON.parse(e.data));}catch{}});}
- listen('snapshot',s=>{updateScene({...s.scene,until:s.sceneUntil});showTop(s.top,s.topUntil,s.topTitle);showCatch(s.catch,s.catchUntil);});
- listen('scene',updateScene);listen('top',s=>showTop(s.rows,s.until,s.title));listen('catch',s=>showCatch(s.value,s.until));
+ listen('reload',()=>{stream.close();window.location.reload();});
+ listen('snapshot',s=>{showCatch(s.catch,s.catchUntil);count(s.catchCount);updateScene({...s.scene,until:s.sceneUntil});showTop(s.top,s.topUntil,s.topTitle);});
+ listen('scene',updateScene);listen('top',s=>showTop(s.rows,s.until,s.title));listen('catch',s=>{showCatch(s.value,s.until);count(s.count);});
 })();

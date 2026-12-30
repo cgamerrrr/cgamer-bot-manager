@@ -9,7 +9,8 @@
 html,body{background:transparent!important}
 .scene{width:100vw;height:100vh;min-height:0;border-radius:24px;overflow:hidden;clip-path:inset(0 round 24px);opacity:0;transition:opacity .3s}
 .scene.live{opacity:1}
-.window-tools,.watermark,.leaderboard-panel,.hud{display:none!important}
+.window-tools,.watermark,.leaderboard-panel{display:none!important}
+.scene .hud{top:auto;bottom:5%;right:4%;width:min(290px,32vw)}
 .scene .title{top:5%;left:4%}
 .scene .weather{top:5%}
 .scene .catch-toast{top:50%}
@@ -30,8 +31,10 @@ html,body{background:transparent!important}
 <div class="weather" id="weather">☀ ЯСНО</div>
 <div class="dock"><div class="dock-post"></div><div class="dock-board"></div><div class="angler">🎣</div><div class="rod-line"></div><div class="bobber"></div></div>
 <div class="catch-toast" id="catchToast"></div>
+<section class="hud"><div class="hud-head"><b>СЕЙЧАС ЛОВИТ</b><span id="queueCount">0 в очереди</span></div><div id="queue" class="queue"><span class="empty">Ожидаем рыбаков из чата…</span></div><div class="hud-foot"><span id="status">Забрасываем удочку…</span><b id="caughtCount">УЛОВ: 0</b></div></section>
 </main>
 <section id="obsTop" aria-live="polite"><h2>🏆 ТОП РЫБАКОВ</h2><ol id="obsTopList"></ol></section>
+<script src="/assets/catch-card.js"></script>
 <script src="/assets/obs-display.js"></script>
 <script src="/assets/scene-3d.js"></script>
 <script src="/assets/scene-art.js"></script>

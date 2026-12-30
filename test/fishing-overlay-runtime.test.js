@@ -14,6 +14,7 @@ function setup(){
  w.cgamer={onFishingSettings:fn=>settings=fn,onFishingQueueAction:fn=>queueAction=fn,onFishingDemoCast:fn=>demo=fn,fishingDemoResult:v=>demoResults.push(v),
   fishingRecordCatch:async data=>{calls.push(data);return {ok:true};},fishingQueueUpdate:()=>{}};
  w.eval(fs.readFileSync(path.join(dir,'game-engine.js'),'utf8'));
+ w.eval(fs.readFileSync(path.join(dir,'catch-card.js'),'utf8'));
  w.eval(fs.readFileSync(path.join(dir,'overlay.js'),'utf8'));
  const cast=name=>w.dispatchEvent(new w.MessageEvent('message',{data:{type:'cgamer-fishing-cast',name}}));
  const run=delay=>{const entry=[...timers].find(([,t])=>t.delay===delay);assert.ok(entry,'missing timer '+delay);timers.delete(entry[0]);return entry[1].fn();};

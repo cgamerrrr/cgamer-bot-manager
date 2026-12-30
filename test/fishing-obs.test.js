@@ -9,6 +9,7 @@ test('OBS catch card names the fisher in the center announcement',()=>{
  const dom=new JSDOM(fs.readFileSync(path.join(dir,'obs.html'),'utf8'),{runScripts:'outside-only',url:'https://example.test/'});
  let stream;
  dom.window.EventSource=class{constructor(){stream=this;this.listeners={};}addEventListener(name,fn){this.listeners[name]=fn;}};
+ dom.window.eval(fs.readFileSync(path.join(dir,'catch-card.js'),'utf8'));
  dom.window.eval(fs.readFileSync(path.join(dir,'obs-display.js'),'utf8'));
  stream.listeners.catch({data:JSON.stringify({value:{username:'Рыбак',displayName:'Щука',rarity:'Редкая',points:3},until:Date.now()+6500})});
  const toast=dom.window.document.getElementById('catchToast');
@@ -24,10 +25,12 @@ test('OBS serves rounded scene and command-triggered timed snapshots',async()=>{
   for(let i=0;i<100&&!obs.status().ready;i++)await new Promise(r=>setTimeout(r,10));
   assert.equal(obs.status().ready,true);
   const url=obs.status().url;
-  const page=await fetch(url);assert.equal(page.status,200);assert.match(await page.text(),/obs-display\.js/);
+  const page=await fetch(url);assert.equal(page.status,200);const html=await page.text();
+  assert.match(html,/obs-display\.js\?v=/);assert.match(html,/catch-card\.js\?v=/);
+  assert.match(html,/overlay\.css\?v=/);assert.equal(page.headers.get('cache-control'),'no-store');
   assert.equal((await fetch(new URL('/assets/scene-3d.js',url))).status,200);
   assert.equal((await fetch(new URL('/missing',url))).status,404);
-  obs.scene({active:true,count:1,phase:'bite',weather:'rain'});
+  obs.scene({active:true,count:1,phase:'bite',weather:'rain',queue:[{name:'viewer',platform:'twitch'}]});
   obs.scene({active:false,count:0,phase:'waiting',weather:'rain'});
   obs.top([{username:'viewer',points:7,catches:2}]);
   obs.caught({username:'viewer',displayName:'Щука',rarity:'Редкая',points:3});
@@ -40,6 +43,9 @@ test('OBS serves rounded scene and command-triggered timed snapshots',async()=>{
   assert.ok(snapshot.topUntil>Date.now());
   assert.ok(snapshot.sceneUntil>Date.now());
   assert.equal(snapshot.catch.displayName,'Щука');
+  assert.equal(snapshot.catchCount,1);
+  const stale=await fetch(new URL('/overlay/events?v=old',url));
+  assert.match(await stale.text(),/event: reload/);
   await reader.cancel();
  }finally{obs.close();}
 });

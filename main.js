@@ -642,12 +642,12 @@ safeHandle('fishing-demo-cast',async(_event,name)=>{
 });
 ipcMain.on('fishing-demo-result',(event,value)=>{
  if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents||!value)return;
- fishingObs.caught({username:'Тестовый зритель',displayName:String(value.name||'Рыба').slice(0,32),rarity:String(value.rarity||'').slice(0,16),points:Number(value.points)||0});
+ fishingObs.caught({username:'Тестовый зритель',displayName:String(value.name||'Рыба').slice(0,32),emoji:value.emoji,platform:value.platform,image:value.image,rarity:String(value.rarity||'').slice(0,16),points:Number(value.points)||0});
 });
 safeHandle('fishing-catch-record',(_event,payload)=>{
  const result=fishingStore.recordCatch(payload||{});
  if(result.ok&&!result.duplicate){
-  fishingObs.caught(result.catch);
+  fishingObs.caught({...result.catch,image:fishingSettings.fishCatalog?.[result.catch.fishName]?.image});
   if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-stats-updated',result.stats);
   if(win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);
   if(bot?.connected)bot.send({type:'fishing-stats-updated',stats:result.stats},()=>{});
