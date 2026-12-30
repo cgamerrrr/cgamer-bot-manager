@@ -109,3 +109,24 @@ test('rejects malformed credential input without throwing', t => {
   assert.equal(vault.save('twitch:one', null).ok, false);
 });
 
+test('preserves the full credential file when an individual record is malformed', t => {
+  const f = fixture(t);
+  const original = JSON.stringify({
+    version: 1,
+    accounts: {
+      'twitch:broken': { platform: 'twitch', encryptedToken: 42 },
+      'kick:valid': { platform: 'kick', encryptedToken: Buffer.from('encrypted:kick-secret-123').toString('base64') }
+    }
+  });
+  fs.writeFileSync(f.file, original);
+  const vault = f.create();
+  assert.equal(vault.list().length, 0);
+  assert.equal(vault.save('twitch:recovered', {
+    platform: 'twitch',
+    token: 'oauth:recovered123'
+  }).ok, true);
+  const recovery = fs.readdirSync(path.dirname(f.file))
+    .find(name => name.startsWith('channel-credentials.json.recovery-'));
+  assert.ok(recovery);
+  assert.equal(fs.readFileSync(path.join(path.dirname(f.file), recovery), 'utf8'), original);
+});
