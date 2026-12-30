@@ -23,6 +23,25 @@ function redact(text,secrets=[]){
 }
 function readJson(file,max=10*1024*1024){if(fs.statSync(file).size>max)throw Error('Файл слишком большой.');return JSON.parse(fs.readFileSync(file,'utf8'));}
 function atomicJson(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.'+process.pid+'.tmp';try{fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}}
+
+function preserveCorruptFile(file,now=Date.now){
+ if(typeof file!=='string'||!file||!fs.existsSync(file))return '';
+ const stamp=String(now());let target=file+'.recovery-'+stamp,suffix=0;
+ while(fs.existsSync(target))target=file+'.recovery-'+stamp+'-'+(++suffix);
+ try{fs.copyFileSync(file,target,fs.constants.COPYFILE_EXCL);return target;}catch{return '';}
+}
+function readJsonRecover(file,max=10*1024*1024,now=Date.now){
+ if(!fs.existsSync(file))return {exists:false,ok:true,value:null,recoveryFile:'',writeBlocked:false};
+ try{
+  const value=readJson(file,max);
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Некорректная структура JSON.');
+  return {exists:true,ok:true,value,recoveryFile:'',writeBlocked:false};
+ }catch(error){
+  const recoveryFile=preserveCorruptFile(file,now);
+  return {exists:true,ok:false,value:null,recoveryFile,writeBlocked:!recoveryFile,error};
+ }
+}
+
 function validateProfiles(data){
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length>100000)throw Error('Неверный файл профилей.');
  for(const [name,row] of Object.entries(data)){
@@ -38,4 +57,4 @@ function validateProfiles(data){
 }
 function exportPreferences(settings){return {format:'cgamer-preferences',schema:1,settings:preferences(settings)};}
 function importPreferences(data){if(data?.format!=='cgamer-preferences'||data.schema!==1||!data.settings||typeof data.settings!=='object'||Array.isArray(data.settings))throw Error('Неподдерживаемый формат настроек.');return preferences(data.settings);}
-module.exports={preferences,redact,readJson,atomicJson,validateProfiles,exportPreferences,importPreferences};
+module.exports={preferences,redact,readJson,readJsonRecover,preserveCorruptFile,atomicJson,validateProfiles,exportPreferences,importPreferences};
