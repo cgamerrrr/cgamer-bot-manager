@@ -60,6 +60,7 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
           Object.keys(raw.accounts).length > MAX_ACCOUNTS) {
         throw new Error('Unsupported credential file format.');
       }
+      const canDecrypt = encryptionAvailable();
       for (const [connectionId, row] of Object.entries(raw.accounts).slice(0, MAX_ACCOUNTS)) {
         if (!validConnectionId(connectionId) || !row || typeof row !== 'object' ||
             !PLATFORMS.has(row.platform) || typeof row.encryptedToken !== 'string' ||
@@ -73,8 +74,8 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
           encryptedToken: row.encryptedToken,
           updatedAt: clean(row.updatedAt, 40)
         };
-        const token = decrypt(connectionId);
-        if (encryptionAvailable() && !token) {
+        const token = decrypt(connectionId, canDecrypt);
+        if (canDecrypt && !token) {
           throw new Error('Invalid encrypted credential.');
         }
         if (token) {
@@ -87,9 +88,9 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
     }
   }
 
-  function decrypt(connectionId) {
+  function decrypt(connectionId, available) {
     const row = records[connectionId];
-    if (!row || !encryptionAvailable()) return '';
+    if (!row || !(available === undefined ? encryptionAvailable() : available)) return '';
     try {
       const token = safeStorage.decryptString(Buffer.from(row.encryptedToken, 'base64'));
       return validToken(token) ? token : '';
