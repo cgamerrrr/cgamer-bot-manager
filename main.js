@@ -625,7 +625,25 @@ safeHandle('fishing-widget-resize',(_event,size)=>{
 });
 safeHandle('fishing-queue-action',(_event,action)=>{const valid=['skip-current','clear-queue','pause-queue','resume-queue'].includes(action)||(action&&typeof action==='object'&&action.type==='remove'&&typeof action.id==='string'&&/^fish-\d{1,12}$/.test(action.id));if(!valid)return {ok:false,message:'Неизвестная команда очереди.'};if(!fishingWindow||fishingWindow.isDestroyed())return {ok:false,message:'Игровой оверлей не открыт.'};fishingWindow.webContents.send('fishing-queue-action',action);return {ok:true};});
 ipcMain.on('fishing-queue-update',(event,queue)=>{if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents)return;if(!Array.isArray(queue))return;const saved=fishingQueueStore.save(queue);fishingQueueSnapshot=saved.queue;if(!saved.ok&&!fishingQueueWriteWarned){fishingQueueWriteWarned=true;log('warn','Не удалось сохранить очередь рыбалки. Текущая очередь останется доступна до закрытия приложения.');}else if(saved.ok)fishingQueueWriteWarned=false;if(win&&!win.isDestroyed())win.webContents.send('fishing-queue-updated',fishingQueueSnapshot);});
-safeHandle('fishing-demo-cast',async(_event,name)=>{openFishingOverlay();const label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);await new Promise(resolve=>setTimeout(resolve,900));if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-demo-cast',label);return {ok:true};});
+safeHandle('fishing-demo-cast',async(_event,name)=>{
+ openFishingOverlay();
+ const w=fishingWindow,label=String(name||'Тестовый зритель').replace(/[<>]/g,'').slice(0,24);
+ if(!w||w.isDestroyed())return {ok:false,message:'Не удалось открыть рыбалку.'};
+ if(w.webContents.isLoading()){
+  const ready=await new Promise(resolve=>{
+   const contents=w.webContents;
+   const finish=ok=>{clearTimeout(timer);contents.removeListener('did-finish-load',loaded);contents.removeListener('did-fail-load',failed);w.removeListener('closed',failed);resolve(ok);};
+   const loaded=()=>finish(true),failed=()=>finish(false),timer=setTimeout(failed,10000);
+   contents.once('did-finish-load',loaded);contents.once('did-fail-load',failed);w.once('closed',failed);
+  });
+  if(!ready||w.isDestroyed())return {ok:false,message:'Игровая сцена не загрузилась.'};
+ }
+ w.webContents.send('fishing-demo-cast',label);return {ok:true};
+});
+ipcMain.on('fishing-demo-result',(event,value)=>{
+ if(!fishingWindow||fishingWindow.isDestroyed()||event.sender!==fishingWindow.webContents||!value)return;
+ fishingObs.caught({username:'Тестовый зритель',displayName:String(value.name||'Рыба').slice(0,32),rarity:String(value.rarity||'').slice(0,16),points:Number(value.points)||0});
+});
 safeHandle('fishing-catch-record',(_event,payload)=>{
  const result=fishingStore.recordCatch(payload||{});
  if(result.ok&&!result.duplicate){

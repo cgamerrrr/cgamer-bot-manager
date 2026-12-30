@@ -3,8 +3,8 @@ const fishingButton=document.getElementById('openFishingOverlay');
 const demoButton=document.getElementById('fishingDemoCast');
 const helpButton=document.getElementById('fishingOverlayHelp');
 fishingButton?.addEventListener('click',async()=>{fishingButton.disabled=true;try{const result=await window.cgamer?.openFishingOverlay?.();if(result?.ok){fishingButton.textContent='Оверлей открыт ✓';setTimeout(()=>{fishingButton.textContent='Открыть игровой оверлей ↗'},2200)}else{fishingButton.textContent='Не удалось открыть';}}catch{fishingButton.textContent='Ошибка открытия';}finally{fishingButton.disabled=false;}});
-demoButton?.addEventListener('click',async()=>{demoButton.disabled=true;demoButton.textContent='Запускаем заброс…';try{await window.cgamer?.fishingDemoCast?.('Тестовый зритель');}finally{demoButton.disabled=false;demoButton.textContent='🎣 Тестовый заброс';}});
-helpButton?.addEventListener('click',()=>{window.alert('OBS → Источники → + → Браузер. Скопируй URL кнопкой в разделе «Рыбалка» и вставь в поле URL. Размер 960×540. Оставь менеджер запущенным. !рыбалка покажет сцену, !топрыбаки покажет топ на 12 секунд.');});
+demoButton?.addEventListener('click',async()=>{demoButton.disabled=true;demoButton.textContent='Запускаем заброс…';try{const r=await window.cgamer?.fishingDemoCast?.('Тестовый зритель');demoButton.textContent=r?.ok?'Заброс запущен ✓':r?.message||'Не удалось запустить';}catch{demoButton.textContent='Ошибка запуска';}finally{setTimeout(()=>{demoButton.disabled=false;demoButton.textContent='🎣 Тестовый заброс';},2200);}});
+helpButton?.addEventListener('click',()=>{window.alert('OBS → Источники → + → Браузер. Скопируй URL кнопкой в разделе «Рыбалка» и вставь в поле URL. Размер 960×540. Оставь менеджер запущенным. !рыбалка, !рыба или !fish запустят ловлю. !топрыбаки покажет топ на 12 секунд.');});
 
 const leaderboard=document.getElementById('fishingLeaderboard');
 function renderFishingStats(stats){

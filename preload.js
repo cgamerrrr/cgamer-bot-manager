@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('cgamer', {
   onFishingWidget: cb=>ipcRenderer.on('fishing-widget-updated',(_e,v)=>cb(v)),
   openFishingOverlay: ()=>ipcRenderer.invoke('fishing-overlay-open'),
   fishingDemoCast: name=>ipcRenderer.invoke('fishing-demo-cast',name),
+  onFishingDemoCast: cb=>ipcRenderer.on('fishing-demo-cast',(_e,v)=>cb(v)),
+  fishingDemoResult: value=>ipcRenderer.send('fishing-demo-result',value),
   fishingQueueAction: action=>ipcRenderer.invoke('fishing-queue-action',action),
   fishingQueueUpdate: queue=>ipcRenderer.send('fishing-queue-update',queue),
   onFishingQueueUpdated: cb=>ipcRenderer.on('fishing-queue-updated',(_e,v)=>cb(v)),

@@ -1,8 +1,9 @@
 'use strict';
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;if(root)root.CGamerFishingEngine=api;})(typeof globalThis!=='undefined'?globalThis:null,function(){
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else if(root)root.CGamerFishingEngine=api;})(typeof globalThis!=='undefined'?globalThis:null,function(){
+ const FISHING_COMMANDS=Object.freeze(['!рыбалка','!рыба','!fish']);
  const FISH=[{name:'Окунь',emoji:'🐟',rarity:'Обычная',weight:1},{name:'Карась',emoji:'🐠',rarity:'Обычная',weight:1},{name:'Щука',emoji:'🐡',rarity:'Редкая',weight:3},{name:'Золотой карп',emoji:'🐠',rarity:'Эпическая',weight:7},{name:'Лунная рыба',emoji:'🌟',rarity:'Легендарная',weight:15}];
  function sanitizeName(value){return String(value||'Рыбак').replace(/^@/,'').replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,24)||'Рыбак';}
- function isFishingCommand(value){return /^(!рыбалка|!рыба|!fish|!cast)(?:\s|$)/i.test(String(value||'').trim());}
+ function isFishingCommand(value){return FISHING_COMMANDS.includes(String(value||'').trim().split(/\s+/,1)[0].toLocaleLowerCase('ru-RU'));}
  function isHookCommand(value){return /^(!подсечь|!подсекай|!hook|!reel)(?:\s|$)/i.test(String(value||'').trim());}
  function viewerIdentityKey(name,platform='twitch'){const source=String(platform||'twitch').trim().toLowerCase();return source+':'+sanitizeName(name).toLocaleLowerCase('ru-RU');}
  function isFishingRedemption(title){return /рыбал|fishing|удочк|cast/i.test(String(title||''));}
@@ -20,5 +21,5 @@
  }
  function createCooldownTracker({limit=5000}={}){const entries=new Map(),max=Math.max(1,Math.min(50000,Math.floor(Number(limit)||5000)));return Object.freeze({allow(key,time=Date.now(),cooldownMs=30000){const now=Number(time),duration=Math.max(0,Number(cooldownMs)||0);for(const [entry,stamp] of entries)if(now-stamp>=duration)entries.delete(entry);const previous=entries.get(String(key));if(previous!==undefined&&now-previous<duration)return false;entries.delete(String(key));entries.set(String(key),now);while(entries.size>max)entries.delete(entries.keys().next().value);return true;},clear(){entries.clear();},get size(){return entries.size;}});}
  function createQueue(){const entries=[];return {add(name){const clean=sanitizeName(name);if(entries.some(item=>item.name.toLocaleLowerCase('ru-RU')===clean.toLocaleLowerCase('ru-RU')))return false;entries.push({name:clean});return true;},next(){return entries.shift()||null;},list(){return entries.map(item=>({...item}));},get size(){return entries.length;}};}
- return Object.freeze({FISH,sanitizeName,isFishingCommand,isHookCommand,viewerIdentityKey,isFishingRedemption,chooseFish,createCooldownTracker,createQueue});
+ return Object.freeze({FISH,FISHING_COMMANDS,sanitizeName,isFishingCommand,isHookCommand,viewerIdentityKey,isFishingRedemption,chooseFish,createCooldownTracker,createQueue});
 });

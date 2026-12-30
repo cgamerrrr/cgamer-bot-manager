@@ -66,9 +66,11 @@ test('game mode and custom catch artwork are normalized',()=>{
 
 test('all live fishing aliases and the configured command start the game',()=>{
  const {isFishingJoinCommand}=require('../fishing-settings');
- for(const command of ['!рыбалка',' !РЫБА ','!fish now','!cast','!ловить']){
+ for(const command of ['!рыбалка',' !РЫБА ','!fish now','!ловить']){
   assert.equal(isFishingJoinCommand(command,{command:'!ловить'}),true,command);
  }
  assert.equal(isFishingJoinCommand('!рыбалка_монеты'),false);
  assert.equal(isFishingJoinCommand('!рыбалкой'),false);
+ assert.equal(isFishingJoinCommand('!cast'),false);
+ assert.equal(isFishingJoinCommand('!cast',{command:'!cast'}),true);
 });

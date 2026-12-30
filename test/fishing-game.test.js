@@ -6,7 +6,7 @@ test('fishing commands are recognized without matching longer words',()=>{
  assert.equal(isFishingCommand('!рыбалка'),true);
  assert.equal(isFishingCommand('!рыба'),true);
  assert.equal(isFishingCommand('!FISH now'),true);
- assert.equal(isFishingCommand('!cast'),true);
+ assert.equal(isFishingCommand('!cast'),false);
  assert.equal(isFishingCommand('!fishing'),false);
  assert.equal(isFishingCommand('hello !fish'),false);
 });
@@ -128,7 +128,8 @@ test('join cooldown tracker expires entries and stays bounded under unique viewe
 test('overlay accepts the demo-cast IPC event emitted by the test button',()=>{
  const fs=require('node:fs');
  const source=fs.readFileSync(require.resolve('../fishing-game/overlay.js'),'utf8');
- assert.match(source,/cgamer-fishing-demo-cast[^;]*cast\(event\.data\.name\)/);
+ assert.match(source,/onFishingDemoCast/);
+ assert.match(source,/cgamer-fishing-demo-cast[^;]*cast\(event\.data\.name,'twitch',true\)/);
 });
 
 test('overlay keeps the same player and catch identity when catch persistence fails',()=>{

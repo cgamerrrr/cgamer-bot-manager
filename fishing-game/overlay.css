@@ -103,3 +103,19 @@ html.widget-mode .widget-resize{display:block}
 .catch-toast .catch-who{display:block;color:#ffe2a1;font-size:clamp(12px,1.8vw,18px);font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}
 .catch-toast strong{line-height:1.2}
 .catch-toast small{display:block;margin-top:4px}
+
+/* Keep the announcement legible when the OBS source is scaled down. */
+.scene .catch-toast,html.obs-mode .catch-toast,.canvas-scene .catch-toast{
+ width:max-content;min-width:min(58vw,560px);max-width:92vw;
+ padding:clamp(12px,2.2vw,32px) clamp(16px,3vw,48px);
+ border:2px solid #f9df9dcc;border-radius:clamp(12px,2vw,28px);
+ background:linear-gradient(145deg,#10283df5,#173d50f5);
+ box-shadow:0 8px 30px #061b2c99;text-shadow:0 2px 5px #071b2b;
+}
+.catch-toast .catch-who{
+ color:#fff4cd;font-size:clamp(20px,5.1vw,76px);font-weight:800;
+ line-height:1.12;margin:0 0 .16em;overflow-wrap:anywhere;
+}
+.catch-toast strong{color:#fff;font-size:clamp(19px,4.3vw,64px);font-weight:800;line-height:1.12}
+.catch-toast small{color:#dceef0;font-size:clamp(12px,2vw,28px);line-height:1.25;margin-top:.35em}
+.catch-toast .catch-image{width:clamp(40px,7vw,100px);height:clamp(30px,5vw,75px);margin:0 auto .3em}

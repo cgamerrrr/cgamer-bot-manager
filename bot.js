@@ -488,6 +488,7 @@ const { topCommand, levelTopCommand } = createChatRankingCommands({
   getProfiles: getProfilesForCurrentScope, normalizeProfile, say
 });
 const { createFishingChatCommands } = require('./fishing-chat-commands');
+const { FISHING_COMMANDS } = require('./fishing-game/game-engine');
 const { fishStatsCommand, fishDexCommand, fishTopCommand, fishRecentCommand } = createFishingChatCommands({
   getStats: () => fishingStatsSnapshot, say
 });
@@ -585,7 +586,7 @@ const { luckCommand, rouletteCommand, fortuneCommand, duelCommand } = createRand
 // ==================================================
 
 function helpCommand() {
-  say('📚 Команды: '+COMMAND_GROUPS.filter(group=>commandPolicy(group[0],runtime).enabled).map(group=>group[0]).join(', ')+'. Игровая рыбалка: !рыбалка, !рыба, !fish. Награды: !награды, !заказать номер, !моинаграды. Модераторы: !добавитьнаграду цена название, !удалитьнаграду номер.');
+  say('📚 Команды: '+COMMAND_GROUPS.filter(group=>commandPolicy(group[0],runtime).enabled).map(group=>group[0]).join(', ')+'. Игровая рыбалка: '+FISHING_COMMANDS.join(', ')+'. Награды: !награды, !заказать номер, !моинаграды. Модераторы: !добавитьнаграду цена название, !удалитьнаграду номер.');
 }
 
 // ==================================================
