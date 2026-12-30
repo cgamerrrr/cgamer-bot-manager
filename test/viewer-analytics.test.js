@@ -64,3 +64,16 @@ test('blocks viewer analytics writes if corrupt data cannot be backed up',t=>{
  assert.equal(fs.readFileSync(file,'utf8'),original);
  assert.equal(flushViewerActivity(file),false);
 });
+
+test('preserves structurally invalid viewer analytics before accepting replacement data',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-viewers-invalid-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'viewers.json');
+ const original=JSON.stringify({viewer:{firstSeen:'2026-12-25T12:00:00.000Z',lastSeen:'2026-12-25T12:00:00.000Z',totalMessages:-2,daily:{'2026-12-25':1}}});
+ fs.writeFileSync(file,original);
+ assert.equal(recordViewerMessage(file,'viewer',Date.parse('2026-12-26T12:00:00Z')),true);
+ assert.equal(flushViewerActivity(file),true);
+ const backup=fs.readdirSync(dir).find(name=>name.startsWith('viewers.json.recovery-'));
+ assert.ok(backup);
+ assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+ assert.equal(readViewerActivity(file).totalMessages,1);
+});
