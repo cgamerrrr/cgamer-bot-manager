@@ -70,6 +70,9 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
           updatedAt: clean(row.updatedAt, 40)
         };
         const token = decrypt(connectionId);
+        if (safeStorage.isEncryptionAvailable() && !token) {
+          throw new Error('Invalid encrypted credential.');
+        }
         if (token) {
           try { onSecret(token); } catch {}
         }
