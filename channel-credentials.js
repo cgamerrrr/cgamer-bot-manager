@@ -9,7 +9,7 @@ const MAX_TOKEN = 4096;
 
 function clean(value, max = 120) {
   return typeof value === 'string'
-    ? value.replace(/[\\x00-\\x1f\\x7f]/g, ' ').trim().slice(0, max)
+    ? value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max)
     : '';
 }
 
@@ -21,7 +21,7 @@ function validConnectionId(value) {
 function validToken(value) {
   return typeof value === 'string' &&
     value.length >= 8 && value.length <= MAX_TOKEN &&
-    /^[\\x21-\\x7e]+$/.test(value);
+    /^[\x21-\x7e]+$/.test(value);
 }
 
 function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {}) {
