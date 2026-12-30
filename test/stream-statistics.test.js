@@ -100,3 +100,17 @@ test('preserves daily statistics with impossible dates or invalid counters',t=>{
   assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
  }
 });
+
+
+test('generated analytics counters remain valid for large totals and reject fractional inputs',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-counter-bounds-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json'),day=new Date('2026-12-27T10:00:00Z');
+ recordDailySnapshot(file,{messages:100000001,commands:1.5},day);
+ assert.deepEqual(readDailyStats(file)['2026-12-27'],{messages:100000001});
+ recordMetricSample(file,{messages:Number.MAX_SAFE_INTEGER,commands:2.5},{messages:0,commands:0},day);
+ assert.equal(readDailyStats(file)['2026-12-27'].messages,Number.MAX_SAFE_INTEGER);
+ assert.equal(readDailyStats(file)['2026-12-27'].commands,undefined);
+ recordTwitchEvent(file,{type:'twitch.cheer',payload:{bits:Number.MAX_SAFE_INTEGER}},day);
+ recordTwitchEvent(file,{type:'twitch.cheer',payload:{bits:1}},day);
+ assert.equal(readDailyStats(file)['2026-12-27'].bits,Number.MAX_SAFE_INTEGER);
+});
