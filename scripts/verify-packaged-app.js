@@ -28,7 +28,7 @@ function cssResources(source) {
     const resource = localResource(match[1]);
     if (resource) found.push(resource);
   }
-  for (const match of source.matchAll(/@import\s+(?:url\()? \s*["']([^"']+)["']/gi)) {
+  for (const match of source.matchAll(/@import\s+(?:url\()?\s*["']([^"']+)["']/gi)) {
     const resource = localResource(match[1]);
     if (resource) found.push(resource);
   }
