@@ -17,13 +17,20 @@ function normalizeState(value, maxEntries) {
       value.nextId < 1 || !Array.isArray(value.entries)) {
     throw new Error('Некорректный формат журнала экономики.');
   }
-  const entries = value.entries.filter(entry =>
+  const validEntries = value.entries.filter(entry =>
     entry && Number.isSafeInteger(entry.id) && entry.id > 0 &&
     typeof entry.from === 'string' && USERNAME.test(entry.from) &&
     typeof entry.to === 'string' && USERNAME.test(entry.to) &&
     Number.isSafeInteger(entry.amount) && entry.amount > 0 &&
     typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
-  ).map(entry => ({ ...entry, scope: typeof entry.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(entry.scope) ? entry.scope : 'legacy' })).slice(-maxEntries);
+  );
+  if (validEntries.length !== value.entries.length) {
+    throw new Error('Некорректная запись в журнале экономики.');
+  }
+  const entries = validEntries.map(entry => ({
+    ...entry,
+    scope: typeof entry.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(entry.scope) ? entry.scope : 'legacy'
+  })).slice(-maxEntries);
   return { version: 1, nextId: Math.max(value.nextId, ...entries.map(entry => entry.id + 1), 1), entries };
 }
 
