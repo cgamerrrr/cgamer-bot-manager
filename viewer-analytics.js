@@ -74,8 +74,10 @@ function pruneStore(store,cutoff){
  let changed=false;
  for(const [key,viewer] of Object.entries(store)){
   if(!NAME.test(key)||!viewer||typeof viewer!=='object'||Array.isArray(viewer)){delete store[key];changed=true;continue;}
+  const hadDailyActivity=!!viewer.daily&&typeof viewer.daily==='object'&&!Array.isArray(viewer.daily);
   if(pruneViewer(viewer,cutoff))changed=true;
-  if(!Object.keys(viewer.daily).length&&!(Number.isSafeInteger(viewer.totalMessages)&&viewer.totalMessages>0)){delete store[key];changed=true;}
+  // Keep legacy lifetime-only records, but remove records whose dated activity has fully expired.
+  if(!Object.keys(viewer.daily).length&&(hadDailyActivity||!(Number.isSafeInteger(viewer.totalMessages)&&viewer.totalMessages>0))){delete store[key];changed=true;}
  }
  return changed;
 }
