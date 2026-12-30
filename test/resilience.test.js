@@ -45,7 +45,17 @@ test('settings backups and logs retain only bounded, validated data and redact c
   assert.equal(fs.readdirSync(path.dirname(file)).length,7);assert.deepEqual(readJson(file),payload);
   file=path.join(dir,'events.json');const entries=Array.from({length:2005},(_,i)=>({time:new Date(1700000000000+i).toISOString(),level:'info',message:'oauth:abc123 https://host/?api_key=private key-1234'}));
   saveLogs(file,entries,['key-1234']);const loaded=loadLogs(file);assert.equal(loaded.length,2000);assert.equal(loaded[0].id,1);assert.equal(loaded.at(-1).id,2000);assert.ok(!JSON.stringify(loaded).match(/abc123|private|key-1234/));
-  fs.writeFileSync(file,'bad');assert.throws(()=>loadLogs(file));
+  fs.writeFileSync(file,'bad');
+  assert.deepEqual(loadLogs(file),[]);
+  const recovery=fs.readdirSync(dir).find(name=>name.startsWith('events.json.recovery-'));
+  assert.ok(recovery);
+  assert.equal(fs.readFileSync(path.join(dir,recovery),'utf8'),'bad');
+  const blockedFile=path.join(dir,'blocked-events.json');
+  fs.writeFileSync(blockedFile,'{broken');
+  const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('simulated backup failure');};
+  try{assert.throws(()=>loadLogs(blockedFile),error=>error.writeBlocked===true);}
+  finally{fs.copyFileSync=copy;}
+  assert.equal(fs.readFileSync(blockedFile,'utf8'),'{broken');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('Twitch diagnostics distinguish token validity, socket connection and confirmed chat join',()=>{
