@@ -6,6 +6,7 @@ const {normalizeAutomation}=require('./automation');
 const {preferences,redact,readJson,atomicJson,validateProfiles,exportPreferences,importPreferences}=require('./data-safety');
 const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles}=require('./manager-resilience');
 const {validateTwitchToken}=require('./token-check');
+const {validateGoodGameToken}=require('./goodgame-oauth');
 const {createProviderRequester}=require('./translation-providers');
 const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
@@ -599,6 +600,10 @@ safeHandle('channel-credential-save',async(_e,input={})=>{
   const validation=await validateTwitchToken(axios,input.token,'',['chat:read','chat:edit']);
   if(!validation.ok)return validation;
   username=validation.login;
+ }else if(channel.platform==='goodgame'){
+  const validation=await validateGoodGameToken(axios,input.token);
+  if(!validation.ok)return validation;
+  username=validation.userId;
  }
  const result=channelCredentials?.save(channel.id,{platform:channel.platform,username,channel:channel.handle,token:input.token});
  if(result?.ok)publishPlatforms();
@@ -1066,6 +1071,8 @@ app.whenReady().then(() => {
     if(!account?.username||!token)throw Error('Missing Twitch account credentials');
     return createTwitchChannelAdapter({Client:tmi.Client,channel:channel.handle,connectionId,token,username:account.username,onMessage:entry=>platformRuntime.publish(connectionId,entry)});
   },goodgame:(channel,connectionId)=>{
+    const account=channelCredentials.get(channel.id),token=channelCredentials.getToken(channel.id);
+    const auth=account?.username&&token?{userId:account.username,token}:{userId:'0',token:''};
     const chat=createGoodGameChat({resolveChannelId:async handle=>{
       const headers={'Accept':'application/json','User-Agent':'CGamer-Bot-Manager/1.27'};
       const unwrap=payload=>payload?.data??payload;
@@ -1123,7 +1130,7 @@ app.whenReady().then(() => {
       }
       return await resolveKey(handle);
     },onChat:entry=>platformRuntime.publish(connectionId,{...entry,connectionId}),onChange:publishPlatforms});
-    return {adapter:{connect:config=>chat.start({...config,handle:channel.handle}),disconnect:()=>chat.stop(),send:async()=>({ok:false,message:'Публичный чат GoodGame доступен только для чтения.'})},capabilities:{chatRead:true,chatWrite:false},channel:channel.handle,getStatus:()=>chat.snapshot(),cleanup:()=>chat.shutdown()};
+    return {adapter:{connect:config=>chat.start({...config,handle:channel.handle,auth}),disconnect:()=>chat.stop(),send:text=>chat.send(text)},capabilities:{chatRead:true,chatWrite:auth.userId!=='0'},channel:channel.handle,getStatus:()=>chat.snapshot(),cleanup:()=>chat.shutdown()};
   }},onChange:publishPlatforms});
   // Restore saved GoodGame channel connections on every application start.
   // The registry persists channel links; runtime adapters are intentionally

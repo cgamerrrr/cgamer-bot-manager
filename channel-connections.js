@@ -49,6 +49,26 @@ function createChannelConnections({ registry, runtime, adapterFactories = {}, on
     }
     const id = runtimeId(channel.id);
     let entry = managed.get(channel.id);
+    if (entry) {
+      const current = runtime.snapshot().find(item => item.id === id);
+      if (current?.status === 'connected') {
+        return { ok: true, message: 'Подключение уже активно.' };
+      }
+      if (current?.status === 'connecting' || current?.status === 'disconnecting') {
+        return { ok: false, message: 'Сначала дождись завершения текущей операции подключения.' };
+      }
+      // Recreate an inactive adapter on the next connect. Credentials may have
+      // changed since it was first registered (for example guest -> OAuth).
+      if (current) {
+        const disconnected = await runtime.disconnect(id);
+        if (!disconnected.ok) return disconnected;
+        const unregistered = await runtime.unregister(id);
+        if (!unregistered.ok) return unregistered;
+      }
+      try { entry.cleanup?.(); } catch {}
+      managed.delete(channel.id);
+      entry = null;
+    }
     if (!entry) {
       let created;
       try { created = factory(channel, id); }
