@@ -85,3 +85,18 @@ test('preserves structurally invalid daily statistics before replacement',t=>{
  const backup=fs.readdirSync(dir).find(name=>name.startsWith('stats.json.recovery-'));
  assert.ok(backup);assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
 });
+
+test('preserves daily statistics with impossible dates or invalid counters',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-invalid-values-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ for(const [name,value] of [
+  ['impossible-date',{'2026-99-99':{messages:2}}],
+  ['fractional-counter',{'2026-12-25':{messages:1.5}}],
+  ['unknown-counter',{'2026-12-25':{unexpectedMetric:2}}]
+ ]){
+  const file=path.join(dir,name+'.json'),original=JSON.stringify(value);fs.writeFileSync(file,original);
+  recordDailySnapshot(file,{messages:3},new Date('2026-12-26T10:00:00Z'));
+  const backup=fs.readdirSync(dir).find(entry=>entry.startsWith(name+'.json.recovery-'));
+  assert.ok(backup, name+' recovery copy missing');
+  assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+ }
+});
