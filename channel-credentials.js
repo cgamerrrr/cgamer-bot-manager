@@ -58,7 +58,9 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
       for (const [connectionId, row] of Object.entries(raw.accounts).slice(0, MAX_ACCOUNTS)) {
         if (!validConnectionId(connectionId) || !row || typeof row !== 'object' ||
             !PLATFORMS.has(row.platform) || typeof row.encryptedToken !== 'string' ||
-            row.encryptedToken.length > 25000) continue;
+            row.encryptedToken.length > 25000) {
+          throw new Error('Invalid credential record.');
+        }
         records[connectionId] = {
           platform: row.platform,
           username: clean(row.username, 80),
