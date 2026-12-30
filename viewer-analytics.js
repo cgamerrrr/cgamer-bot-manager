@@ -2,6 +2,7 @@
 
 const fs=require('node:fs');
 const path=require('node:path');
+const {preserveCorruptFile}=require('./data-safety');
 const MAX_VIEWERS=5000;
 const RETENTION_DAYS=90;
 const FLUSH_DELAY_MS=1500;
@@ -10,14 +11,19 @@ const NAME=/^[a-z0-9_]{1,25}$/;
 const stores=new Map();
 
 function readStore(file){
+ if(!fs.existsSync(file))return {data:{},writeBlocked:false,recoveryFile:''};
  try{
   const value=JSON.parse(fs.readFileSync(file,'utf8'));
-  return value&&typeof value==='object'&&!Array.isArray(value)?value:{};
- }catch{return {};}
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid viewer analytics format.');
+  return {data:value,writeBlocked:false,recoveryFile:''};
+ }catch{
+  const recoveryFile=preserveCorruptFile(file);
+  return {data:{},writeBlocked:!recoveryFile,recoveryFile};
+ }
 }
 function stateFor(file){
  let state=stores.get(file);
- if(!state){state={data:readStore(file),dirty:false,timer:null,lastPrunedAt:0};stores.set(file,state);}
+ if(!state){const loaded=readStore(file);state={...loaded,dirty:false,timer:null,lastPrunedAt:0};stores.set(file,state);}
  return state;
 }
 function dayKey(value){return new Date(value).toISOString().slice(0,10);}
@@ -35,6 +41,7 @@ function writeStore(file,store){
  fs.renameSync(temp,file);
 }
 function scheduleFlush(file,state){
+ if(state.writeBlocked)return;
  state.dirty=true;
  if(state.timer)clearTimeout(state.timer);
  state.timer=setTimeout(()=>{state.timer=null;try{flushViewerActivity(file);}catch{state.dirty=true;}},FLUSH_DELAY_MS);
@@ -62,7 +69,8 @@ function recordViewerMessage(file,username,now=Date.now()){
  if(!NAME.test(name))return null;
  const timestamp=Number(now);
  if(!Number.isFinite(timestamp)||timestamp<0)return null;
- const state=stateFor(file),store=state.data,today=dayKey(timestamp);
+ const state=stateFor(file);if(state.writeBlocked)return null;
+ const store=state.data,today=dayKey(timestamp);
  if(timestamp-state.lastPrunedAt>=PRUNE_INTERVAL_MS){
   if(pruneStore(store,dayKey(timestamp-RETENTION_DAYS*86400000)))state.dirty=true;
   state.lastPrunedAt=timestamp;
@@ -93,6 +101,7 @@ function summarizeViewerActivity(store,now=Date.now()){
 }
 function readViewerActivity(file,now=Date.now()){
  const state=stateFor(file),timestamp=Number(now);
+ if(state.writeBlocked)return summarizeViewerActivity({},Number.isFinite(timestamp)&&timestamp>=0?timestamp:Date.now());
  if(!Number.isFinite(timestamp)||timestamp<0)return summarizeViewerActivity({},Date.now());
  if(pruneStore(state.data,dayKey(timestamp-RETENTION_DAYS*86400000)))scheduleFlush(file,state);
  state.lastPrunedAt=Math.max(state.lastPrunedAt,timestamp);
