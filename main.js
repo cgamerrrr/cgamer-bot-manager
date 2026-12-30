@@ -100,8 +100,21 @@ const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
 const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
-const fishingObs=createObsServer({directory:path.join(__dirname,'fishing-game')});
+const fishingObs=createObsServer({directory:path.join(__dirname,'fishing-game'),onClient:()=>checkMonthlyFishing()});
 const fishingChatRoutes=new Map();
+let monthlyFishingTimer=null;
+function showMonthlyFishing(rows,period){
+ const title='ТОП ЗА МЕСЯЦ · '+period,duration=20000;
+ fishingObs.top(rows,{title,duration});
+ if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-top-show',{rows,title,duration});
+}
+function checkMonthlyFishing(){
+ const info=fishingStore.monthlyStatus();
+ if(!info.enabled||info.announced===info.previous||!info.previousRows.length)return;
+ if(!fishingObs.hasClients()&&!(fishingWindow&&!fishingWindow.isDestroyed()&&fishingWindow.isVisible()&&!fishingWindow.isMinimized()))return;
+ const saved=fishingStore.markMonthlyAnnounced(info.previous);
+ if(saved.ok)showMonthlyFishing(info.previousRows,info.previous);
+}
 const fishingQueueStore=createFishingQueueStore({file:path.join(dataDir,'fishing-queue.json')});
 fishingQueueSnapshot=fishingQueueStore.load();
 let fishingQueueWriteWarned=false;
@@ -510,7 +523,7 @@ function openFishingOverlay({background=false}={}){
  fishingWindow.loadFile(path.join(__dirname,'fishing-game','overlay.html'),{query:{controller:'1'}});
  fishingWindow.webContents.on('did-finish-load',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.webContents.send('fishing-display',fishingWindow.isVisible());fishingWindow.webContents.send('fishing-widget-updated',widgetSnapshot());fishingWindow.webContents.send('fishing-stats-updated',fishingStore.getStats());fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);fishingWindow.webContents.send('fishing-queue-restore',fishingQueueSnapshot);const chats=pendingFishingChats;pendingFishingChats=[];for(const chat of chats)fishingWindow.webContents.send('fishing-chat',chat);}const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
  fishingWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
- fishingWindow.on('show',()=>fishingWindow?.webContents.send('fishing-display',true));
+ fishingWindow.on('show',()=>{fishingWindow?.webContents.send('fishing-display',true);checkMonthlyFishing();});
  fishingWindow.on('hide',()=>fishingWindow?.webContents.send('fishing-display',false));
  fishingWindow.on('minimize',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.setSkipTaskbar(false);fishingWindow.webContents.send('fishing-display',false);}});
  fishingWindow.on('restore',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.setSkipTaskbar(widgetState.enabled);fishingWindow.webContents.send('fishing-display',true);}});
@@ -589,6 +602,9 @@ safeHandle('fishing-window-action',(_event,action)=>{
 });
 safeHandle('fishing-obs-get',()=>fishingObs.status());
 safeHandle('fishing-obs-copy',()=>{const status=fishingObs.status();if(!status.ready)return {ok:false,message:status.message};clipboard.writeText(status.url);return {ok:true};});
+safeHandle('fishing-monthly-get',()=>({ok:true,...fishingStore.monthlyStatus()}));
+safeHandle('fishing-monthly-auto',(_event,enabled)=>{const result=fishingStore.setMonthlyAuto(enabled===true);if(result.ok&&enabled===true)checkMonthlyFishing();return result;});
+safeHandle('fishing-monthly-show',()=>{const info=fishingStore.monthlyStatus();if(!info.rows.length)return {ok:false,message:'В этом месяце пока нет уловов.'};showMonthlyFishing(info.rows,info.current);return {ok:true};});
 ipcMain.on('fishing-scene-state',(event,value)=>{
  if(fishingWindow&&!fishingWindow.isDestroyed()&&event.sender===fishingWindow.webContents&&value&&typeof value==='object')fishingObs.scene(value);
 });
@@ -1153,6 +1169,7 @@ if(!primary)app.quit();
 else {app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.show();win.focus();}});
 app.whenReady().then(() => {
   fishingObs.start();
+  monthlyFishingTimer=setInterval(checkMonthlyFishing,60000);monthlyFishingTimer.unref();
   loadSettings();
   channelCredentials=createChannelCredentials({file:path.join(dataDir,'channel-credentials.json'),safeStorage,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
   platformAccounts=createPlatformAccounts({axios,safeStorage,file:path.join(dataDir,'platform-accounts.json'),onChat:publishIncomingChat,onChange:publishPlatforms,onSecret:secret=>{secretValues=[...new Set([...secretValues,secret])].slice(-30);}});
@@ -1306,5 +1323,5 @@ app.on('before-quit', e => {
  catch{try{bot?.kill();}catch{}botShutdown=Promise.resolve();}
  Promise.allSettled([...shutdownTasks,botShutdown]).then(finishShutdown,finishShutdown);
 });}
-app.on('will-quit',()=>fishingObs.close());
+app.on('will-quit',()=>{clearInterval(monthlyFishingTimer);fishingObs.close();});
 app.on('window-all-closed', () => {});

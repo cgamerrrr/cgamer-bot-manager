@@ -10,9 +10,9 @@ const FILES=Object.freeze({
  '/assets/scene-art.js':['scene-art.js','text/javascript; charset=utf-8'],
  '/assets/obs-display.js':['obs-display.js','text/javascript; charset=utf-8']
 });
-function createObsServer({directory,port=17843}={}){
+function createObsServer({directory,port=17843,onClient=()=>{}}={}){
  const clients=new Set();
- let state={scene:{active:false,count:0,phase:'waiting',weather:'sunny'},sceneUntil:0,top:[],topUntil:0,catch:null,catchUntil:0};
+ let state={scene:{active:false,count:0,phase:'waiting',weather:'sunny'},sceneUntil:0,top:[],topTitle:'ТОП РЫБАКОВ',topUntil:0,catch:null,catchUntil:0};
  let status={ready:false,url:'http://127.0.0.1:'+port+'/overlay',message:'Запуск'};
  function send(res,event,value){res.write('event: '+event+'\ndata: '+JSON.stringify(value)+'\n\n');}
  function broadcast(event,value){for(const res of clients){try{send(res,event,value);}catch{clients.delete(res);}}}
@@ -21,7 +21,7 @@ function createObsServer({directory,port=17843}={}){
   if(req.method!=='GET'){res.writeHead(405);res.end();return;}
   if(route==='/overlay/events'){
    res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache','Connection':'keep-alive'});
-   send(res,'snapshot',state);clients.add(res);req.on('close',()=>clients.delete(res));return;
+   send(res,'snapshot',state);clients.add(res);req.on('close',()=>clients.delete(res));onClient();return;
   }
   const file=FILES[route];
   if(!file){res.writeHead(404);res.end();return;}
@@ -41,9 +41,10 @@ function createObsServer({directory,port=17843}={}){
   state.sceneUntil=state.scene.active||count>0?0:wasActive?Date.now()+8000:state.sceneUntil;
   broadcast('scene',{...state.scene,until:state.sceneUntil});
  }
- function top(rows){
+ function top(rows,{title='ТОП РЫБАКОВ',duration=12000}={}){
   state.top=(Array.isArray(rows)?rows:[]).slice(0,5).map(p=>({username:String(p.username||'Рыбак').slice(0,24),platform:String(p.platform||'').slice(0,12),points:Number(p.points)||0,catches:Number(p.catches)||0}));
-  state.topUntil=Date.now()+12000;broadcast('top',{rows:state.top,until:state.topUntil});
+  state.topTitle=String(title).slice(0,60);
+  state.topUntil=Date.now()+Math.max(1000,Math.min(60000,duration));broadcast('top',{rows:state.top,title:state.topTitle,until:state.topUntil});
  }
  function caught(value={}){
   state.catch={username:String(value.username||'Рыбак').slice(0,24),displayName:String(value.displayName||value.fishName||'Рыба').slice(0,32),rarity:String(value.rarity||'').slice(0,16),points:Number(value.points)||0};
@@ -51,6 +52,6 @@ function createObsServer({directory,port=17843}={}){
  }
  function reset(){state.scene={active:false,count:0,phase:'waiting',weather:'sunny'};state.sceneUntil=Date.now();broadcast('scene',{...state.scene,until:state.sceneUntil});}
  function close(){for(const res of clients)res.end();clients.clear();server.close();}
- return {start,close,scene,top,caught,reset,status:()=>({...status})};
+ return {start,close,scene,top,caught,reset,hasClients:()=>clients.size>0,status:()=>({...status})};
 }
 module.exports={createObsServer};

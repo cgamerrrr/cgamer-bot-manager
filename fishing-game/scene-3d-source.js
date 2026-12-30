@@ -211,7 +211,7 @@ function startScene(){
  rainLines.frustumCulled=false;scene.add(rainLines);
  const drops=Array.from({length:rainCount},()=>[random()*34-18,random()*14,random()*32-22]);
  const floatPos=new THREE.Vector3(),tip=new THREE.Vector3(),temp=new THREE.Vector3();
- let last=0,weatherNow='',obsNow=false,frameId=0,phase='',phaseStart=0;
+ let last=0,lastRendered=0,renderScale=1,slowFrames=0,fastFrames=0,weatherNow='',obsNow=false,frameId=0,phase='',phaseStart=0;
  function resize(){
   const w=sceneElement.clientWidth,h=sceneElement.clientHeight;if(!w||!h)return;
   camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
@@ -219,7 +219,18 @@ function startScene(){
  addEventListener('resize',resize);resize();
  function frame(ms){
   if(document.documentElement.classList.contains('scene-suspended')){frameId=0;return;}
-  frameId=requestAnimationFrame(frame);if(ms-last<42)return;last=ms;
+  frameId=requestAnimationFrame(frame);
+  const elapsed=ms-last,interval=1000/24;if(elapsed<interval)return;
+  last=ms-(elapsed%interval);
+  if(lastRendered){
+   const gap=ms-lastRendered;
+   if(gap>85){slowFrames++;fastFrames=0;}
+   else if(gap<65){fastFrames++;slowFrames=Math.max(0,slowFrames-1);}
+   else {slowFrames=Math.max(0,slowFrames-1);fastFrames=0;}
+   if(slowFrames>=35&&renderScale>0.6){renderScale=renderScale>0.75?0.75:0.6;renderer.setPixelRatio(renderScale);slowFrames=0;}
+   if(fastFrames>=240&&renderScale<1){renderScale=renderScale<0.75?0.75:1;renderer.setPixelRatio(renderScale);fastFrames=0;}
+  }
+  lastRendered=ms;
   const t=ms/1000,weather=sceneElement.dataset.weather||'sunny',obs=document.documentElement.classList.contains('obs-mode');
   if(weather!==weatherNow||obs!==obsNow){
    weatherNow=weather;obsNow=obs;sky(weather);
@@ -262,7 +273,7 @@ function startScene(){
   }
   renderer.render(scene,camera);
  }
- window.addEventListener('cgamer-scene-resume',()=>{if(!frameId){last=0;frameId=requestAnimationFrame(frame);}});
+ window.addEventListener('cgamer-scene-resume',()=>{if(!frameId){last=0;lastRendered=0;frameId=requestAnimationFrame(frame);}});
  sceneElement.classList.add('canvas-scene','webgl-scene');frameId=requestAnimationFrame(frame);
  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();cancelAnimationFrame(frameId);canvas.remove();sceneElement.classList.remove('webgl-scene','canvas-scene');window.CGamerFishingFallback?.();});
 }

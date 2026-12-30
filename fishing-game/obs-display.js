@@ -21,7 +21,8 @@
   if(s.active||s.count>0){visible(true);return;}
   sceneTimer=until(null,s.until||s.sceneUntil,()=>visible(true),()=>visible(false));
  }
- function showTop(rows,deadline){
+ function showTop(rows,deadline,title='ТОП РЫБАКОВ'){
+  top.querySelector('h2').textContent='🏆 '+title;
   list.replaceChildren();
   if(!Array.isArray(rows)||!rows.length){const li=document.createElement('li');li.className='top-empty';li.textContent='Пока нет улова';list.append(li);}
   else rows.slice(0,5).forEach((p,i)=>{
@@ -33,12 +34,12 @@
   topTimer=until(topTimer,deadline,()=>top.classList.add('show'),()=>top.classList.remove('show'));
  }
  function showCatch(value,deadline){
-  if(value){toast.replaceChildren();const name=document.createElement('strong'),meta=document.createElement('small');
-   name.textContent='🐟 '+value.displayName;meta.textContent=value.username+' · '+value.rarity+' · +'+value.points+' оч.';toast.append(name,meta);}
+  if(value){toast.replaceChildren();const who=document.createElement('span'),name=document.createElement('strong'),meta=document.createElement('small');who.className='catch-who';who.textContent='🎣 @'+String(value.username||'Рыбак').replace(/^@/,'')+' поймал';
+   name.textContent='🐟 '+value.displayName;meta.textContent=value.rarity+' · +'+value.points+' оч.';toast.append(who,name,meta);}
   catchTimer=until(catchTimer,deadline,()=>toast.classList.add('show'),()=>toast.classList.remove('show'));
  }
  const stream=new EventSource('/overlay/events');
  function listen(name,fn){stream.addEventListener(name,e=>{try{fn(JSON.parse(e.data));}catch{}});}
- listen('snapshot',s=>{updateScene({...s.scene,until:s.sceneUntil});showTop(s.top,s.topUntil);showCatch(s.catch,s.catchUntil);});
- listen('scene',updateScene);listen('top',s=>showTop(s.rows,s.until));listen('catch',s=>showCatch(s.value,s.until));
+ listen('snapshot',s=>{updateScene({...s.scene,until:s.sceneUntil});showTop(s.top,s.topUntil,s.topTitle);showCatch(s.catch,s.catchUntil);});
+ listen('scene',updateScene);listen('top',s=>showTop(s.rows,s.until,s.title));listen('catch',s=>showCatch(s.value,s.until));
 })();

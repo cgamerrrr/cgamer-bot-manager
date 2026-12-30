@@ -1,9 +1,10 @@
 'use strict';
 const fs=require('node:fs');
 const {atomicJson}=require('./data-safety');
+const monthly=require('./fishing-game/monthly');
 const FISH=Object.freeze({'Окунь':{rarity:'Обычная',points:1},'Карась':{rarity:'Обычная',points:1},'Щука':{rarity:'Редкая',points:3},'Золотой карп':{rarity:'Эпическая',points:7},'Лунная рыба':{rarity:'Легендарная',points:15}});
 function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\r\n]/g,'').trim().slice(0,max);}
-function empty(){return {format:'cgamer-fishing-game',schema:1,players:{},recentCatches:[],seenEvents:[]};}
+function empty(){return {format:'cgamer-fishing-game',schema:1,players:{},recentCatches:[],seenEvents:[],monthly:{},monthlyAuto:true,monthlyAnnounced:''};}
 function createFishingStore({file,now=Date.now,write=atomicJson}={}){
  if(!file)throw new TypeError('A fishing game data file is required.');
  let state=empty(),writeBlocked=false;
@@ -29,7 +30,7 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   try{
    if(!fs.existsSync(file))return;
    const stat=fs.statSync(file);
-   if(!stat.isFile()||stat.size>5*1024*1024)throw new Error('Fishing data file is too large.');
+   if(!stat.isFile()||stat.size>12*1024*1024)throw new Error('Fishing data file is too large.');
    const saved=JSON.parse(fs.readFileSync(file,'utf8'));
    if(saved?.format!=='cgamer-fishing-game'||saved.schema!==1||!saved.players||typeof saved.players!=='object'||Array.isArray(saved.players))throw new Error('Unsupported fishing data format.');
    const players={};
@@ -46,7 +47,7 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
    }
    const recentCatches=Array.isArray(saved.recentCatches)?saved.recentCatches.slice(-500).filter(item=>item&&typeof item==='object').map(item=>({username:clean(item.username,24)||'Рыбак',fishName:clean(item.fishName,40),displayName:clean(item.displayName,32),emoji:clean(item.emoji,16)||'🐟',rarity:['Обычная','Редкая','Эпическая','Легендарная'].includes(item.rarity)?item.rarity:'Обычная',points:bounded(item.points,10000),platform:['twitch','goodgame','youtube','kick','vk'].includes(item.platform)?item.platform:'twitch',time:clean(item.time,40)})):[];
    const seenEvents=Array.isArray(saved.seenEvents)?[...new Set(saved.seenEvents.filter(id=>typeof id==='string').map(id=>clean(id,128)).filter(Boolean))].slice(-2000):[];
-   state={...empty(),players,recentCatches,seenEvents};
+   state={...empty(),players,recentCatches,seenEvents,monthly:monthly.normalizeMonthly(saved.monthly,recentCatches),monthlyAuto:saved.monthlyAuto!==false,monthlyAnnounced:monthly.validPeriod(saved.monthlyAnnounced)?saved.monthlyAnnounced:''};
   }catch{if(fs.existsSync(file))writeBlocked=!preserveRecoveryCopy();state=empty();}
  }
  function snapshot(){
@@ -65,9 +66,20 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   player.catches=Math.min(100000000,(Number(player.catches)||0)+1);player.points=Math.min(1000000000,(Number(player.points)||0)+fish.points);if(fish.rarity!=='Обычная')player.rareCatches=Math.min(100000000,(Number(player.rareCatches)||0)+1);
   player.lastCatchAt=time;player.fish[fishName]=Math.min(100000000,(Number(player.fish[fishName])||0)+1);players[playerKey]=player;
   const recentCatches=[...state.recentCatches,{username,fishName,displayName:fish.displayName,emoji:fish.emoji,rarity:fish.rarity,points:fish.points,platform,time}].slice(-500),seenEvents=eventId?[...state.seenEvents,eventId].slice(-2000):state.seenEvents;
-  state={...state,players,recentCatches,seenEvents};try{write(file,state);}catch{state=previousState;return {ok:false,message:'Не удалось сохранить улов.'};}
+  state={...state,players,recentCatches,seenEvents,monthly:monthly.addCatch(state.monthly,{username,platform,points:fish.points,time})};try{write(file,state);}catch{state=previousState;return {ok:false,message:'Не удалось сохранить улов.'};}
   return {ok:true,duplicate:false,catch:{username,platform,fishName,displayName:fish.displayName,emoji:fish.emoji,rarity:fish.rarity,points:fish.points,time},stats:snapshot()};
  }
- load();return Object.freeze({recordCatch,getStats:snapshot,setFishCatalog});
+ function monthlyStatus(){
+  const current=monthly.periodKey(new Date(now())),previous=monthly.previousPeriod(new Date(now()));
+  return {enabled:state.monthlyAuto,current,previous,announced:state.monthlyAnnounced,rows:monthly.leaderboard(state.monthly,current),previousRows:monthly.leaderboard(state.monthly,previous)};
+ }
+ function updateMonthly(patch){
+  if(writeBlocked)return {ok:false};
+  const old=state;state={...state,...patch};
+  try{write(file,state);return {ok:true,...monthlyStatus()};}catch{state=old;return {ok:false};}
+ }
+ function setMonthlyAuto(enabled){return updateMonthly({monthlyAuto:enabled===true});}
+ function markMonthlyAnnounced(period){return monthly.validPeriod(period)?updateMonthly({monthlyAnnounced:period}):{ok:false};}
+ load();return Object.freeze({recordCatch,getStats:snapshot,setFishCatalog,monthlyStatus,setMonthlyAuto,markMonthlyAnnounced});
 }
 module.exports={createFishingStore};

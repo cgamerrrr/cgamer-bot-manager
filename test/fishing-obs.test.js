@@ -3,6 +3,20 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {createObsServer}=require('../fishing-game/obs-server');
+test('OBS catch card names the fisher in the center announcement',()=>{
+ const {JSDOM}=require('jsdom'),fs=require('node:fs');
+ const dir=path.join(__dirname,'../fishing-game');
+ const dom=new JSDOM(fs.readFileSync(path.join(dir,'obs.html'),'utf8'),{runScripts:'outside-only',url:'https://example.test/'});
+ let stream;
+ dom.window.EventSource=class{constructor(){stream=this;this.listeners={};}addEventListener(name,fn){this.listeners[name]=fn;}};
+ dom.window.eval(fs.readFileSync(path.join(dir,'obs-display.js'),'utf8'));
+ stream.listeners.catch({data:JSON.stringify({value:{username:'Рыбак',displayName:'Щука',rarity:'Редкая',points:3},until:Date.now()+6500})});
+ const toast=dom.window.document.getElementById('catchToast');
+ assert.match(toast.querySelector('.catch-who').textContent,/@Рыбак/);
+ assert.match(toast.textContent,/Щука/);
+ assert.equal(toast.classList.contains('show'),true);
+ dom.window.close();
+});
 test('OBS serves rounded scene and command-triggered timed snapshots',async()=>{
  const obs=createObsServer({directory:path.join(__dirname,'../fishing-game'),port:0});
  obs.start();

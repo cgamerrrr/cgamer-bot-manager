@@ -41,11 +41,13 @@
  }
  api?.onFishingStats?.(render);
  let topTimer;
- api?.onFishingTop?.(rows=>{
+ api?.onFishingTop?.(value=>{
+  const rows=Array.isArray(value)?value:value?.rows;
   render({leaderboard:rows});
   const panel=list?.closest('.leaderboard-panel');if(!panel)return;
+  const title=panel.querySelector('header b');if(title)title.textContent='🏆 '+(value?.title||'ТОП РЫБАКОВ');
   panel.classList.add('top-visible');clearTimeout(topTimer);
-  topTimer=setTimeout(()=>panel.classList.remove('top-visible'),12000);
+  topTimer=setTimeout(()=>panel.classList.remove('top-visible'),value?.duration||12000);
  });
  api?.fishingStatsGet?.().then(r=>render(r?.stats)).catch(()=>{});
  top?.addEventListener('click',()=>{collapsed=!collapsed;list.hidden=collapsed;top.textContent=collapsed?'+':'−';top.setAttribute('aria-expanded',String(!collapsed));});

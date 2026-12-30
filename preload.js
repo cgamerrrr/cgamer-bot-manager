@@ -1,6 +1,9 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
+  fishingMonthlyGet: ()=>ipcRenderer.invoke('fishing-monthly-get'),
+  fishingMonthlyAuto: enabled=>ipcRenderer.invoke('fishing-monthly-auto',enabled),
+  fishingMonthlyShow: ()=>ipcRenderer.invoke('fishing-monthly-show'),
   fishingWindowAction: action=>ipcRenderer.invoke('fishing-window-action',action),
   fishingObsGet: ()=>ipcRenderer.invoke('fishing-obs-get'),
   fishingObsCopy: ()=>ipcRenderer.invoke('fishing-obs-copy'),

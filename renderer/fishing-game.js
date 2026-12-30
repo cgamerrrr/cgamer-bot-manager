@@ -167,3 +167,27 @@ window.cgamer?.fishingObsGet?.().then(s=>{if(obsStatus)obsStatus.textContent=s.r
 obsCopy?.addEventListener('click',async()=>{
  try{const r=await window.cgamer?.fishingObsCopy?.();if(obsStatus)obsStatus.textContent=r?.ok?'URL скопирован. Вставь его в источник «Браузер» в OBS.':r?.message||'Не удалось скопировать URL.';}catch{if(obsStatus)obsStatus.textContent='Не удалось скопировать URL.';}
 });
+
+const monthlyAuto=document.getElementById('fishingMonthlyAuto');
+const monthlyStatus=document.getElementById('fishingMonthlyStatus');
+const monthlyList=document.getElementById('fishingMonthlyList');
+const monthlyShow=document.getElementById('fishingMonthlyShow');
+function renderMonthly(info){
+ if(!info||!monthlyAuto)return;
+ monthlyAuto.checked=info.enabled===true;
+ monthlyStatus.textContent='Текущий месяц: '+info.current+'. Итоги прошлого месяца показываются один раз при подключённом OBS или открытом игровом окне.';
+ monthlyList.replaceChildren();
+ for(const p of info.rows||[]){
+  const li=document.createElement('li');li.textContent=p.username+' · '+p.points+' оч. · '+p.catches+' ул.';monthlyList.append(li);
+ }
+ if(!(info.rows||[]).length){const li=document.createElement('li');li.textContent='В этом месяце пока нет уловов.';monthlyList.append(li);}
+ if(monthlyShow)monthlyShow.disabled=!(info.rows||[]).length;
+}
+async function loadMonthly(){try{const r=await window.cgamer?.fishingMonthlyGet?.();if(r?.ok)renderMonthly(r);}catch{}}
+monthlyAuto?.addEventListener('change',async()=>{
+ try{const r=await window.cgamer?.fishingMonthlyAuto?.(monthlyAuto.checked);if(r?.ok)renderMonthly(r);else await loadMonthly();}catch{await loadMonthly();}
+});
+monthlyShow?.addEventListener('click',async()=>{
+ try{const r=await window.cgamer?.fishingMonthlyShow?.();if(monthlyStatus)monthlyStatus.textContent=r?.ok?'Топ текущего месяца показан на 20 секунд.':r?.message||'Не удалось показать топ.';}catch{}
+});
+if(monthlyAuto){void loadMonthly();window.cgamer?.onFishingStats?.(()=>void loadMonthly());}

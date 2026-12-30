@@ -24,6 +24,8 @@ test('overlay runs automatic catches, pauses the next cast and resumes',async()=
   x.cast('one');x.cast('two');x.action('pause-queue');
   x.run(2600);x.run(1600);await new Promise(resolve=>setImmediate(resolve));
   assert.equal(x.calls.length,1);assert.equal(x.calls[0].username,'one');
+  assert.match(x.w.document.querySelector('#catchToast .catch-who').textContent,/@one/);
+  assert.equal(x.w.document.getElementById('catchToast').classList.contains('show'),true);
   x.run(1500);assert.match(x.w.document.getElementById('queueCount').textContent,/1/);
   x.action('resume-queue');x.run(2600);x.run(1600);await new Promise(resolve=>setImmediate(resolve));
   assert.equal(x.calls.length,2);assert.equal(x.calls[1].username,'two');

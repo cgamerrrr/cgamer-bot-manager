@@ -96,3 +96,10 @@ html.widget-mode .widget-resize{display:block}
 .scene{border-radius:22px;clip-path:inset(0 round 22px)}
 .leaderboard-panel{display:none}
 .leaderboard-panel.top-visible{display:block}
+
+/* Centered catch announcement, shared by the desktop and OBS scenes. */
+.scene .catch-toast,html.obs-mode .catch-toast,.canvas-scene .catch-toast{top:50%;left:50%;max-width:88%;white-space:normal;transform:translate(-50%,calc(-50% + 12px));padding:14px 22px}
+.scene .catch-toast.show,html.obs-mode .catch-toast.show{transform:translate(-50%,-50%)}
+.catch-toast .catch-who{display:block;color:#ffe2a1;font-size:clamp(12px,1.8vw,18px);font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}
+.catch-toast strong{line-height:1.2}
+.catch-toast small{display:block;margin-top:4px}
