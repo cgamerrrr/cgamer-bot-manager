@@ -65,6 +65,21 @@ test('blocks viewer analytics writes if corrupt data cannot be backed up',t=>{
  assert.equal(flushViewerActivity(file),false);
 });
 
+
+test('keeps legacy viewer records without daily activity instead of treating them as corrupt',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-viewers-legacy-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'viewers.json');
+ const original=JSON.stringify({legacyviewer:{firstSeen:'2026-12-25T12:00:00.000Z',lastSeen:'2026-12-25T12:00:00.000Z',totalMessages:7}});
+ fs.writeFileSync(file,original);
+ assert.equal(readViewerActivity(file,Date.parse('2026-12-26T12:00:00Z')).totalMessages,7);
+ assert.equal(fs.readdirSync(dir).some(name=>name.startsWith('viewers.json.recovery-')),false);
+ assert.equal(recordViewerMessage(file,'legacyviewer',Date.parse('2026-12-26T12:00:00Z')),true);
+ assert.equal(flushViewerActivity(file),true);
+ const saved=JSON.parse(fs.readFileSync(file,'utf8'));
+ assert.equal(saved.legacyviewer.totalMessages,8);
+ assert.deepEqual(saved.legacyviewer.daily,{'2026-12-26':1});
+});
+
 test('preserves structurally invalid viewer analytics before accepting replacement data',t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-viewers-invalid-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const file=path.join(dir,'viewers.json');
