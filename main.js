@@ -3,7 +3,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, safeStorage, dialo
 const axios=require('axios');
 const {createPlatformAccounts,normalChat,channelName}=require('./platform-accounts');
 const {normalizeAutomation}=require('./automation');
-const {preferences,redact,readJson,readJsonRecover,atomicJson,validateProfiles,validateSettingsDocument,validateFishingSettingsDocument,exportPreferences,importPreferences}=require('./data-safety');
+const {preferences,redact,readJson,readJsonRecover,atomicJson,validateProfiles,validateSettingsDocument,validateFishingSettingsDocument,validateConfigProfilesDocument,exportPreferences,importPreferences}=require('./data-safety');
 const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles}=require('./manager-resilience');
 const {validateTwitchToken}=require('./token-check');
 const {validateGoodGameToken}=require('./goodgame-oauth');
@@ -120,7 +120,7 @@ if(fishingSettingsWriteBlocked)log('error','Запись настроек рыб
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 const configProfilesPath = path.join(dataDir, 'configuration-profiles.json');
-let settingsWriteBlocked=false;
+let settingsWriteBlocked=false,configProfilesWriteBlocked=false;
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
 let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, channelConnections=null, channelCredentials=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
 let twitchPlatformSendSequence=0;
@@ -552,8 +552,13 @@ safeHandle('get-initial', () => ({
   profileFile: profilesPath, configProfiles:readConfigProfiles(), commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
 }));
 function readConfigProfiles(){
- try{return normalizeProfiles(readJson(configProfilesPath,2*1024*1024),{allowEmpty:true});}
- catch{return normalizeProfiles({},{allowEmpty:true});}
+ const loaded=readJsonRecover(configProfilesPath,2*1024*1024,Date.now,validateConfigProfilesDocument);
+ if(!loaded.ok){
+  if(loaded.writeBlocked){configProfilesWriteBlocked=true;log('error','Файл конфигурационных профилей повреждён, резервную копию создать не удалось. Запись профилей заблокирована.');}
+  else if(loaded.recoveryFile)log('warn','Повреждённые конфигурационные профили сохранены в резервной копии: '+path.basename(loaded.recoveryFile));
+  return normalizeProfiles({},{allowEmpty:true});
+ }
+ return normalizeProfiles(loaded.exists?loaded.value:{},{allowEmpty:true});
 }
 safeHandle('config-profiles-list',()=>readConfigProfiles());
 safeHandle('config-profiles-save',(_e,input={})=>{
