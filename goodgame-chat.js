@@ -29,13 +29,15 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
   if(current){try{current.close(1000,'client stop');}catch{}}
   changed();return {ok:true,message:'Чат GoodGame остановлен.'};
  }
- function failSocket(ws,message){
+ function failSocket(ws,message,{reconnect=true}={}){
   if(socket!==ws||manualStop||closed)return;
   socket=null;
   if(heartbeat)clearIntervalFn(heartbeat);heartbeat=null;clearConnectTimeout();clearJoinTimeout();
-  lastError=message;status='error';changed();
+  lastError=message;status='error';
+  if(!reconnect)manualStop=true;
+  changed();
   try{ws.close(1011,'connection error');}catch{}
-  scheduleReconnect();
+  if(reconnect)scheduleReconnect();
  }
  function scheduleReconnect(){
   if(manualStop||closed||reconnect)return;
@@ -67,7 +69,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
    send('auth',authData);
    if(socket!==ws)return;
    if(authUserId==='0')joinChannel(ws);
-   else { clearJoinTimeout(); joinTimeout=setTimeoutFn(()=>{joinTimeout=null;if(socket===ws&&status==='authenticating')failSocket(ws,'GoodGame не подтвердил OAuth-авторизацию. Проверь токен и повтори вход.');},15000); }
+   else { clearJoinTimeout(); joinTimeout=setTimeoutFn(()=>{joinTimeout=null;if(socket===ws&&status==='authenticating')failSocket(ws,'GoodGame не подтвердил OAuth-авторизацию. Проверь токен и повтори вход.',{reconnect:false});},15000); }
    heartbeat=setIntervalFn(()=>{send('ping',{});},25000);
    changed();
   });
@@ -78,13 +80,13 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
    if(frame.type==='ping'){send('pong',{});return;}
    if(frame.type==='success_auth'){
     if(authUserId==='0')return;
-    if(String(frame.data.user_id)!==authUserId){failSocket(ws,'GoodGame подтвердил другой аккаунт. Повтори авторизацию.');return;}
+    if(String(frame.data.user_id)!==authUserId){failSocket(ws,'GoodGame подтвердил другой аккаунт. Повтори авторизацию.',{reconnect:false});return;}
     authenticated=authUserId!=='0';
     if(!joinChannel(ws))return;
     return;
    }
    if(frame.type==='success_join'&&String(frame.data.channel_id)===channelId){clearJoinTimeout();attempt=0;status='receiving';lastError='';changed();return;}
-   if(frame.type==='error'){failSocket(ws,authUserId!=='0'?'GoodGame отклонил авторизацию или вход в канал. Проверь токен и права.':'Сервер GoodGame сообщил об ошибке подключения.');return;}
+   if(frame.type==='error'){failSocket(ws,authUserId!=='0'?'GoodGame отклонил авторизацию или вход в канал. Проверь токен и права.':'Сервер GoodGame сообщил об ошибке подключения.',{reconnect:authUserId==='0'});return;}
    if(frame.type==='message'){
     const entry=normalizeGoodGameMessage(frame.data,channelId);
     if(entry)onChat(entry);
