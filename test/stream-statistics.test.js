@@ -62,3 +62,22 @@ test('Twitch event analytics persist subscriptions, gifts, Bits and raids by day
   assert.match(csv,/2026-12-25;0;0;0;0;2;1;1;1;1;1;250;1;42/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('preserves corrupted daily statistics before accepting new samples',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-corrupt-'));const file=path.join(dir,'stats.json');
+ try{
+  const original='not-valid-stats';fs.writeFileSync(file,original);
+  assert.deepEqual(readDailyStats(file),{});
+  assert.equal(recordDailySnapshot(file,{messages:3},new Date('2026-12-25T10:00:00Z')).messages,3);
+  const backup=fs.readdirSync(dir).find(name=>name.startsWith('stats.json.recovery-'));
+  assert.ok(backup);assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('does not overwrite corrupted statistics when recovery backup fails',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-blocked-'));const file=path.join(dir,'stats.json'),original='preserve-me';
+ try{
+  fs.writeFileSync(file,original);const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('backup failed');};
+  try{assert.throws(()=>recordDailySnapshot(file,{messages:3},new Date('2026-12-25T10:00:00Z')));}finally{fs.copyFileSync=copy;}
+  assert.equal(fs.readFileSync(file,'utf8'),original);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
