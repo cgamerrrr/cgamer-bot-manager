@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateProfiles, preferences } = require('../data-safety');
+const { validateProfiles, preferences, readJsonRecover, validateSettingsDocument, validateFishingSettingsDocument } = require('../data-safety');
 
 test('validates legacy viewer profile keys', () => {
   const profiles = { viewer_1: { level: 1, xp: 5, coins: 100 } };
@@ -77,4 +77,29 @@ test('returns defaults signal for a missing JSON file without creating a recover
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const result = readJsonRecover(path.join(dir, 'missing.json'));
   assert.deepEqual(result, { exists: false, ok: true, value: null, recoveryFile: '', writeBlocked: false });
+});
+
+test('rejects syntactically valid settings with malformed nested structures', () => {
+  assert.equal(validateSettingsDocument({ twitchChannel: 'creator', providerKeys: { deepl: 'secret' }, eventsubAccounts: [{ username: 'creator', accessEncrypted: 'cipher' }] }), true);
+  assert.equal(validateSettingsDocument({ providerKeys: [] }), false);
+  assert.equal(validateSettingsDocument({ eventsubAccounts: [{ username: 42 }] }), false);
+  assert.equal(validateSettingsDocument({ schedules: {} }), false);
+  assert.equal(validateSettingsDocument({ commandCooldowns: { '!help': 'slow' } }), false);
+});
+test('backs up structurally invalid settings before recovery', t => {
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-structure-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'settings.json'),original=JSON.stringify({providerKeys:[],eventsubAccounts:[{username:42}]});
+  fs.writeFileSync(file,original);
+  const result=readJsonRecover(file,1024,()=>5678,validateSettingsDocument);
+  assert.equal(result.ok,false);assert.equal(result.writeBlocked,false);
+  assert.equal(fs.readFileSync(result.recoveryFile,'utf8'),original);
+  assert.equal(fs.readFileSync(file,'utf8'),original);
+});
+test('validates fishing settings nested data before normalization', () => {
+  assert.equal(validateFishingSettingsDocument({command:'!рыба',fishWeights:{Окунь:10},fishCatalog:{Окунь:{points:1}}}),true);
+  assert.equal(validateFishingSettingsDocument({fishWeights:[]}),false);
+  assert.equal(validateFishingSettingsDocument({customFish:[null]}),false);
+  assert.equal(validateFishingSettingsDocument({fishCatalog:{Окунь:'broken'}}),false);
 });
