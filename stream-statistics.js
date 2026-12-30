@@ -5,6 +5,7 @@ const {preserveCorruptFile}=require('./data-safety');
 const METRICS=['messages','participants','commands','translations','follows','subscriptions','resubscriptions','giftedSubscriptions','giftBombs','cheers','bits','raids','raidViewers'];
 const ADDITIVE_METRICS=['messages','commands','translations'];
 const MAX_METRIC_COUNT=Number.MAX_SAFE_INTEGER;
+const recoveredFiles=new Map();
 const EVENT_DELTAS={
  'twitch.subscription':event=>({subscriptions:1}),
  'twitch.resubscription':event=>({resubscriptions:1}),
@@ -32,9 +33,14 @@ function readDailyStats(file){
     if(!METRICS.includes(key)||typeof count!=='number'||!Number.isSafeInteger(count)||count<0||count>MAX_METRIC_COUNT)throw new Error('Invalid daily statistics counter: '+key);
    }
   }
+  recoveredFiles.delete(file);
   return value;
  }catch(error){
+  let fingerprint='';
+  try{const stat=fs.statSync(file);fingerprint=[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join(':');}catch{}
+  if(fingerprint&&recoveredFiles.get(file)===fingerprint)return {};
   if(!preserveCorruptFile(file))throw new Error('Повреждённая статистика не сохранена в резервную копию; запись заблокирована.',{cause:error});
+  if(fingerprint)recoveredFiles.set(file,fingerprint);
   return {};
  }
 }
@@ -42,7 +48,7 @@ function writeStats(file,all){
  const days=Object.keys(all).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort().slice(-365);
  const output=Object.fromEntries(days.map(x=>[x,all[x]]));
  fs.mkdirSync(path.dirname(file),{recursive:true});
- const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(output,null,2));fs.renameSync(tmp,file);
+ const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(output,null,2));fs.renameSync(tmp,file);recoveredFiles.delete(file);
 }
 function recordDailySnapshot(file,metrics={},now=new Date()){
  const all=readDailyStats(file),day=now.toISOString().slice(0,10),previous=all[day]||{},next={...previous};
