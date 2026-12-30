@@ -114,3 +114,14 @@ test('generated analytics counters remain valid for large totals and reject frac
  recordTwitchEvent(file,{type:'twitch.cheer',payload:{bits:1}},day);
  assert.equal(readDailyStats(file)['2026-12-27'].bits,Number.MAX_SAFE_INTEGER);
 });
+
+
+test('creates only one recovery copy while unchanged corrupt statistics are read repeatedly',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-recovery-repeat-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json');fs.writeFileSync(file,'{broken stats');
+ assert.deepEqual(readDailyStats(file),{});
+ assert.deepEqual(readDailyStats(file),{});
+ assert.equal(fs.readdirSync(dir).filter(name=>name.startsWith('stats.json.recovery-')).length,1);
+ fs.writeFileSync(file,JSON.stringify({'2026-12-25':{messages:4}}));
+ assert.equal(readDailyStats(file)['2026-12-25'].messages,4);
+});
