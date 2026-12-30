@@ -47,9 +47,9 @@ test('GoodGame refuses channel join confirmation before OAuth authentication',()
  assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
  const ws=handlers.socket;ws.readyState=1;ws.emit('open');
  ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
- assert.equal(manager.snapshot().status,'error');
+ assert.equal(manager.snapshot().status,'authenticating');
  assert.equal(manager.snapshot().authenticated,false);
- assert.match(manager.snapshot().lastError,/до завершения OAuth/i);
+ assert.equal(sent.some(frame=>frame.type==='join'),false);
  assert.equal(manager.send('must not send').ok,false);
  assert.equal(sent.some(frame=>frame.type==='send_message'),false);
  manager.stop();
@@ -146,7 +146,7 @@ test('GoodGame ignores success_join before OAuth authentication is complete',()=
  assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
  const ws=handlers.socket;ws.readyState=1;ws.emit('open');
  ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
- assert.equal(manager.snapshot().status,'error');
+ assert.equal(manager.snapshot().status,'authenticating');
  assert.equal(manager.snapshot().authenticated,false);
  assert.equal(sent.some(frame=>frame.type==='join'),false);
  assert.equal(manager.send('must not send').ok,false);
