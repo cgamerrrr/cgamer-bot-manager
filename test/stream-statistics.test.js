@@ -62,3 +62,26 @@ test('Twitch event analytics persist subscriptions, gifts, Bits and raids by day
   assert.match(csv,/2026-12-25;0;0;0;0;2;1;1;1;1;1;250;1;42/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('preserves corrupt daily analytics before writing fresh statistics',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-corrupt-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json'),original='{broken stats';fs.writeFileSync(file,original);
+ recordDailySnapshot(file,{messages:3},new Date('2026-12-25T10:00:00Z'));
+ const backup=fs.readdirSync(dir).find(name=>name.startsWith('stats.json.recovery-'));
+ assert.ok(backup);assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+ assert.equal(readDailyStats(file)['2026-12-25'].messages,3);
+});
+test('blocks statistics writes if corrupt data cannot be backed up',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-blocked-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json'),original='{broken stats';fs.writeFileSync(file,original);
+ const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('simulated backup failure');};
+ try{assert.throws(()=>recordDailySnapshot(file,{messages:3},new Date('2026-12-25T10:00:00Z')),/резервную копию/);}finally{fs.copyFileSync=copy;}
+ assert.equal(fs.readFileSync(file,'utf8'),original);
+});
+test('preserves structurally invalid daily statistics before replacement',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-invalid-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json'),original=JSON.stringify({'2026-12-25':{messages:-4}});fs.writeFileSync(file,original);
+ recordDailySnapshot(file,{messages:3},new Date('2026-12-25T10:00:00Z'));
+ const backup=fs.readdirSync(dir).find(name=>name.startsWith('stats.json.recovery-'));
+ assert.ok(backup);assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+});
