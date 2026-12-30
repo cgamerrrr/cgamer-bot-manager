@@ -9,6 +9,15 @@ const MAX_REWARDS = 100;
 const MAX_REDEMPTIONS = 5000;
 const MAX_PRICE = 1000000;
 
+function hasUniqueIds(items) {
+  const ids = new Set();
+  for (const item of items) {
+    if (ids.has(item.id)) return false;
+    ids.add(item.id);
+  }
+  return true;
+}
+
 function emptyState() {
   return { version: 1, nextRewardId: 1, nextRedemptionId: 1, rewards: [], redemptions: [] };
 }
@@ -32,7 +41,8 @@ function normalizeState(value) {
     typeof item.rewardName === 'string' && Number.isSafeInteger(item.price) && item.price > 0 &&
     typeof item.createdAt === 'string' && Number.isFinite(Date.parse(item.createdAt))
   );
-  if (validRewards.length !== value.rewards.length || validRedemptions.length !== value.redemptions.length) {
+  if (validRewards.length !== value.rewards.length || validRedemptions.length !== value.redemptions.length ||
+      !hasUniqueIds(validRewards) || !hasUniqueIds(validRedemptions)) {
     throw new Error('Некорректная запись в магазине наград.');
   }
   const rewards = validRewards.slice(-MAX_REWARDS);
