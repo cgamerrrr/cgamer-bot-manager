@@ -1,8 +1,7 @@
 'use strict';
 
 const fs=require('node:fs');
-const path=require('node:path');
-const {preserveCorruptFile}=require('./data-safety');
+const {preserveCorruptFile,atomicJson}=require('./data-safety');
 const MAX_VIEWERS=5000;
 const RETENTION_DAYS=90;
 const FLUSH_DELAY_MS=1500;
@@ -50,10 +49,7 @@ function pruneViewer(viewer,cutoff){
  return changed;
 }
 function writeStore(file,store){
- fs.mkdirSync(path.dirname(file),{recursive:true});
- const temp=file+'.tmp';
- fs.writeFileSync(temp,JSON.stringify(store,null,2),'utf8');
- fs.renameSync(temp,file);
+ atomicJson(file,store);
 }
 function scheduleFlush(file,state){
  if(state.writeBlocked)return;
