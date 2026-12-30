@@ -33,6 +33,10 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
   let closed = false;
   let writeBlocked = false;
 
+  function encryptionAvailable() {
+    try { return safeStorage.isEncryptionAvailable() === true; } catch { return false; }
+  }
+
   function preserveRecoveryCopy() {
     if (!fs.existsSync(file)) return true;
     const stamp = String(Date.now());
@@ -70,7 +74,7 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
           updatedAt: clean(row.updatedAt, 40)
         };
         const token = decrypt(connectionId);
-        if (safeStorage.isEncryptionAvailable() && !token) {
+        if (encryptionAvailable() && !token) {
           throw new Error('Invalid encrypted credential.');
         }
         if (token) {
@@ -85,7 +89,7 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
 
   function decrypt(connectionId) {
     const row = records[connectionId];
-    if (!row || !safeStorage.isEncryptionAvailable()) return '';
+    if (!row || !encryptionAvailable()) return '';
     try {
       const token = safeStorage.decryptString(Buffer.from(row.encryptedToken, 'base64'));
       return validToken(token) ? token : '';
@@ -117,7 +121,7 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
         !validToken(input.token)) {
       return { ok: false, message: 'Проверь платформу, ID подключения и токен.' };
     }
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!encryptionAvailable()) {
       return { ok: false, message: 'Защищённое хранилище Windows недоступно. Токен не сохранён.' };
     }
     if (!records[connectionId] && Object.keys(records).length >= MAX_ACCOUNTS) {
@@ -164,7 +168,7 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
 
   function remove(connectionId) {
     if (closed) return { ok: false, message: 'Хранилище авторизаций закрывается.' };
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!encryptionAvailable()) {
       return { ok: false, message: 'Защищённое хранилище Windows недоступно. Авторизация не удалена.' };
     }
     if (!validConnectionId(connectionId) || !records[connectionId]) {
