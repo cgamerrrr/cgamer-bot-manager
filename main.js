@@ -59,7 +59,7 @@ let twitchConnected = false;
 let connectionState='stopped';
 let eventSubStatus='stopped';
 let connectionDetail={};
-let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
+let logId=0, logTimer=null, logWriteWarned=false, journalWriteBlocked=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
 let metrics={}, lastMetricSample=null, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
 let completeShutdown=null;
 const managerEvents=createEventBus({maxHistory:500});
@@ -161,6 +161,7 @@ function clearPlatformChat(platform){unifiedChat.clear(platform);chatBuffer=unif
 
 function flushJournal(){
  clearTimeout(logTimer);logTimer=null;
+ if(journalWriteBlocked)return;
  try{saveLogs(journalPath,logBuffer,secretValues);logWriteWarned=false;}
  catch{if(!logWriteWarned){logWriteWarned=true;const entry={id:++logId,time:new Date().toISOString(),level:'warn',message:'Не удалось сохранить журнал на диск. Проверь доступное место и права записи.'};logBuffer.push(entry);logBuffer=logBuffer.slice(-MAX_LOG_LINES);if(win&&!win.isDestroyed())win.webContents.send('log-entry',entry);}}
 }
@@ -263,7 +264,7 @@ function loadSettings() {
    try{if(fs.existsSync(file)){const old=readJson(file);if(old?.format!=='cgamer-preferences')atomicJson(file,safePreferences(old,secretValues));}}catch{log('warn','Не удалось обновить формат старой копии настроек.');}
   }
   try{const previous=loadLogs(journalPath,secretValues);const early=logBuffer;logBuffer=previous;logId=previous.length;for(const entry of early)logBuffer.push({...entry,id:++logId,message:redact(entry.message,secretValues)});logBuffer=logBuffer.slice(-MAX_LOG_LINES);saveLogs(journalPath,logBuffer,secretValues);}
-  catch{log('warn','Не удалось прочитать сохранённый журнал.');}
+  catch(error){if(error?.writeBlocked)journalWriteBlocked=true;log('warn','Не удалось прочитать сохранённый журнал.');if(journalWriteBlocked)log('error','Запись журнала заблокирована: повреждённый файл не удалось сохранить в резервную копию.');}
 }
 function saveSettings() {
   if(settingsWriteBlocked)throw Error('Сохранение заблокировано: исходный файл настроек не удалось сохранить в резервную копию.');
