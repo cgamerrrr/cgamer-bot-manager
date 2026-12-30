@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const {readJson,atomicJson,redact,exportPreferences}=require('./data-safety');
+const {readJson,readJsonRecover,preserveCorruptFile,atomicJson,redact,exportPreferences}=require('./data-safety');
 const FLAGS=Object.freeze(['commandsEnabled','timersEnabled','translationEnabled','greetEnabled','antiSpam','notificationsEnabled']);
 function quickPatch(input){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Некорректный переключатель.');
@@ -22,11 +22,19 @@ function backupSettings(dir,settings,secrets=[],now=Date.now()){
  for(const name of names.slice(7))fs.unlinkSync(path.join(folder,name));
  return file;
 }
+function validLogDocument(data){
+ return Array.isArray(data)&&data.every(e=>e&&typeof e==='object'&&!Array.isArray(e)&&['info','warn','error'].includes(e.level)&&typeof e.message==='string'&&typeof e.time==='string'&&Number.isFinite(Date.parse(e.time)));
+}
 function loadLogs(file,secrets=[]){
  if(!fs.existsSync(file))return [];
- const data=readJson(file,16*1024*1024);
- if(!Array.isArray(data))throw Error('Некорректный журнал.');
- const cleaned=data.slice(-2000).filter(e=>e&&['info','warn','error'].includes(e.level)&&typeof e.message==='string'&&typeof e.time==='string'&&Number.isFinite(Date.parse(e.time))).map((e,i)=>({id:i+1,time:new Date(e.time).toISOString(),level:e.level,message:sanitizeLogMessage(e.message,secrets)}));
+ const loaded=readJsonRecover(file,16*1024*1024,Date.now,validLogDocument);
+ if(!loaded.ok){
+  if(loaded.writeBlocked){const error=Error('Повреждённый журнал не удалось сохранить в резервную копию; запись заблокирована.');error.writeBlocked=true;throw error;}
+  const cleaned=[];
+  saveLogs(file,cleaned,secrets);
+  return cleaned;
+ }
+ const cleaned=loaded.value.slice(-2000).map((e,i)=>({id:i+1,time:new Date(e.time).toISOString(),level:e.level,message:sanitizeLogMessage(e.message,secrets)}));
  // Rewrite the journal immediately so credentials from older app versions are removed from disk.
  saveLogs(file,cleaned,secrets);
  return cleaned;
