@@ -246,6 +246,24 @@ test('preserves credentials when safeStorage availability check throws', t => {
     name.startsWith('channel-credentials.json.recovery-')), false);
 });
 
+test('does not treat credentials as corrupted when safeStorage availability changes during load', t => {
+  const f = fixture(t);
+  const initial = f.create();
+  assert.equal(initial.save('twitch:one', {
+    platform: 'twitch',
+    token: 'oauth:stable123'
+  }).ok, true);
+  initial.shutdown();
+
+  let checks = 0;
+  f.safeStorage.isEncryptionAvailable = () => ++checks > 1;
+  const vault = f.create();
+  assert.equal(vault.list().length, 1);
+  assert.equal(vault.getToken('twitch:one'), 'oauth:stable123');
+  assert.equal(fs.readdirSync(path.dirname(f.file)).some(name =>
+    name.startsWith('channel-credentials.json.recovery-')), false);
+});
+
 test('preserves existing credentials when encryption of an update fails', t => {
   const f = fixture(t);
   const vault = f.create();
