@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CGamer Fishing Overlay</title><link rel="stylesheet" href="overlay.css"></head>
 <body><main class="scene" aria-label="Визуальная игра Рыбалка">
-<canvas id="water" aria-hidden="true"></canvas>
+<canvas id="sceneArt" aria-hidden="true"></canvas>
 <div class="sky"></div><div class="sun"></div><div class="far-hills"></div><div class="near-hills"></div><div class="lake"></div><div class="shore"></div>
 <div class="title"><span>CGAMER</span><strong>FISHING CLUB</strong><small>ЧАТ РЫБАЧИТ — СТРИМ ЖИВЁТ</small></div>
 <div class="weather" id="weather">☀ ЯСНО</div>
@@ -11,4 +11,4 @@
 <svg class="shore-reeds" viewBox="0 0 180 140" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-width="5"><path d="M28 140 Q16 85 8 60 M38 140 Q38 70 48 35 M56 140 Q64 81 83 54 M76 140 Q87 102 112 83 M94 140 Q112 109 142 105" stroke="#567f59"/><path d="M35 140 Q25 80 26 42 M65 140 Q54 87 61 61 M85 140 Q99 92 104 71" stroke="#71956a"/></g><g fill="#a17c4e"><ellipse cx="26" cy="36" rx="5" ry="13"/><ellipse cx="49" cy="29" rx="5" ry="13"/><ellipse cx="105" cy="65" rx="4" ry="11"/></g></svg><div class="water-shine"></div><div class="catch-toast" id="catchToast" aria-live="polite"></div>
 <section class="hud"><div class="hud-head"><b>СЕЙЧАС ЛОВИТ</b><span id="queueCount">0 в очереди</span></div><div id="queue" class="queue"><span class="empty">Ожидаем рыбаков из чата…</span></div><div class="hud-foot"><span id="status">Забрасываем удочку…</span><b id="caughtCount">УЛОВ: 0</b></div></section>
 <div class="watermark">CGAMER BOT MANAGER <i>•</i> FISHING GAME</div>
-</main><script src="obs-mode.js"></script><script src="game-engine.js"></script><script src="overlay.js"></script></body></html>
+</main><script src="obs-mode.js"></script><script src="game-engine.js"></script><script src="scene-3d.js"></script><script src="scene-art.js"></script><script src="overlay.js"></script></body></html>

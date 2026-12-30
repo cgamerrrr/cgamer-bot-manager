@@ -63,3 +63,12 @@ test('game mode and custom catch artwork are normalized',()=>{
  assert.equal(normalizeFishingSettings({weatherMode:'unknown'}).weatherMode,'auto');
  assert.equal(normalizeFishingSettings({customFish:[{id:'test',displayName:'Тест',image:'invalid'}]}).customFish[0].image,undefined);
 });
+
+test('all live fishing aliases and the configured command start the game',()=>{
+ const {isFishingJoinCommand}=require('../fishing-settings');
+ for(const command of ['!рыбалка',' !РЫБА ','!fish now','!cast','!ловить']){
+  assert.equal(isFishingJoinCommand(command,{command:'!ловить'}),true,command);
+ }
+ assert.equal(isFishingJoinCommand('!рыбалка_монеты'),false);
+ assert.equal(isFishingJoinCommand('!рыбалкой'),false);
+});

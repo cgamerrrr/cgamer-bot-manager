@@ -2,7 +2,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;if(root)root.CGamerFishingEngine=api;})(typeof globalThis!=='undefined'?globalThis:null,function(){
  const FISH=[{name:'Окунь',emoji:'🐟',rarity:'Обычная',weight:1},{name:'Карась',emoji:'🐠',rarity:'Обычная',weight:1},{name:'Щука',emoji:'🐡',rarity:'Редкая',weight:3},{name:'Золотой карп',emoji:'🐠',rarity:'Эпическая',weight:7},{name:'Лунная рыба',emoji:'🌟',rarity:'Легендарная',weight:15}];
  function sanitizeName(value){return String(value||'Рыбак').replace(/^@/,'').replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,24)||'Рыбак';}
- function isFishingCommand(value){return /^(!рыба|!fish|!cast)(?:\s|$)/i.test(String(value||'').trim());}
+ function isFishingCommand(value){return /^(!рыбалка|!рыба|!fish|!cast)(?:\s|$)/i.test(String(value||'').trim());}
  function isHookCommand(value){return /^(!подсечь|!подсекай|!hook|!reel)(?:\s|$)/i.test(String(value||'').trim());}
  function viewerIdentityKey(name,platform='twitch'){const source=String(platform||'twitch').trim().toLowerCase();return source+':'+sanitizeName(name).toLocaleLowerCase('ru-RU');}
  function isFishingRedemption(title){return /рыбал|fishing|удочк|cast/i.test(String(title||''));}

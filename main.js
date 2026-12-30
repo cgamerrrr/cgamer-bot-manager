@@ -23,7 +23,7 @@ const { createDiagnosticGitHub } = require('./diagnostic-github');
 const { normalizeTwitchEvent } = require('./twitch-events');
 const { createFishingStore } = require('./fishing-store');
 const { createFishingQueueStore } = require('./fishing-queue-store');
-const { normalizeFishingSettings, isFishingReward } = require('./fishing-settings');
+const { normalizeFishingSettings, isFishingReward, isFishingJoinCommand } = require('./fishing-settings');
 const { recordMetricSample, recordTwitchEvent, readDailyStats, toCsv } = require('./stream-statistics');
 const { recordViewerMessage, readViewerActivity, flushViewerActivity } = require('./viewer-analytics');
 const { createChannelRegistry } = require('./channel-registry');
@@ -46,6 +46,7 @@ let lastDiagnosticReportPath = null, lastDiagnosticJsonPath = null;
 let win = null;
 let fishingWindow = null;
 let pendingFishingEvents = [];
+let pendingFishingChats = [];
 let fishingQueueSnapshot = [];
 let tray = null;
 let bot = null;
@@ -123,8 +124,20 @@ function publishChat(platform,row){
  const safe=unifiedChat.add({...entry,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)});if(!safe)return;
  chatId=safe.id;chatBuffer=unifiedChat.list();
  if(win&&!win.isDestroyed())win.webContents.send('platform-chat',safe);
- if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-chat',safe);
+ deliverFishingChat(safe);
  emitManagerEvent('chat.message',safe);
+}
+function deliverFishingChat(entry){
+ const join=fishingSettings.enableChatCommands&&isFishingJoinCommand(entry.text,fishingSettings);
+ if(!fishingWindow||fishingWindow.isDestroyed()){
+  if(!join)return;
+  pendingFishingChats.push(entry);pendingFishingChats=pendingFishingChats.slice(-100);
+  openFishingOverlay();return;
+ }
+ if(fishingWindow.webContents.isLoading()){
+  pendingFishingChats.push(entry);pendingFishingChats=pendingFishingChats.slice(-100);return;
+ }
+ fishingWindow.webContents.send('fishing-chat',entry);
 }
 function failPendingTwitchPlatformSends(){
  for(const [requestId,finish] of pendingTwitchPlatformSends){pendingTwitchPlatformSends.delete(requestId);finish(false);}
@@ -454,8 +467,9 @@ function createWindow() {
 function openFishingOverlay(){
  if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.show();fishingWindow.focus();return {ok:true};}
  fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,title:'CGamer Fishing Overlay',transparent:true,backgroundColor:'#00000000',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ fishingWindow.setMenu(null);
  fishingWindow.loadFile(path.join(__dirname,'fishing-game','overlay.html'));
- fishingWindow.webContents.on('did-finish-load',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);fishingWindow.webContents.send('fishing-queue-restore',fishingQueueSnapshot);}const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
+ fishingWindow.webContents.on('did-finish-load',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);fishingWindow.webContents.send('fishing-queue-restore',fishingQueueSnapshot);const chats=pendingFishingChats;pendingFishingChats=[];for(const chat of chats)fishingWindow.webContents.send('fishing-chat',chat);}const pending=pendingFishingEvents;pendingFishingEvents=[];for(const event of pending){if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-event',event);}});
  fishingWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  fishingWindow.once('ready-to-show',()=>fishingWindow?.show());
  fishingWindow.on('closed',()=>{fishingWindow=null;});

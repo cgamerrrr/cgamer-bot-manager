@@ -38,3 +38,12 @@ test('weather selection and manual mode are applied to the running overlay',asyn
   x.settings({weatherMode:'night'});assert.equal(x.w.document.querySelector('.scene').dataset.weather,'night');
  }finally{x.dom.window.close();}
 });
+test('both Russian fishing commands join the visual queue',()=>{
+ const x=setup();try{
+  for(const [username,text] of [['one','!рыбалка'],['two','!рыба']]){
+   x.w.dispatchEvent(new x.w.MessageEvent('message',{data:{type:'cgamer-fishing-chat',message:{platform:'twitch',username,text}}}));
+  }
+  assert.match(x.w.document.getElementById('queueCount').textContent,/2/);
+  assert.equal(x.w.document.querySelector('.scene').dataset.phase,'casting');
+ }finally{x.dom.window.close();}
+});

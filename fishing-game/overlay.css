@@ -30,3 +30,19 @@ html.obs-mode #water{display:none!important}
 html.obs-mode .shore-reeds{display:none}
 .sky:after{content:"";position:absolute;inset:8% 0 12%;opacity:.22;background:radial-gradient(ellipse at 22% 30%,#e1edf0 0 3%,transparent 10%),radial-gradient(ellipse at 69% 15%,#e1edf0 0 4%,transparent 12%),radial-gradient(ellipse at 91% 48%,#e1edf0 0 2%,transparent 8%);pointer-events:none}
 .scene[data-weather="night"] .sky:after{opacity:.08}
+/* The interactive canvas replaces the legacy flat scene when available. */
+#sceneArt{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.scene.canvas-scene{background:transparent}
+.canvas-scene .sky,.canvas-scene .sun,.canvas-scene .far-hills,.canvas-scene .near-hills,.canvas-scene .lake,.canvas-scene .shore,.canvas-scene .dock,.canvas-scene .water-shine,.canvas-scene .weather-effects,.canvas-scene .leaping-fish,.canvas-scene .shore-reeds{display:none!important}
+.canvas-scene .title{top:5%;left:4%;gap:1px;text-shadow:0 2px 10px #17354799}
+.canvas-scene .title strong{font-size:clamp(20px,2.7vw,38px);letter-spacing:1px}
+.canvas-scene .title span,.canvas-scene .title small{color:#e0eee5}
+.canvas-scene .hud{top:24%;background:#17384bd9;border-color:#d5e9e766}
+.canvas-scene .weather{top:5%}
+.canvas-scene .catch-toast{top:51%}
+@media(prefers-reduced-motion:reduce){.canvas-scene .catch-toast{transition:none}}
+.webgl-scene .title strong{font-size:clamp(16px,1.6vw,24px);letter-spacing:.5px}
+.webgl-scene .title small{display:none}
+.webgl-scene .watermark{display:none}
+.webgl-scene .hud{top:auto;bottom:5%;width:min(290px,32vw)}
+html.obs-mode .webgl-scene .hud{top:12%;bottom:auto}

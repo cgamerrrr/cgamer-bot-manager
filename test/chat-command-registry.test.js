@@ -20,5 +20,6 @@ test('command registry and alias lists are immutable and unique', () => {
 
 test('!рыба is reserved for the live fishing overlay, not the legacy coin-fishing command', () => {
   assert.equal(resolveChatCommand('!рыба'), null);
-  assert.equal(resolveChatCommand('!рыбалка'), 'fish');
+  assert.equal(resolveChatCommand('!рыбалка'), null);
+  assert.equal(resolveChatCommand('!рыбалка_монеты'), 'fish');
 });
