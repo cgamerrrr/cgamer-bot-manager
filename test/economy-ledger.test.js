@@ -57,6 +57,20 @@ test('does not silently replace a corrupt journal', t => {
   assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), '{broken');
 });
 
+test('blocks economy-ledger writes when recovery backup fails', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-ledger-backup-failure-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'transactions.json');
+  const original = '{broken';
+  fs.writeFileSync(file, original, 'utf8');
+  const ledger = createEconomyLedger(file);
+  const copy = fs.copyFileSync;
+  fs.copyFileSync = () => { throw new Error('simulated backup failure'); };
+  try { assert.throws(() => ledger.getHistory('viewer')); } finally { fs.copyFileSync = copy; }
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.deepEqual(fs.readdirSync(dir), ['transactions.json']);
+});
+
 test('preserves the complete economy journal when one entry is structurally invalid', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-ledger-invalid-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
