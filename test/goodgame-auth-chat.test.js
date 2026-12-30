@@ -155,3 +155,17 @@ test('GoodGame ignores a late duplicate success_auth after authentication has ad
  assert.equal(sent.filter(frame=>frame.type==='join').length,joinCount);
  manager.stop();
 });
+
+test('GoodGame ignores success_join for a different channel while joining',()=>{
+ const {manager,sent,handlers}=harness();
+ assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
+ const ws=handlers.socket;ws.readyState=1;ws.emit('open');
+ ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'12345'}})});
+ assert.equal(manager.snapshot().status,'joining');
+ ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'84'}})});
+ assert.equal(manager.snapshot().status,'joining');
+ assert.equal(manager.snapshot().authenticated,true);
+ ws.emit('message',{data:JSON.stringify({type:'success_join',data:{channel_id:'42'}})});
+ assert.equal(manager.snapshot().status,'receiving');
+ manager.stop();
+});
