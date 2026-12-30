@@ -1051,7 +1051,7 @@ function renderLinkedChannels(channels,credentials=[]){
    const credentialStatus=document.createElement('small');credentialStatus.textContent=credential?.hasToken?'OAuth сохранён · канал готов к подключению':'Нужен OAuth-токен Twitch с chat:read и chat:edit';info.append(credentialStatus);
   }else if(channel.platform==='goodgame'){
    const credential=credentials.find(item=>item.connectionId===channel.id);
-   const credentialStatus=document.createElement('small');credentialStatus.textContent=credential?.hasToken?'GoodGame OAuth сохранён · авторизованный чат':'Гостевой режим · только чтение. Для отправки подключи OAuth';info.append(credentialStatus);
+   const credentialStatus=document.createElement('small');credentialStatus.textContent=credential?.hasToken?'GoodGame OAuth-токен сохранён · проверка авторизации при подключении':'Гостевой режим · только чтение. Для отправки нужен OAuth-токен';info.append(credentialStatus);
   }else{
    const credentialStatus=document.createElement('small');credentialStatus.textContent='Независимая авторизация этой платформы ещё в разработке';info.append(credentialStatus);
   }
