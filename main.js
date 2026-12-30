@@ -109,13 +109,14 @@ fishingStore.setFishCatalog(fishingSettings.fishCatalog);
 if(!fishingSettingsLoad.exists||(fishingSettingsLoad.recoveryFile&&!fishingSettingsWriteBlocked)){
  try{atomicJson(fishingSettingsPath,fishingSettings);}catch{fishingSettingsWriteBlocked=true;log('warn','Не удалось сохранить настройки рыбалки по умолчанию.');}
 }
-if(fishingSettingsLoad.recoveryFile)log('warn','Повреждённый файл настроек рыбалки сохранён в резервной копии: '+path.basename(fishingSettingsLoad.recoveryFile));
-if(fishingSettingsWriteBlocked)log('error','Запись настроек рыбалки заблокирована: исходный файл не удалось сохранить в резервную копию.');
+const fishingSettingsRecoveryFile=fishingSettingsLoad.recoveryFile;
 const diagnosticGitHub = createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal: url => shell.openExternal(url) });
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
 const managerEventPath=path.join(dataDir,'manager-events.json');
 let managerEventTimer=null,managerEventWriteWarned=false;
+if(fishingSettingsRecoveryFile)log('warn','Повреждённый файл настроек рыбалки сохранён в резервной копии: '+path.basename(fishingSettingsRecoveryFile));
+if(fishingSettingsWriteBlocked)log('error','Запись настроек рыбалки заблокирована: исходный файл не удалось сохранить в резервную копию.');
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 const configProfilesPath = path.join(dataDir, 'configuration-profiles.json');
