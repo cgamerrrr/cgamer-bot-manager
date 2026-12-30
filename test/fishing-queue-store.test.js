@@ -73,3 +73,14 @@ test('does not overwrite corrupted queue when recovery backup fails',()=>{
   assert.equal(fs.readFileSync(f.file,'utf8'),original);
  }finally{f.cleanup();}
 });
+
+test('does not overwrite corrupted queue when recovery backup fails',()=>{
+ const f=fixture();
+ try{
+  const original='keep-queue-original';fs.writeFileSync(f.file,original);
+  const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('backup failed');};
+  let store;try{store=createFishingQueueStore({file:f.file,now:()=>12345});store.load();}finally{fs.copyFileSync=copy;}
+  assert.equal(store.save([{id:'fish-1',name:'Viewer',platform:'twitch'}]).ok,false);
+  assert.equal(fs.readFileSync(f.file,'utf8'),original);
+ }finally{f.cleanup();}
+});
