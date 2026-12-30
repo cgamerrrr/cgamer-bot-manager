@@ -173,3 +173,31 @@ test('preserves credential files that exceed the supported account limit', t => 
   assert.ok(recovery);
   assert.equal(fs.readFileSync(path.join(path.dirname(f.file), recovery), 'utf8'), original);
 });
+
+test('preserves credential files when an encrypted token cannot be decrypted', t => {
+  const f = fixture(t);
+  const original = JSON.stringify({
+    version: 1,
+    accounts: {
+      'twitch:broken': {
+        platform: 'twitch',
+        encryptedToken: Buffer.from('not-valid-ciphertext').toString('base64')
+      },
+      'kick:valid': {
+        platform: 'kick',
+        encryptedToken: Buffer.from('encrypted:kick-secret-123').toString('base64')
+      }
+    }
+  });
+  fs.writeFileSync(f.file, original);
+  const vault = f.create();
+  assert.equal(vault.list().length, 0);
+  assert.equal(vault.save('twitch:recovered', {
+    platform: 'twitch',
+    token: 'oauth:recovered123'
+  }).ok, true);
+  const recovery = fs.readdirSync(path.dirname(f.file))
+    .find(name => name.startsWith('channel-credentials.json.recovery-'));
+  assert.ok(recovery);
+  assert.equal(fs.readFileSync(path.join(path.dirname(f.file), recovery), 'utf8'), original);
+});
