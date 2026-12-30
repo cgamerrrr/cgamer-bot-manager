@@ -48,9 +48,23 @@ test('GoodGame authenticated chat rejects mismatched authenticated identity',()=
  const ws=handlers.socket;ws.readyState=1;ws.emit('open');
  ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'99999',user_name:'other'}})});
  assert.equal(sent.some(frame=>frame.type==='join'),false);
- assert.equal(manager.snapshot().status,'reconnecting');
+ assert.equal(manager.snapshot().status,'error');
  assert.match(manager.snapshot().lastError,/другой аккаунт/i);
+ assert.equal(timers.filter(timer=>timer.delay!==15000).length,0);
  assert.equal(manager.snapshot().authenticated,false);
+ manager.stop();
+});
+
+test('GoodGame rejected OAuth credentials stop instead of reconnecting forever',()=>{
+ const {manager,handlers,timers}=harness();
+ assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
+ const ws=handlers.socket;ws.readyState=1;ws.emit('open');
+ ws.emit('message',{data:JSON.stringify({type:'error',data:{message:'invalid token'}})});
+ assert.equal(manager.snapshot().status,'error');
+ assert.match(manager.snapshot().lastError,/отклонил авторизацию/i);
+ assert.equal(ws.closed,true);
+ assert.equal(timers.filter(timer=>timer.delay!==15000).length,0);
+ assert.equal(manager.send('should not send').ok,false);
  manager.stop();
 });
 
@@ -62,8 +76,9 @@ test('GoodGame authenticated chat times out if OAuth authentication is not confi
  assert.ok(authTimeout);
  authTimeout.fn();
  assert.equal(ws.closed,true);
- assert.equal(manager.snapshot().status,'reconnecting');
+ assert.equal(manager.snapshot().status,'error');
  assert.match(manager.snapshot().lastError,/не подтвердил OAuth/i);
+ assert.equal(timers.filter(timer=>timer.delay!==15000).length,0);
  manager.stop();
 });
 
