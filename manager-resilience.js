@@ -59,7 +59,7 @@ function restoreProfiles({sourceFile,destinationFile,backupDir,now=Date.now()}){
    fs.copyFileSync(destinationFile,quarantine,fs.constants.COPYFILE_EXCL);
   }
   backupFile=fs.existsSync(validBackup)?validBackup:path.join(backupDir,'fish_data-corrupt-'+stamp+'.json');
-  const retained=fs.readdirSync(backupDir).filter(name=>/^fish_data-(?:before-restore|corrupt)-.*\\.json$/.test(name))
+  const retained=fs.readdirSync(backupDir).filter(name=>/^fish_data-(?:before-restore|corrupt)-.*\.json$/.test(name))
    .map(name=>({name,time:fs.statSync(path.join(backupDir,name)).mtimeMs})).sort((a,b)=>b.time-a.time);
   for(const old of retained.slice(7))fs.unlinkSync(path.join(backupDir,old.name));
  }
