@@ -10,11 +10,25 @@ const PRUNE_INTERVAL_MS=60*60*1000;
 const NAME=/^[a-z0-9_]{1,25}$/;
 const stores=new Map();
 
+function validateStore(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid viewer analytics format.');
+ for(const [name,viewer] of Object.entries(value)){
+  if(!NAME.test(name)||!viewer||typeof viewer!=='object'||Array.isArray(viewer))throw new Error('Invalid viewer analytics entry.');
+  if(viewer.totalMessages!==undefined&&(!Number.isSafeInteger(viewer.totalMessages)||viewer.totalMessages<0))throw new Error('Invalid viewer message counter.');
+  for(const field of ['firstSeen','lastSeen']){
+   if(viewer[field]!==undefined&&(typeof viewer[field]!=='string'||!Number.isFinite(Date.parse(viewer[field]))))throw new Error('Invalid viewer timestamp.');
+  }
+  if(!viewer.daily||typeof viewer.daily!=='object'||Array.isArray(viewer.daily))throw new Error('Invalid viewer daily activity.');
+  for(const [day,count] of Object.entries(viewer.daily)){
+   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||new Date(day).toISOString?.().slice(0,10)!==day||!Number.isSafeInteger(count)||count<0)throw new Error('Invalid viewer daily counter.');
+  }
+ }
+ return value;
+}
 function readStore(file){
  if(!fs.existsSync(file))return {data:{},writeBlocked:false,recoveryFile:''};
  try{
-  const value=JSON.parse(fs.readFileSync(file,'utf8'));
-  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid viewer analytics format.');
+  const value=validateStore(JSON.parse(fs.readFileSync(file,'utf8')));
   return {data:value,writeBlocked:false,recoveryFile:''};
  }catch{
   const recoveryFile=preserveCorruptFile(file);
@@ -30,7 +44,7 @@ function dayKey(value){return new Date(value).toISOString().slice(0,10);}
 function pruneViewer(viewer,cutoff){
  const daily=viewer.daily&&typeof viewer.daily==='object'&&!Array.isArray(viewer.daily)?viewer.daily:{};
  let changed=false;
- for(const day of Object.keys(daily))if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<cutoff){delete daily[day];changed=true;}
+ for(const day of Object.keys(daily))if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||day<cutoff){delete daily[day];changed=true;}
  viewer.daily=daily;
  return changed;
 }
