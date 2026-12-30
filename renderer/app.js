@@ -254,9 +254,9 @@ function renderDashboardPlatforms(){
  setDashboardPlatform('Goodgame',ggView[0],ggView[1],ggView[2]);
  setDashboardPlatform('Vk',vk.hasToken?'API-токен сохранён':'Не подключён',vk.hasToken?(vk.channel||'Канал задан'):'Добавь API-токен в настройках',vk.hasToken?'blue':'');
 }
-function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5';const dashboardState=$('dashboardProcessState');if(dashboardState)dashboardState.textContent=running?'● Бот работает':'○ Бот остановлен';document.querySelectorAll('[data-dashboard-action="startBtn"]').forEach(button=>button.disabled=running);document.querySelectorAll('[data-dashboard-action="stopBtn"],[data-dashboard-action="restartBtn"]').forEach(button=>button.disabled=!running||s.connectionState==='stopping');}
+function updateStatus(s){currentStatus=s;renderDashboardPlatforms();$('channelBadge').textContent='● '+s.twitchChannel;$('channelName').textContent=s.twitchChannel;$('botName').textContent='Аккаунт бота: '+s.botUsername;$('welcomeBot').textContent=s.botUsername;const running=!!s.running;$('mainStatus').textContent=running?'Работает':'Остановлен';$('statusDetail').textContent=running?`Процесс PID: ${s.pid||'—'}`:'Ожидает запуска';$('statusLabel').textContent=running?(s.twitchState||'Подключение к Twitch…'):'Не подключён';$('mainDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideDot').className='dot '+(running?(s.twitchConnected?'green':'blue'):'red');$('sideStatus').textContent=running?'Бот работает':'Бот остановлен';$('startBtn').disabled=running;$('stopBtn').disabled=!running||s.connectionState==='stopping';$('restartBtn').disabled=!running||s.connectionState==='stopping';$('startBtn').style.opacity=running?'.5':'1';$('stopBtn').style.opacity=running? '1':'.5';const dashboardState=$('dashboardProcessState');if(dashboardState)dashboardState.textContent=running?'● Бот работает':'○ Бот остановлен';document.querySelectorAll('[data-dashboard-action="startBtn"]').forEach(button=>button.disabled=running);document.querySelectorAll('[data-dashboard-action="stopBtn"],[data-dashboard-action="restartBtn"]').forEach(button=>button.disabled=!running||s.connectionState==='stopping');window.dispatchEvent(new CustomEvent('cgamer-runtime-status',{detail:{running:!!s.running,twitchConnected:!!s.twitchConnected}}));}
 function updateConfiguredIdentity(settings){if(!settings||typeof settings!=='object')return;updateStatus({...currentStatus,botUsername:settings.botUsername??currentStatus.botUsername,twitchChannel:settings.twitchChannel??currentStatus.twitchChannel});}
-function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>{const active=p===target;p.classList.toggle('active',active);p.style.display=active?'block':'none';p.style.position='relative';p.style.inset='auto';p.style.marginBlockStart='0';});document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});const main=document.querySelector('.main');if(main)main.scrollTop=0;target.scrollTop=0;document.documentElement.scrollTop=0;document.body.scrollTop=0;window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'CGamer Bot',analytics:'Аналитика',platforms:'Интеграции',multichat:'Мультичат',fishing:'Рыбалка для зрителей',admin:'Администрирование'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';}
+function showPage(name){const target=$(`page-${name}`);if(!target)return;document.querySelectorAll('.page').forEach(p=>{const active=p===target;p.classList.toggle('active',active);p.style.display=active?'block':'none';p.style.position='relative';p.style.inset='auto';p.style.marginBlockStart='0';});document.querySelectorAll('.nav').forEach(n=>{const active=n.dataset.page===name;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});const main=document.querySelector('.main');if(main)main.scrollTop=0;target.scrollTop=0;document.documentElement.scrollTop=0;document.body.scrollTop=0;window.scrollTo({top:0,left:0,behavior:'auto'});const titles={overview:'Главная',commands:'Команды',translations:'Переводчик',automation:'Автоматизация',logs:'Журнал',events:'События',settings:'Настройки',bot:'CGamer Bot',analytics:'Аналитика',platforms:'Интеграции',multichat:'Мультичат',fishing:'Рыбалка для зрителей',admin:'Администрирование'};$('pageTitle').textContent=titles[name]||'CGamer Bot Manager';window.dispatchEvent(new CustomEvent('cgamer-page-changed',{detail:name}));}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 const diagnosticScreenshotQueue=[];
 function renderDiagnosticScreenshotQueue(){
@@ -716,14 +716,32 @@ for(const key of quickKeys){
  };
 }
 let latestMetrics={};
+function setMetricText(id,value){const el=$(id);if(el&&el.textContent!==value)el.textContent=value;}
 function renderMetrics(m){latestMetrics=m||{};
- for(const k of ['messages','participants','commands','translations','ignored','reconnects','requests','characters','cacheHits','fallbacks'])$('stat'+k[0].toUpperCase()+k.slice(1)).textContent=(m?.[k]||0).toLocaleString('ru-RU');
- $('statLatency').textContent=Number.isFinite(m?.latency)?m.latency+' мс':'—';
- for(const [id,key] of [['dashboardMessages','messages'],['dashboardParticipants','participants'],['dashboardCommands','commands']]){const el=$(id);if(el)el.textContent=(m?.[key]||0).toLocaleString('ru-RU');}
- const latency=$('dashboardLatency');if(latency)latency.textContent=Number.isFinite(m?.latency)?m.latency+' мс':'—';
- renderUptime();}
+ if(!document.hidden&&$('page-analytics')?.classList.contains('active')){
+  for(const k of ['messages','participants','commands','translations','ignored','reconnects','requests','characters','cacheHits','fallbacks'])
+   setMetricText('stat'+k[0].toUpperCase()+k.slice(1),(m?.[k]||0).toLocaleString('ru-RU'));
+  setMetricText('statLatency',Number.isFinite(m?.latency)?m.latency+' мс':'—');
+  renderUptime();
+ }
+ if(!document.hidden&&$('page-overview')?.classList.contains('active')){
+  for(const [id,key] of [['dashboardMessages','messages'],['dashboardParticipants','participants'],['dashboardCommands','commands']])
+   setMetricText(id,(m?.[key]||0).toLocaleString('ru-RU'));
+  setMetricText('dashboardLatency',Number.isFinite(m?.latency)?m.latency+' мс':'—');
+ }
+}
 function renderUptime(){const n=latestMetrics.connectionSince?Math.floor(Math.max(0,Date.now()-latestMetrics.connectionSince)/1000):null;$('statUptime').textContent=n===null?'—':Math.floor(n/3600)+'ч '+Math.floor(n%3600/60)+'м';}
-setInterval(renderUptime,1000);window.cgamer.onMetrics(renderMetrics);
+let uptimeTimer=null;
+function syncUptimeTimer(){
+ clearTimeout(uptimeTimer);uptimeTimer=null;
+ if(document.hidden)return;
+ renderMetrics(latestMetrics);
+ if(!$('page-analytics')?.classList.contains('active'))return;
+ uptimeTimer=setTimeout(syncUptimeTimer,60000);
+}
+document.addEventListener('visibilitychange',syncUptimeTimer);
+window.addEventListener('cgamer-page-changed',syncUptimeTimer);
+syncUptimeTimer();window.cgamer.onMetrics(renderMetrics);
 function renderActivityPeriod(){
  const target=$('activityPeriodSummary'),status=$('activityPeriodStatus'),select=$('activityPeriod');
  if(!target||!status||!select)return;
