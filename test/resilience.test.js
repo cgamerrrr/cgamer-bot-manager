@@ -92,3 +92,15 @@ test('redacts credentials in JSON, query strings, camelCase settings and authori
  for(const secret of ['access-secret','refresh-secret','client-secret','camel-refresh-secret','camel-api-secret','header-secret','query-secret'])assert.ok(!output.includes(secret),'secret leaked: '+secret);
  assert.equal(redact('ordinary message without credentials'),'ordinary message without credentials');
 });
+
+test('profile restore keeps only the seven newest recovery copies',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-restore-retention-'));
+ try{
+  const source=path.join(dir,'source.json'),destination=path.join(dir,'fish_data.json'),backups=path.join(dir,'backups');
+  fs.writeFileSync(source,JSON.stringify({viewer:{level:1,xp:0,coins:0}}));
+  fs.writeFileSync(destination,JSON.stringify({viewer:{level:0,xp:0,coins:0}}));
+  for(let i=0;i<9;i++)restoreProfiles({sourceFile:source,destinationFile:destination,backupDir:backups,now:1700000000000+i*1000});
+  const retained=fs.readdirSync(backups).filter(name=>/^fish_data-(?:before-restore|corrupt)-.*\.json$/.test(name));
+  assert.equal(retained.length,7);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
