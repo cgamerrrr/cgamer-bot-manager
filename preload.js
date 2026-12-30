@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('cgamer', {
   fishingMonthlyShow: ()=>ipcRenderer.invoke('fishing-monthly-show'),
   fishingWindowAction: action=>ipcRenderer.invoke('fishing-window-action',action),
   fishingObsGet: ()=>ipcRenderer.invoke('fishing-obs-get'),
-  fishingObsCopy: ()=>ipcRenderer.invoke('fishing-obs-copy'),
+  fishingObsCopy: scale=>ipcRenderer.invoke('fishing-obs-copy',scale),
   fishingSceneState: value=>ipcRenderer.send('fishing-scene-state',value),
   onFishingDisplay: cb=>ipcRenderer.on('fishing-display',(_e,v)=>cb(v)),
   onFishingTop: cb=>ipcRenderer.on('fishing-top-show',(_e,v)=>cb(v)),

@@ -163,9 +163,26 @@ window.cgamer?.fishingWidgetGet?.().then(r=>renderWidgetState(r?.state)).catch((
 
 const obsCopy=document.getElementById('copyFishingObs');
 const obsStatus=document.getElementById('fishingObsStatus');
-window.cgamer?.fishingObsGet?.().then(s=>{if(obsStatus)obsStatus.textContent=s.ready?s.url:s.message;if(obsCopy)obsCopy.disabled=!s.ready;}).catch(()=>{});
+let obsBaseUrl='',obsCardScale=1;
+try{const saved=Number(localStorage.getItem('cgamer:obs-card-scale'));if([0.8,1,1.25,1.5].includes(saved))obsCardScale=saved;}catch{}
+const obsPresentation=document.createElement('div');obsPresentation.className='obs-presentation';
+obsPresentation.innerHTML='<label>Размер карточки улова в OBS<select aria-label="Размер карточки улова в OBS"><option value="0.8">Компактный · 80%</option><option value="1">Обычный · 100%</option><option value="1.25">Крупный · 125%</option><option value="1.5">Очень крупный · 150%</option></select></label><div class="obs-card-preview" aria-hidden="true"><div><b>🎣 @Рыбак поймал</b><strong>🐟 Щука</strong><small>TWITCH · Редкая · +3 очков</small></div></div><small>Пример размера. После изменения скопируй URL заново и вставь его в источник OBS.</small>';
+obsCopy?.before(obsPresentation);
+const obsScaleSelect=obsPresentation.querySelector('select');
+function updateObsPresentation(){
+ obsScaleSelect.value=String(obsCardScale);
+ obsPresentation.querySelector('.obs-card-preview').style.setProperty('--preview-scale',String(obsCardScale));
+ if(obsBaseUrl&&obsStatus){const url=new URL(obsBaseUrl);if(obsCardScale!==1)url.searchParams.set('cardScale',String(obsCardScale));obsStatus.textContent=url.toString();}
+}
+obsScaleSelect.addEventListener('change',()=>{
+ obsCardScale=Number(obsScaleSelect.value);
+ try{localStorage.setItem('cgamer:obs-card-scale',String(obsCardScale));}catch{}
+ updateObsPresentation();
+});
+updateObsPresentation();
+window.cgamer?.fishingObsGet?.().then(s=>{obsBaseUrl=s.ready?s.url:'';if(obsStatus&&!s.ready)obsStatus.textContent=s.message;if(obsCopy)obsCopy.disabled=!s.ready;updateObsPresentation();}).catch(()=>{});
 obsCopy?.addEventListener('click',async()=>{
- try{const r=await window.cgamer?.fishingObsCopy?.();if(obsStatus)obsStatus.textContent=r?.ok?'URL скопирован. Вставь его в источник «Браузер» в OBS.':r?.message||'Не удалось скопировать URL.';}catch{if(obsStatus)obsStatus.textContent='Не удалось скопировать URL.';}
+ try{const r=await window.cgamer?.fishingObsCopy?.(obsCardScale);if(obsStatus)obsStatus.textContent=r?.ok?'URL скопирован. Вставь его в источник «Браузер» в OBS.':r?.message||'Не удалось скопировать URL.';}catch{if(obsStatus)obsStatus.textContent='Не удалось скопировать URL.';}
 });
 
 const monthlyAuto=document.getElementById('fishingMonthlyAuto');

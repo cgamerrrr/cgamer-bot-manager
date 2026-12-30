@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.40.0",
+  "version": "1.41.0",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -97,6 +97,7 @@
       "fishing-queue-store.js",
       "fishing-game/widget-bounds.js",
       "fishing-game/obs-server.js",
+      "fishing-game/catch-card.js",
       "docs/FISHING_OBS_RU.md"
     ],
     "win": {

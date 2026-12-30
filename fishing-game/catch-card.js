@@ -3,6 +3,8 @@
  const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else if(root)root.CGamerCatchCard=api;
 })(typeof globalThis!=='undefined'?globalThis:null,function(){
  const platforms={twitch:'TWITCH',goodgame:'GOODGAME',youtube:'YOUTUBE',kick:'KICK',vk:'VK'};
+ const scales=Object.freeze([0.8,1,1.25,1.5]);
+ function normalizeScale(value){const n=Number(value);return scales.includes(n)?n:1;}
  function render(element,card){
   if(!element||!card)return;
   const doc=element.ownerDocument;element.replaceChildren();
@@ -16,5 +18,5 @@
   }
   element.append(name,meta);
  }
- return Object.freeze({render});
+ return Object.freeze({render,normalizeScale,scales});
 });

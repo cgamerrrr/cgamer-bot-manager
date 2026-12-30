@@ -104,6 +104,17 @@ function markNotificationRead(id){
  const event=managerEventEntries.find(item=>item.id===Number(id));if(!event||!isNotificationEvent(event))return;
  notificationReadIds.add(Number(id));persistNotificationReadIds();renderManagerEvents();
 }
+function notificationPreview(){
+ const events=managerEventEntries.filter(e=>e.id>clearedManagerEventId&&isNotificationEvent(e));
+ return {unread:events.filter(e=>!notificationReadIds.has(e.id)).length,
+  items:events.slice(-8).reverse().map(e=>({id:e.id,summary:managerEventSummary(e),time:e.time,severity:managerEventSeverity(e),read:notificationReadIds.has(e.id)}))};
+}
+function openNotification(id){
+ const event=managerEventEntries.find(e=>e.id===Number(id)&&e.id>clearedManagerEventId);
+ if(!event||!isNotificationEvent(event))return;
+ markNotificationRead(id);showManagerEventDetails(event);
+}
+let notificationSignature='';
 function managerEventRow(event){
  const row=document.createElement('article');row.className='manager-event-card category-'+managerEventCategory(event)+' severity-'+managerEventSeverity(event);
  row.tabIndex=0;row.setAttribute('role','button');row.dataset.eventId=String(event.id);row.setAttribute('aria-label','Подробности: '+event.type);
@@ -155,10 +166,14 @@ function renderManagerEvents(){
  const unread=visibleEvents.filter(event=>isNotificationEvent(event)&&!notificationReadIds.has(event.id)).length;
  const unreadCount=$('managerEventUnreadCount');if(unreadCount)unreadCount.textContent='Непрочитано: '+unread;
  const markAll=$('managerEventMarkAllRead');if(markAll)markAll.disabled=unread===0;
+ const preview=notificationPreview(),signature=JSON.stringify(preview);
+ if(signature!==notificationSignature){notificationSignature=signature;window.dispatchEvent(new CustomEvent('cgamer-notifications-changed',{detail:preview}));}
+ if(!$('page-events')?.classList.contains('active'))return;
  target.replaceChildren(...rows.slice().reverse().slice(0,500).map(managerEventRow));
  if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по выбранным фильтрам. Измени поиск или категорию.'}));
  if($('managerEventAutoScroll')?.checked)target.scrollTop=0;
 }
+window.addEventListener('cgamer-page-changed',event=>{if(event.detail==='events')renderManagerEvents();});
 function renderViewerAnalytics(data){
  const target=$('viewerAnalytics');if(!target)return;
  const summary=data&&typeof data==='object'?data:{};

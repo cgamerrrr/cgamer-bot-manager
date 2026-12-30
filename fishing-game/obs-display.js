@@ -1,6 +1,8 @@
 'use strict';
 (() => {
  const root=document.documentElement,scene=document.querySelector('.scene'),top=document.getElementById('obsTop'),list=document.getElementById('obsTopList'),toast=document.getElementById('catchToast');
+ const scale=window.CGamerCatchCard.normalizeScale(new URLSearchParams(location.search).get('cardScale')||1);
+ root.style.setProperty('--catch-scale',String(scale));
  const weatherNames={sunny:'☀ ЯСНО',cloudy:'☁ ОБЛАЧНО',rain:'🌧 ДОЖДЬ',night:'🌙 ВЕЧЕР'};
  const revision=document.currentScript?.src?new URL(document.currentScript.src).searchParams.get('v'):'';
  let sceneTimer,topTimer,catchTimer,sceneVisible=false,lastCatch=null,sceneActive=false,sceneDeadline=0,catchDeadline=0;

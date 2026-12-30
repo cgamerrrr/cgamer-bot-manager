@@ -601,7 +601,7 @@ safeHandle('fishing-window-action',(_event,action)=>{
  return {ok:true,state:widgetSnapshot()};
 });
 safeHandle('fishing-obs-get',()=>fishingObs.status());
-safeHandle('fishing-obs-copy',()=>{const status=fishingObs.status();if(!status.ready)return {ok:false,message:status.message};clipboard.writeText(status.url);return {ok:true};});
+safeHandle('fishing-obs-copy',(_event,scale)=>{const status=fishingObs.status();if(!status.ready)return {ok:false,message:status.message};const url=new URL(status.url),size=require('./fishing-game/catch-card').normalizeScale(scale);if(size!==1)url.searchParams.set('cardScale',String(size));clipboard.writeText(url.toString());return {ok:true,url:url.toString()};});
 safeHandle('fishing-monthly-get',()=>({ok:true,...fishingStore.monthlyStatus()}));
 safeHandle('fishing-monthly-auto',(_event,enabled)=>{const result=fishingStore.setMonthlyAuto(enabled===true);if(result.ok&&enabled===true)checkMonthlyFishing();return result;});
 safeHandle('fishing-monthly-show',()=>{const info=fishingStore.monthlyStatus();if(!info.rows.length)return {ok:false,message:'В этом месяце пока нет уловов.'};showMonthlyFishing(info.rows,info.current);return {ok:true};});
