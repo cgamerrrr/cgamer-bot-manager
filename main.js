@@ -3,7 +3,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, safeStorage, dialo
 const axios=require('axios');
 const {createPlatformAccounts,normalChat,channelName}=require('./platform-accounts');
 const {normalizeAutomation}=require('./automation');
-const {preferences,redact,readJson,readJsonRecover,atomicJson,validateProfiles,exportPreferences,importPreferences}=require('./data-safety');
+const {preferences,redact,readJson,readJsonRecover,atomicJson,validateProfiles,validateSettingsDocument,validateFishingSettingsDocument,exportPreferences,importPreferences}=require('./data-safety');
 const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles}=require('./manager-resilience');
 const {validateTwitchToken}=require('./token-check');
 const {validateGoodGameToken}=require('./goodgame-oauth');
@@ -102,7 +102,7 @@ fishingQueueSnapshot=fishingQueueStore.load();
 let fishingQueueWriteWarned=false;
 const fishingSettingsPath=path.join(dataDir,'fishing-settings.json');
 let fishingSettingsWriteBlocked=false;
-const fishingSettingsLoad=readJsonRecover(fishingSettingsPath);
+const fishingSettingsLoad=readJsonRecover(fishingSettingsPath,10*1024*1024,Date.now,validateFishingSettingsDocument);
 let fishingSettings=fishingSettingsLoad.ok&&fishingSettingsLoad.exists?normalizeFishingSettings(fishingSettingsLoad.value):normalizeFishingSettings();
 fishingSettingsWriteBlocked=fishingSettingsLoad.writeBlocked;
 fishingStore.setFishCatalog(fishingSettings.fishCatalog);
@@ -247,7 +247,7 @@ function runAutomationSchedules(now=new Date()){
  }
 }
 function loadSettings() {
-  const loaded=readJsonRecover(configPath);
+  const loaded=readJsonRecover(configPath,10*1024*1024,Date.now,validateSettingsDocument);
   if(loaded.ok&&loaded.exists)settings={...settings,...loaded.value};
   else if(loaded.writeBlocked){settingsWriteBlocked=true;log('error','Настройки повреждены, а резервную копию создать не удалось. Запись настроек заблокирована для защиты исходного файла.');}
   else if(loaded.recoveryFile)log('error','Повреждённые настройки сохранены в резервной копии: '+path.basename(loaded.recoveryFile));
