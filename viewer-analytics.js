@@ -15,7 +15,7 @@ function validViewerStore(value){
  for(const [name,viewer] of Object.entries(value)){
   if(!NAME.test(name)||!viewer||typeof viewer!=='object'||Array.isArray(viewer)||!viewer.daily||typeof viewer.daily!=='object'||Array.isArray(viewer.daily))return false;
   if(viewer.totalMessages!==undefined&&(!Number.isFinite(viewer.totalMessages)||viewer.totalMessages<0))return false;
-  for(const [day,count] of Object.entries(viewer.daily))if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||!Number.isFinite(count)||count<0)return false;
+  for(const [day,count] of Object.entries(viewer.daily))if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(count)||count<0)return false;
  }
  return true;
 }
