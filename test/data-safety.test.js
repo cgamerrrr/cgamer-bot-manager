@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateProfiles, preferences, readJsonRecover, validateSettingsDocument, validateFishingSettingsDocument } = require('../data-safety');
+const { validateProfiles, preferences, readJsonRecover, validateSettingsDocument, validateFishingSettingsDocument, validateConfigProfilesDocument } = require('../data-safety');
 
 test('validates legacy viewer profile keys', () => {
   const profiles = { viewer_1: { level: 1, xp: 5, coins: 100 } };
