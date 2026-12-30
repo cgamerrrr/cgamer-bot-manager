@@ -130,3 +130,23 @@ test('preserves the full credential file when an individual record is malformed'
   assert.ok(recovery);
   assert.equal(fs.readFileSync(path.join(path.dirname(f.file), recovery), 'utf8'), original);
 });
+
+test('blocks credential writes when a corrupted file cannot be backed up', t => {
+  const f = fixture(t);
+  const original = 'do-not-overwrite-this-corrupted-file';
+  fs.writeFileSync(f.file, original);
+  const copyFileSync = fs.copyFileSync;
+  fs.copyFileSync = () => { throw new Error('simulated backup failure'); };
+  let vault;
+  try {
+    vault = f.create();
+  } finally {
+    fs.copyFileSync = copyFileSync;
+  }
+  assert.equal(vault.list().length, 0);
+  assert.equal(vault.save('twitch:blocked', {
+    platform: 'twitch',
+    token: 'oauth:blocked123'
+  }).ok, false);
+  assert.equal(fs.readFileSync(f.file, 'utf8'), original);
+});
