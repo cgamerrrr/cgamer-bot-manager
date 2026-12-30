@@ -1,7 +1,6 @@
 'use strict';
 const fs=require('node:fs');
-const path=require('node:path');
-const {preserveCorruptFile}=require('./data-safety');
+const {preserveCorruptFile,atomicJson}=require('./data-safety');
 const METRICS=['messages','participants','commands','translations','follows','subscriptions','resubscriptions','giftedSubscriptions','giftBombs','cheers','bits','raids','raidViewers'];
 const ADDITIVE_METRICS=['messages','commands','translations'];
 const MAX_METRIC_COUNT=Number.MAX_SAFE_INTEGER;
@@ -47,8 +46,7 @@ function readDailyStats(file){
 function writeStats(file,all){
  const days=Object.keys(all).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort().slice(-365);
  const output=Object.fromEntries(days.map(x=>[x,all[x]]));
- fs.mkdirSync(path.dirname(file),{recursive:true});
- const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(output,null,2));fs.renameSync(tmp,file);recoveredFiles.delete(file);
+ atomicJson(file,output);recoveredFiles.delete(file);
 }
 function recordDailySnapshot(file,metrics={},now=new Date()){
  const all=readDailyStats(file),day=now.toISOString().slice(0,10),previous=all[day]||{},next={...previous};
