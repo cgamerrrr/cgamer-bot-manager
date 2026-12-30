@@ -69,6 +69,18 @@ test('corrupt reward store is preserved and never silently replaced', t => {
   assert.equal(fs.readFileSync(path.join(path.dirname(file), backup), 'utf8'), '{broken');
 });
 
+test('blocks reward-store writes when recovery backup fails', t => {
+  const file = fixture(t);
+  const original = '{broken';
+  fs.writeFileSync(file, original, 'utf8');
+  const store = createRewardStore(file);
+  const copy = fs.copyFileSync;
+  fs.copyFileSync = () => { throw new Error('simulated backup failure'); };
+  try { assert.throws(() => store.listRewards()); } finally { fs.copyFileSync = copy; }
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['rewards.json']);
+});
+
 test('preserves the complete reward store when one catalogue entry is invalid', t => {
   const file = fixture(t);
   const original = JSON.stringify({
