@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.31.0",
+  "version": "1.32.0",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -94,7 +94,8 @@
       "twitch-chat-adapter.js",
       "diagnostic-github.js",
       "fishing-settings.js",
-      "fishing-queue-store.js"
+      "fishing-queue-store.js",
+      "fishing-game/widget-bounds.js"
     ],
     "win": {
       "target": [

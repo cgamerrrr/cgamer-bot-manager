@@ -46,3 +46,48 @@ html.obs-mode .shore-reeds{display:none}
 .webgl-scene .watermark{display:none}
 .webgl-scene .hud{top:auto;bottom:5%;width:min(290px,32vw)}
 html.obs-mode .webgl-scene .hud{top:12%;bottom:auto}
+
+/* Window controls and live fishing leaderboard */
+.window-tools{position:absolute;z-index:30;top:8px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;padding:4px 6px;border:1px solid #bfe2e044;border-radius:10px;background:#102938dc;box-shadow:0 3px 15px #071a2560;font-size:12px;-webkit-app-region:drag;user-select:none}
+.window-grip{padding:3px 7px;color:#cde5e5;cursor:move}
+.window-tools button,.leaderboard-panel button{border:0;border-radius:6px;background:#ffffff15;color:#e9fbf6;font:inherit;cursor:pointer;padding:5px 9px;-webkit-app-region:no-drag}
+.window-tools button:hover,.leaderboard-panel button:hover{background:#ffffff30}
+.window-tools button[hidden],.leaderboard-panel ol[hidden]{display:none}
+.leaderboard-panel{position:absolute;z-index:12;right:4%;top:17%;width:min(290px,32vw);padding:12px 14px;border:1px solid #d7eff044;border-radius:14px;background:#0d2637dc;box-shadow:0 12px 35px #061b2c44;backdrop-filter:blur(12px)}
+.leaderboard-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#e7f8ea;font-size:10px;letter-spacing:1.5px}
+.leaderboard-panel header button{padding:2px 7px;font-size:14px}
+.leaderboard-panel ol{list-style:none;padding:0;margin:8px 0 0}
+.top-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #ffffff18;font-size:12px}
+.top-row b{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-rank{font-weight:800;color:#8fd2c9;font-variant-numeric:tabular-nums}
+.top-row:first-child .top-rank{color:#ffda87}
+.top-row small{color:#c4e0dc;font-size:10px;white-space:nowrap}
+.top-empty{color:#b5cdd1;font-size:11px;padding:5px 0}
+.webgl-scene .leaderboard-panel{top:15%}
+html.obs-mode .scene{background:transparent;min-height:0}
+html.widget-mode .scene{background:transparent;min-height:0}
+html.widget-mode .window-tools{top:5px;left:5px;transform:none}
+html.widget-mode .title,html.widget-mode .weather,html.widget-mode .watermark{display:none}
+html.widget-mode .leaderboard-panel{top:8px;right:8px;width:min(245px,42vw);padding:8px 10px}
+html.widget-mode .leaderboard-panel header{font-size:9px;letter-spacing:.7px}
+html.widget-mode .top-row{padding:3px 0;gap:5px;font-size:11px}
+html.widget-mode .top-row small{font-size:9px}
+html.widget-mode .hud,html.widget-mode .webgl-scene .hud{top:auto;bottom:8px;right:8px;width:min(245px,42vw);padding:9px}
+html.widget-mode .hud-head b,html.widget-mode .hud-foot{font-size:9px}
+html.widget-mode .queue{margin:6px 0;max-height:70px}
+html.widget-mode .widget-resize{position:absolute;z-index:31;right:0;bottom:0;width:20px;height:20px;cursor:nwse-resize;-webkit-app-region:no-drag;touch-action:none;background:repeating-linear-gradient(135deg,transparent 0 4px,#d3eee9aa 5px 6px,transparent 7px 10px);clip-path:polygon(100% 0,100% 100%,0 100%)}
+.widget-resize{display:none}
+html.widget-mode .widget-resize{display:block}
+@media(max-width:540px){
+ html.widget-mode .leaderboard-panel{top:40px;width:44vw}
+ html.widget-mode .top-row small{font-size:8px}
+ html.widget-mode .top-row{gap:3px}
+ html.widget-mode .hud,html.widget-mode .webgl-scene .hud{width:44vw}
+}
+
+@media(max-height:280px){
+ html.widget-mode .leaderboard-panel{max-height:calc(100% - 108px);display:flex;flex-direction:column}
+ html.widget-mode .leaderboard-panel ol{overflow:auto;min-height:0}
+ html.widget-mode .hud .queue{display:none}
+ html.widget-mode .hud-foot{margin-top:5px}
+}

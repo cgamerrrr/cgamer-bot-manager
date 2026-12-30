@@ -142,3 +142,21 @@ queueClearButton?.addEventListener('click',()=>sendFishingQueueAction('clear-que
 const queueList=document.getElementById('fishingQueueList');
 function renderModeratorQueue(items){if(!queueList)return;queueList.replaceChildren();if(!Array.isArray(items)||!items.length){const empty=document.createElement('p');empty.className='fishing-hint';empty.textContent='Очередь пуста. Открой оверлей и дождись участников из чата.';queueList.append(empty);return;}items.forEach((item,index)=>{const row=document.createElement('div');row.className='fishing-queue-row';const info=document.createElement('div');info.className='fishing-queue-info';const name=document.createElement('b');name.textContent=(index+1)+'. '+item.name;const meta=document.createElement('small');meta.textContent=(item.active?'Сейчас рыбачит':'Ожидает')+' · '+item.platform;info.append(name,meta);const remove=document.createElement('button');remove.type='button';remove.className='btn secondary';remove.textContent='Убрать';remove.addEventListener('click',()=>sendFishingQueueAction({type:'remove',id:item.id},remove));row.append(info,remove);queueList.append(row);});}
 window.cgamer?.onFishingQueueUpdated?.(renderModeratorQueue);
+
+const openWidget=document.getElementById('openFishingWidget');
+const widgetLockButton=document.getElementById('toggleFishingWidgetLock');
+const resetWidget=document.getElementById('resetFishingWidget');
+let fishingWidgetState={enabled:false,locked:false};
+function renderWidgetState(state){
+ if(!state)return;
+ fishingWidgetState=state;
+ if(widgetLockButton){widgetLockButton.disabled=!state.enabled;widgetLockButton.textContent=state.locked?'Открепить виджет':'Закрепить виджет';}
+}
+async function widgetAction(action){
+ try{const result=await window.cgamer?.fishingWidgetAction?.(action);if(result?.state)renderWidgetState(result.state);}catch{}
+}
+openWidget?.addEventListener('click',()=>widgetAction('enable'));
+widgetLockButton?.addEventListener('click',()=>widgetAction(fishingWidgetState.locked?'unlock':'lock'));
+resetWidget?.addEventListener('click',()=>widgetAction('reset'));
+window.cgamer?.onFishingWidget?.(renderWidgetState);
+window.cgamer?.fishingWidgetGet?.().then(r=>renderWidgetState(r?.state)).catch(()=>{});
