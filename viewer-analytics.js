@@ -54,7 +54,7 @@ function scheduleFlush(file,state){
 }
 function flushViewerActivity(file){
  const state=stores.get(file);
- if(!state||!state.dirty)return false;
+ if(!state||!state.dirty||blockedFiles.has(file))return false;
  if(state.timer){clearTimeout(state.timer);state.timer=null;}
  writeStore(file,state.data);
  state.dirty=false;
