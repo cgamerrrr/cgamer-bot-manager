@@ -68,3 +68,24 @@ test('corrupt reward store is preserved and never silently replaced', t => {
   assert.ok(backup);
   assert.equal(fs.readFileSync(path.join(path.dirname(file), backup), 'utf8'), '{broken');
 });
+
+test('preserves the complete reward store when one catalogue entry is invalid', t => {
+  const file = fixture(t);
+  const original = JSON.stringify({
+    version: 1,
+    nextRewardId: 3,
+    nextRedemptionId: 1,
+    rewards: [
+      { id: 1, name: 'Valid reward', price: 10, createdAt: '2026-12-25T12:00:00.000Z' },
+      { id: 2, name: 'Invalid reward', price: -5, createdAt: '2026-12-25T12:01:00.000Z' }
+    ],
+    redemptions: []
+  });
+  fs.writeFileSync(file, original, 'utf8');
+  const store = createRewardStore(file);
+  assert.throws(() => store.listRewards(), /Некорректная запись/);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  const backup = fs.readdirSync(path.dirname(file)).find(name => name.startsWith('rewards.json.recovery-'));
+  assert.ok(backup);
+  assert.equal(fs.readFileSync(path.join(path.dirname(file), backup), 'utf8'), original);
+});
