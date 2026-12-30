@@ -14,14 +14,21 @@ const EVENT_DELTAS={
  'twitch.follow':event=>({follows:1})
 };
 function safeCount(value,max=100000000){const n=Number(value);return Number.isSafeInteger(n)&&n>=0&&n<=max?n:0;}
+function isValidDay(day){
+ if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
+ const date=new Date(day+'T00:00:00.000Z');
+ return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===day;
+}
 function readDailyStats(file){
  if(!fs.existsSync(file))return {};
  try{
   const value=JSON.parse(fs.readFileSync(file,'utf8'));
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid daily statistics format.');
   for(const [day,metrics] of Object.entries(value)){
-   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!metrics||typeof metrics!=='object'||Array.isArray(metrics))throw new Error('Invalid daily statistics entry.');
-   for(const [key,count] of Object.entries(metrics))if(typeof count!=='number'||!Number.isFinite(count)||count<0)throw new Error('Invalid daily statistics counter: '+key);
+   if(!isValidDay(day)||!metrics||typeof metrics!=='object'||Array.isArray(metrics))throw new Error('Invalid daily statistics entry.');
+   for(const [key,count] of Object.entries(metrics)){
+    if(!METRICS.includes(key)||typeof count!=='number'||!Number.isSafeInteger(count)||count<0||count>100000000)throw new Error('Invalid daily statistics counter: '+key);
+   }
   }
   return value;
  }catch(error){
