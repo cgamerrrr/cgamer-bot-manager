@@ -164,6 +164,9 @@ function createChannelCredentials({ file, safeStorage, onSecret = () => {} } = {
 
   function remove(connectionId) {
     if (closed) return { ok: false, message: 'Хранилище авторизаций закрывается.' };
+    if (!safeStorage.isEncryptionAvailable()) {
+      return { ok: false, message: 'Защищённое хранилище Windows недоступно. Авторизация не удалена.' };
+    }
     if (!validConnectionId(connectionId) || !records[connectionId]) {
       return { ok: false, message: 'Авторизация канала не найдена.' };
     }
