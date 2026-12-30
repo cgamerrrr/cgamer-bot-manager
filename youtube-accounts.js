@@ -241,7 +241,7 @@ function createYouTubeAccounts({ axios, safeStorage, file, onChat = () => {}, on
   function logout() {
     if (busy) return { ok: false, message: 'Дождитесь завершения авторизации.' };
     stopChat();
-    try { atomicJson(file, {}); record = null; authStatus = 'idle'; authMessage = ''; changed(); return { ok: true, message: 'Локальная авторизация YouTube удалена.' }; }
+    try { if (writeBlocked) throw new Error('YouTube account recovery copy could not be preserved.'); atomicJson(file, {}); record = null; authStatus = 'idle'; authMessage = ''; changed(); return { ok: true, message: 'Локальная авторизация YouTube удалена.' }; }
     catch { return { ok: false, message: 'Не удалось удалить локальную авторизацию.' }; }
   }
   function shutdown() { closed = true; closeAuth(); stopChat(); }
