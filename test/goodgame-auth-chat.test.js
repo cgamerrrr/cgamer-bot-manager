@@ -43,7 +43,7 @@ test('GoodGame authenticated chat waits for success_auth before joining and can 
 });
 
 test('GoodGame authenticated chat rejects mismatched authenticated identity',()=>{
- const {manager,sent,handlers}=harness();
+ const {manager,sent,handlers,timers}=harness();
  assert.equal(manager.start({channelId:'42',auth:{userId:'12345',token:'goodgame-token-value'}}).ok,true);
  const ws=handlers.socket;ws.readyState=1;ws.emit('open');
  ws.emit('message',{data:JSON.stringify({type:'success_auth',data:{user_id:'99999',user_name:'other'}})});
