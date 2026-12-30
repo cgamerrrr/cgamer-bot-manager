@@ -18,7 +18,7 @@ function safeCount(value,max=100000000){const n=Number(value);return Number.isSa
 function validDailyStats(value){
  if(!value||typeof value!=='object'||Array.isArray(value))return false;
  for(const [day,metrics] of Object.entries(value)){
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||!metrics||typeof metrics!=='object'||Array.isArray(metrics))return false;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!metrics||typeof metrics!=='object'||Array.isArray(metrics))return false;
   for(const [key,count] of Object.entries(metrics))if(!METRICS.includes(key)||!Number.isFinite(count)||count<0)return false;
  }
  return true;
