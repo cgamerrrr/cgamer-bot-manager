@@ -92,3 +92,16 @@ test('preserves structurally invalid viewer analytics before accepting replaceme
  assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
  assert.equal(readViewerActivity(file).totalMessages,1);
 });
+
+test('keeps lifetime-only viewer records when legacy daily history is an empty object',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-viewers-empty-daily-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'viewers.json');
+ const original=JSON.stringify({legacyviewer:{firstSeen:'2026-12-25T12:00:00.000Z',lastSeen:'2026-12-25T12:00:00.000Z',totalMessages:9,daily:{}}});
+ fs.writeFileSync(file,original);
+ assert.equal(readViewerActivity(file,Date.parse('2026-12-26T12:00:00Z')).totalMessages,9);
+ assert.equal(recordViewerMessage(file,'legacyviewer',Date.parse('2026-12-26T12:00:00Z')),true);
+ assert.equal(flushViewerActivity(file),true);
+ const saved=JSON.parse(fs.readFileSync(file,'utf8'));
+ assert.equal(saved.legacyviewer.totalMessages,10);
+ assert.deepEqual(saved.legacyviewer.daily,{'2026-12-26':1});
+});
