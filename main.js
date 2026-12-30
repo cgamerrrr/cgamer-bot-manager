@@ -46,6 +46,7 @@ let lastDiagnosticLayoutPath = null;
 let lastDiagnosticReportPath = null, lastDiagnosticJsonPath = null;
 let win = null;
 let fishingWindow = null;
+let fishingWindowPinned = true;
 let pendingFishingEvents = [];
 let pendingFishingChats = [];
 let fishingQueueSnapshot = [];
@@ -110,14 +111,14 @@ let widgetState=(()=>{try{const v=readJson(widgetPath);return {enabled:v.enabled
 let widgetSaveTimer=null;
 function saveWidget(){clearTimeout(widgetSaveTimer);try{atomicJson(widgetPath,widgetState);}catch{log('warn','Не удалось сохранить положение виджета рыбалки.');}}
 function widgetAreas(){return screen.getAllDisplays().map(d=>d.workArea);}
-function widgetSnapshot(){return {...widgetState,bounds:fishingWindow&&!fishingWindow.isDestroyed()&&widgetState.enabled?fishingWindow.getBounds():widgetState.bounds};}
+function widgetSnapshot(){return {...widgetState,pinned:fishingWindowPinned,bounds:fishingWindow&&!fishingWindow.isDestroyed()&&widgetState.enabled?fishingWindow.getBounds():widgetState.bounds};}
 function publishWidget(){const state=widgetSnapshot();for(const w of [win,fishingWindow])if(w&&!w.isDestroyed())w.webContents.send('fishing-widget-updated',state);}
 function applyWidget(){
  if(!fishingWindow||fishingWindow.isDestroyed())return;
  const w=fishingWindow;
  w.setIgnoreMouseEvents(false);
  w.setMinimumSize(widgetState.enabled?320:760,widgetState.enabled?200:480);
- w.setAlwaysOnTop(widgetState.enabled,'floating');
+ w.setAlwaysOnTop(widgetState.enabled||fishingWindowPinned,'floating');
  w.setSkipTaskbar(widgetState.enabled);
  if(widgetState.enabled)w.setBounds(clampBounds(widgetState.bounds||defaultBounds(screen.getPrimaryDisplay().workArea),widgetAreas()));
  else {w.setSize(1280,720);w.center();}
@@ -498,9 +499,11 @@ function createWindow() {
   win.on('close', e => { if (!quitting && settings.closeToTray) { e.preventDefault(); win.hide(); } else if(!quitting){e.preventDefault();app.quit();} });
 }
 function openFishingOverlay({background=false}={}){
- if(fishingWindow&&!fishingWindow.isDestroyed()){if(!background){fishingWindow.show();fishingWindow.focus();}return {ok:true};}
+ if(fishingWindow&&!fishingWindow.isDestroyed()){if(!background){if(fishingWindow.isMinimized())fishingWindow.restore();fishingWindow.show();fishingWindow.focus();}return {ok:true};}
  fishingWindow=new BrowserWindow({width:1280,height:720,minWidth:760,minHeight:480,frame:false,title:'CGamer Fishing Overlay',transparent:true,backgroundColor:'#00000000',show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
  fishingWindow.setMenu(null);
+ fishingWindowPinned=true;
+ fishingWindow.setAlwaysOnTop(true,'floating');
  if(widgetState.enabled)applyWidget();
  const scheduleWidgetSave=()=>{if(!widgetState.enabled||!fishingWindow||fishingWindow.isDestroyed())return;widgetState.bounds=fishingWindow.getBounds();clearTimeout(widgetSaveTimer);widgetSaveTimer=setTimeout(saveWidget,350);};
  fishingWindow.on('move',scheduleWidgetSave);fishingWindow.on('resize',scheduleWidgetSave);
@@ -509,6 +512,8 @@ function openFishingOverlay({background=false}={}){
  fishingWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  fishingWindow.on('show',()=>fishingWindow?.webContents.send('fishing-display',true));
  fishingWindow.on('hide',()=>fishingWindow?.webContents.send('fishing-display',false));
+ fishingWindow.on('minimize',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.setSkipTaskbar(false);fishingWindow.webContents.send('fishing-display',false);}});
+ fishingWindow.on('restore',()=>{if(fishingWindow&&!fishingWindow.isDestroyed()){fishingWindow.setSkipTaskbar(widgetState.enabled);fishingWindow.webContents.send('fishing-display',true);}});
  fishingWindow.once('ready-to-show',()=>{if(!background)fishingWindow?.show();});
  fishingWindow.on('closed',()=>{fishingWindow=null;fishingObs.reset();});
  return {ok:true};
@@ -570,6 +575,18 @@ function safeHandle(channel,handler){
  ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
 }
 safeHandle('fishing-overlay-open',()=>openFishingOverlay());
+safeHandle('fishing-window-action',(_event,action)=>{
+ if(!fishingWindow||fishingWindow.isDestroyed())return {ok:false};
+ if(action==='minimize'){
+  fishingWindow.setSkipTaskbar(false);
+  fishingWindow.minimize();
+ }else if(action==='pin'||action==='unpin'){
+  fishingWindowPinned=action==='pin';
+  fishingWindow.setAlwaysOnTop(widgetState.enabled||fishingWindowPinned,'floating');
+  publishWidget();
+ }else return {ok:false};
+ return {ok:true,state:widgetSnapshot()};
+});
 safeHandle('fishing-obs-get',()=>fishingObs.status());
 safeHandle('fishing-obs-copy',()=>{const status=fishingObs.status();if(!status.ready)return {ok:false,message:status.message};clipboard.writeText(status.url);return {ok:true};});
 ipcMain.on('fishing-scene-state',(event,value)=>{
@@ -583,7 +600,7 @@ safeHandle('fishing-widget-action',(_event,action)=>{
  if(action==='disable'){widgetState.enabled=false;widgetState.locked=false;}
  if(action==='lock'||action==='unlock'){widgetState.locked=action==='lock';}
  if(action==='reset'){widgetState.bounds=defaultBounds(screen.getPrimaryDisplay().workArea);widgetState.enabled=true;widgetState.locked=false;}
- if(widgetState.enabled&&(!fishingWindow||fishingWindow.isDestroyed()))openFishingOverlay();
+ if(widgetState.enabled&&(!fishingWindow||fishingWindow.isDestroyed()||fishingWindow.isMinimized()))openFishingOverlay();
  applyWidget();saveWidget();publishWidget();return {ok:true,state:widgetSnapshot()};
 });
 safeHandle('fishing-widget-resize',(_event,size)=>{

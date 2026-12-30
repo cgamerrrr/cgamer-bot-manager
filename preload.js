@@ -1,6 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
+  fishingWindowAction: action=>ipcRenderer.invoke('fishing-window-action',action),
   fishingObsGet: ()=>ipcRenderer.invoke('fishing-obs-get'),
   fishingObsCopy: ()=>ipcRenderer.invoke('fishing-obs-copy'),
   fishingSceneState: value=>ipcRenderer.send('fishing-scene-state',value),

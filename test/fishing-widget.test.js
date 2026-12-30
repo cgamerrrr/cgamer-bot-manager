@@ -38,3 +38,20 @@ test('overlay renders live leaderboard safely and switches widget controls',asyn
  assert.deepEqual(actions,['lock']);
  dom.window.close();
 });
+test('window controls minimize and toggle the on-top preference',async()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../fishing-game/overlay.html'),'utf8');
+ const dom=new JSDOM(html,{url:'https://example.test/',runScripts:'outside-only'});
+ const {window}=dom,actions=[];let update;
+ window.cgamer={
+  onFishingWidget:fn=>{update=fn;},
+  fishingWindowAction:async action=>{actions.push(action);return {ok:true,state:{enabled:false,pinned:action==='pin'}};}
+ };
+ window.eval(fs.readFileSync(path.join(__dirname,'../fishing-game/widget-ui.js'),'utf8'));
+ update({enabled:false,pinned:true});
+ window.document.getElementById('widgetPin').click();
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(window.document.getElementById('widgetPin').getAttribute('aria-pressed'),'false');
+ window.document.getElementById('widgetMinimize').click();
+ assert.deepEqual(actions,['unpin','minimize']);
+ dom.window.close();
+});

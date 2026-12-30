@@ -2,6 +2,7 @@
 (() => {
  const api=window.cgamer, root=document.documentElement;
  const toggle=document.getElementById('widgetToggle'), lock=document.getElementById('widgetLock'), close=document.getElementById('widgetClose');
+ const pin=document.getElementById('widgetPin'),minimize=document.getElementById('widgetMinimize');
  const list=document.getElementById('overlayLeaderboard'), top=document.getElementById('toggleTop');
  const resize=document.getElementById('widgetResize');
  let state={enabled:false,locked:false},collapsed=false;
@@ -15,11 +16,14 @@
   root.classList.toggle('obs-mode',!!state.enabled||new URLSearchParams(location.search).get('obs')==='1');
   toggle.textContent=state.enabled?'Окно':'Виджет';
   lock.hidden=!state.enabled;lock.textContent=state.locked?'Открепить':'Закрепить';
+  if(pin){pin.hidden=!!state.enabled;pin.textContent=state.pinned===false?'Поверх':'Поверх ✓';pin.setAttribute('aria-pressed',String(state.pinned!==false));}
  }
  async function action(name){try{const r=await api?.fishingWidgetAction?.(name);if(r?.state)apply(r.state);}catch{}}
  toggle?.addEventListener('click',()=>action(state.enabled?'disable':'enable'));
  lock?.addEventListener('click',()=>action(state.locked?'unlock':'lock'));
  close?.addEventListener('click',()=>action('close'));
+ minimize?.addEventListener('click',()=>api?.fishingWindowAction?.('minimize').catch(()=>{}));
+ pin?.addEventListener('click',()=>api?.fishingWindowAction?.(state.pinned===false?'pin':'unpin').then(r=>{if(r?.state)apply(r.state);}).catch(()=>{}));
  api?.onFishingWidget?.(apply);
  api?.fishingWidgetGet?.().then(r=>apply(r?.state)).catch(()=>{});
  function render(stats){
