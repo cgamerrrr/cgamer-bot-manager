@@ -97,3 +97,49 @@ test('shutdown independently drains and cleans every managed channel', async () 
   assert.deepEqual(calls.get('goodgame:b').map(item => item[0]), ['connect','disconnect','cleanup']);
   assert.equal((await manager.connect('goodgame:a')).ok, false);
 });
+
+test('recreates an inactive adapter so updated GoodGame credentials take effect', async () => {
+  const records = [{
+    id: 'goodgame:credential-refresh', platform: 'goodgame',
+    platformName: 'GoodGame', handle: 'creator',
+    url: 'https://goodgame.ru/channel/creator'
+  }];
+  const registry = {
+    list: () => records.map(row => ({ ...row })),
+    remove: () => ({ ok: true })
+  };
+  const runtime = createPlatformRuntime();
+  let credentialMode = 'guest';
+  const connectedModes = [];
+  let factoryCalls = 0;
+  const manager = createChannelConnections({
+    registry,
+    runtime,
+    adapterFactories: {
+      goodgame: () => {
+        factoryCalls += 1;
+        const mode = credentialMode;
+        return {
+          adapter: {
+            connect: async () => { connectedModes.push(mode); return { ok: true }; },
+            disconnect: async () => {},
+            send: async () => ({ ok: true })
+          },
+          capabilities: { chatRead: true, chatWrite: mode === 'oauth' }
+        };
+      }
+    }
+  });
+
+  assert.equal((await manager.connect('goodgame:credential-refresh')).ok, true);
+  assert.equal(runtime.snapshot()[0].capabilities.chatWrite, false);
+  assert.equal((await manager.disconnect('goodgame:credential-refresh')).ok, true);
+
+  credentialMode = 'oauth';
+  assert.equal((await manager.connect('goodgame:credential-refresh')).ok, true);
+  assert.equal(factoryCalls, 2);
+  assert.deepEqual(connectedModes, ['guest', 'oauth']);
+  assert.equal(runtime.snapshot()[0].capabilities.chatWrite, true);
+  await manager.shutdown();
+});
+
