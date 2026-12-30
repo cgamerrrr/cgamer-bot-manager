@@ -103,3 +103,11 @@ test('validates fishing settings nested data before normalization', () => {
   assert.equal(validateFishingSettingsDocument({customFish:[null]}),false);
   assert.equal(validateFishingSettingsDocument({fishCatalog:{Окунь:'broken'}}),false);
 });
+
+test('validates configuration profile document structure', () => {
+  const valid = { profiles: [{ id: 'profile-one', name: 'Основной', settings: {}, channels: [] }], activeId: 'profile-one' };
+  assert.equal(validateConfigProfilesDocument(valid), true);
+  assert.equal(validateConfigProfilesDocument({ profiles: 'broken' }), false);
+  assert.equal(validateConfigProfilesDocument({ profiles: [{ settings: [] }] }), false);
+  assert.equal(validateConfigProfilesDocument({ profiles: [{ channels: [{ channel: 42 }] }] }), false);
+});
