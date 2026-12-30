@@ -20,7 +20,7 @@ function readDailyStats(file){
   const value=JSON.parse(fs.readFileSync(file,'utf8'));
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid daily statistics format.');
   for(const [day,metrics] of Object.entries(value)){
-   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||!metrics||typeof metrics!=='object'||Array.isArray(metrics))throw new Error('Invalid daily statistics entry.');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!metrics||typeof metrics!=='object'||Array.isArray(metrics))throw new Error('Invalid daily statistics entry.');
    for(const [key,count] of Object.entries(metrics))if(typeof count!=='number'||!Number.isFinite(count)||count<0)throw new Error('Invalid daily statistics counter: '+key);
   }
   return value;
