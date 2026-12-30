@@ -83,3 +83,29 @@ test('refuses new writes after shutdown and clears in-memory credentials', t => 
   assert.equal(vault.list().length, 0);
   assert.equal(vault.save('twitch:two', { platform: 'twitch', token: 'oauth:another123' }).ok, false);
 });
+
+test('preserves a corrupted credential file before accepting new credentials', t => {
+  const f = fixture(t);
+  const original = 'corrupted-encrypted-credentials';
+  fs.writeFileSync(f.file, original);
+  const vault = f.create();
+  assert.equal(vault.list().length, 0);
+  assert.equal(vault.save('twitch:recovered', {
+    platform: 'twitch',
+    username: 'bot',
+    channel: 'recovered',
+    token: 'oauth:recovered123'
+  }).ok, true);
+  const recovery = fs.readdirSync(path.dirname(f.file))
+    .find(name => name.startsWith('channel-credentials.json.recovery-'));
+  assert.ok(recovery);
+  assert.equal(fs.readFileSync(path.join(path.dirname(f.file), recovery), 'utf8'), original);
+  assert.equal(vault.getToken('twitch:recovered'), 'oauth:recovered123');
+  assert.equal(JSON.parse(fs.readFileSync(f.file, 'utf8')).accounts['twitch:recovered'].platform, 'twitch');
+});
+
+test('rejects malformed credential input without throwing', t => {
+  const f = fixture(t), vault = f.create();
+  assert.equal(vault.save('twitch:one', null).ok, false);
+});
+
