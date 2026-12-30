@@ -73,19 +73,21 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   $('settingsBackup').click();await wait();assert.equal(backups,1);
   assert.equal(w.document.querySelector('[data-field=activityWindow]').value,'5');
   assert.match($('monthlyStats').textContent,/ноябрь 2026/i);assert.match($('monthlyStats').textContent,/12/);assert.match($('monthlyStats').textContent,/300/);assert.match($('monthlyAnalyticsCharts').textContent,/Сообщения за месяц/);
+  w.showPage('multichat');
   platformChatCb({id:1,platform:'twitch',username:'alpha',text:'hello from twitch',channel:'demo',time:'2026-12-25T08:00:00.000Z'});
   platformChatCb({id:2,platform:'kick',username:'beta',text:'hello from kick',channel:'other',time:'2026-12-25T08:01:00.000Z'});
   assert.equal($('multiChatChannelFilter').options.length,3);$('multiChatChannelFilter').value='twitch|demo';$('multiChatChannelFilter').dispatchEvent(new w.Event('change'));
   assert.equal($('multiChatVisible').textContent,'1');assert.match($('multiChatFeed').textContent,/hello from twitch/);assert.doesNotMatch($('multiChatFeed').textContent,/hello from kick/);
   $('resetMultiChatFilters').click();assert.equal($('multiChatVisible').textContent,'2');
 
+  w.showPage('logs');
   assert.match($('allLogs').textContent,/Сохранённое событие/);
   $('clearLogs').click();assert.doesNotMatch($('allLogs').textContent,/Сохранённое событие/);
  }finally{w.close();}
 });
 
 test('platform dashboard and multichat: account actions, filters, text-safe rendering and logout',async()=>{
- const dom=new JSDOM(fs.readFileSync(path.join(dir,'index.html'),'utf8'),{runScripts:'outside-only'}),w=dom.window;w.fetch=async url=>({ok:true,json:async()=>String(url).includes('goodgame.ru/api/4/smiles')?[{name:'panic',img:'https://static.goodgame.ru/smiles/panic.png'}]:[]});
+ const dom=new JSDOM(fs.readFileSync(path.join(dir,'index.html'),'utf8'),{runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;w.fetch=async url=>({ok:true,json:async()=>String(url).includes('goodgame.ru/api/4/smiles')?[{name:'panic',img:'https://static.goodgame.ru/smiles/panic.png'}]:[]});
  const settings={...preferences({botUsername:'demo',twitchChannel:'demo'}),hasToken:true};
  const state={twitch:{hasToken:true,username:'demo'},kick:{hasToken:true,username:'kick_demo',targetId:123,listenerStatus:'waiting'},vk:{hasToken:false}};
  const data={version:require('../package.json').version,status:{running:false,twitchChannel:'demo',botUsername:'demo',connectionState:'stopped'},update:{status:'dev'},settings,metrics:{},faults:[],languages:[{code:'ru',name:'Русский'}],logs:[],translations:[],platforms:state,platformChat:[{id:1,platform:'twitch',username:'test',text:'hello',time:new Date().toISOString()}]};
@@ -98,6 +100,7 @@ test('platform dashboard and multichat: account actions, filters, text-safe rend
  try{
   w.eval(fs.readFileSync(path.join(dir,'navigation-search.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'activity-period.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'chat-view.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
   assert.equal($('twitchLogout').disabled,false);assert.equal($('kickSubscribe').disabled,false);assert.equal($('vkLogout').disabled,true);
+  w.showPage('multichat');
   chatCb({id:2,platform:'kick',username:'viewer',text:'<img src=x onerror=alert(1)>',time:new Date().toISOString()});
   assert.equal($('multiChatFeed').querySelectorAll('img').length,0);
   assert.match($('multiChatFeed').textContent,/<img src=x/);

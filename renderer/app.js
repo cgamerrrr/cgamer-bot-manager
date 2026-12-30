@@ -63,7 +63,9 @@ function toast(text){const el=$('toast');el.textContent=text;el.classList.add('s
 function logRow(entry){const row=document.createElement('div');row.className='log-entry';for(const [cls,txt] of [['log-time',new Date(entry.time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})],['log-level '+entry.level,entry.level],['log-message',entry.message]]){const span=document.createElement('span');span.className=cls;span.textContent=txt;row.append(span);}return row;}
 function matchesLog(e){return ($('logLevel').value==='all'||e.level===$('logLevel').value)&&e.message.toLowerCase().includes($('logQuery').value.toLowerCase());}
 function renderLogs(){const target=$('allLogs');target.replaceChildren(...logEntries.filter(e=>e.id>clearedLogId&&matchesLog(e)).map(logRow));if(!target.children.length)target.append(Object.assign(document.createElement('div'),{className:'empty',textContent:'Нет событий по фильтру.'}));target.scrollTop=target.scrollHeight;}
-function addLog(entry){if(logEntries.some(e=>e.id===entry.id))return;logEntries.push(entry);logEntries.sort((a,b)=>a.id-b.id);if(logEntries.length>2000)logEntries.shift();const target=$('recentLogs');target.replaceChildren(...logEntries.slice(-5).map(logRow));renderLogs();}
+function addLog(entry){if(logEntries.some(e=>e.id===entry.id))return;logEntries.push(entry);logEntries.sort((a,b)=>a.id-b.id);if(logEntries.length>2000)logEntries.shift();const target=$('recentLogs');target.replaceChildren(...logEntries.slice(-5).map(logRow));if($('page-logs')?.classList.contains('active')&&!document.hidden)renderLogs();}
+window.addEventListener('cgamer-page-changed',event=>{if(event.detail==='logs')renderLogs();if(event.detail==='multichat')renderPlatformChat();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if($('page-logs')?.classList.contains('active'))renderLogs();if($('page-multichat')?.classList.contains('active'))renderPlatformChat();});
 
 function managerEventSummary(event){
  const p=event.payload||{};
@@ -1290,6 +1292,7 @@ function selectVisibleChat(){
  return window.cgamerChatView.select(multiEntries,{platform:$('platformFilter').value,channel:$('multiChatChannelFilter').value,author:$('multiChatAuthor').value,query:$('multiChatQuery').value,sort:$('multiChatSort').value});
 }
 function renderPlatformChat(){
+ if(!$('page-multichat')?.classList.contains('active')||document.hidden)return;
  const feed=$('multiChatFeed');
  const rows=selectVisibleChat();
  const filtered=rows;

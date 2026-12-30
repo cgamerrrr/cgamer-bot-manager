@@ -1,0 +1,8 @@
+.display-preferences-controls{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin-top:16px}
+.display-preferences-controls label{display:grid;gap:7px;min-width:170px}
+.display-preferences-preview{margin:14px 0 0;color:var(--muted,#a9bdcc)}
+html[data-display-text="large"] .page{font-size:1.08rem}
+html[data-display-text="larger"] .page{font-size:1.18rem}
+html[data-display-text="large"] .page :is(p,label,input,select,button,.log-entry,.multi-chat-message){font-size:1rem}
+html[data-display-text="larger"] .page :is(p,label,input,select,button,.log-entry,.multi-chat-message){font-size:1.15rem}
+html[data-display-motion="reduced"] *,html[data-display-motion="reduced"] *::before,html[data-display-motion="reduced"] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
