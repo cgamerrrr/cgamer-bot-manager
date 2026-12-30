@@ -100,6 +100,7 @@ function createGoodGameChat({WebSocketImpl=globalThis.WebSocket,resolveChannelId
   ws.addEventListener('close',()=>{
    if(socket!==ws)return;
    socket=null;if(heartbeat)clearIntervalFn(heartbeat);heartbeat=null;clearConnectTimeout();clearJoinTimeout();
+   authenticated=false;
    if(!manualStop){scheduleReconnect();}else{status='stopped';changed();}
   });
  }
