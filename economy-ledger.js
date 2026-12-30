@@ -7,6 +7,15 @@ const { preserveCorruptFile } = require('./data-safety');
 const DEFAULT_MAX_ENTRIES = 5000;
 const USERNAME = /^[a-z0-9_]{1,25}$/;
 
+function hasUniqueIds(items) {
+  const ids = new Set();
+  for (const item of items) {
+    if (ids.has(item.id)) return false;
+    ids.add(item.id);
+  }
+  return true;
+}
+
 function emptyState() {
   return { version: 1, nextId: 1, entries: [] };
 }
@@ -24,7 +33,7 @@ function normalizeState(value, maxEntries) {
     Number.isSafeInteger(entry.amount) && entry.amount > 0 &&
     typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
   );
-  if (validEntries.length !== value.entries.length) {
+  if (validEntries.length !== value.entries.length || !hasUniqueIds(validEntries)) {
     throw new Error('Некорректная запись в журнале экономики.');
   }
   const entries = validEntries.map(entry => ({
