@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const { atomicJson, readJson, preserveCorruptFile } = require('./data-safety');
 
 const PLATFORM_CATALOG = Object.freeze({
@@ -61,16 +62,16 @@ function createChannelRegistry({ file, now = () => new Date().toISOString() }) {
   let writeBlocked = false;
   function load() {
     try {
-      if (!require('node:fs').existsSync(file)) return;
+      if (!fs.existsSync(file)) return;
       const raw = readJson(file, 256 * 1024);
-      if (!Array.isArray(raw) || raw.length > 100 ||
+      if (!Array.isArray(raw) ||
           raw.some(x => !x || typeof x.id !== 'string' || !PLATFORM_CATALOG[x.platform] || typeof x.url !== 'string')) {
         throw new Error('Некорректный список каналов.');
       }
       records = raw.slice(-100);
     } catch {
       records = [];
-      if (require('node:fs').existsSync(file) && !preserveCorruptFile(file)) writeBlocked = true;
+      if (fs.existsSync(file) && !preserveCorruptFile(file)) writeBlocked = true;
     }
   }
   function list() {
