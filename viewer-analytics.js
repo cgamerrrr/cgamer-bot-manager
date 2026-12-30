@@ -75,7 +75,7 @@ function pruneStore(store,cutoff){
  for(const [key,viewer] of Object.entries(store)){
   if(!NAME.test(key)||!viewer||typeof viewer!=='object'||Array.isArray(viewer)){delete store[key];changed=true;continue;}
   if(pruneViewer(viewer,cutoff))changed=true;
-  if(!Object.keys(viewer.daily).length){delete store[key];changed=true;}
+  if(!Object.keys(viewer.daily).length&&!(Number.isSafeInteger(viewer.totalMessages)&&viewer.totalMessages>0)){delete store[key];changed=true;}
  }
  return changed;
 }
@@ -95,6 +95,7 @@ function recordViewerMessage(file,username,now=Date.now()){
  viewer.firstSeen=Number.isFinite(Date.parse(viewer.firstSeen))?viewer.firstSeen:new Date(timestamp).toISOString();
  viewer.lastSeen=new Date(timestamp).toISOString();
  viewer.totalMessages=Math.min(Number.MAX_SAFE_INTEGER,Math.max(0,Number(viewer.totalMessages)||0)+1);
+ if(!viewer.daily||typeof viewer.daily!=='object'||Array.isArray(viewer.daily))viewer.daily={};
  viewer.daily[today]=Math.min(Number.MAX_SAFE_INTEGER,Math.max(0,Number(viewer.daily[today])||0)+1);
  const names=Object.keys(store);
  if(names.length>MAX_VIEWERS){
