@@ -91,3 +91,20 @@ test('preserves the complete economy journal when one entry is structurally inva
   assert.ok(backup);
   assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), original);
 });
+
+test('preserves the economy journal when transaction IDs are duplicated', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-ledger-duplicate-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'transactions.json');
+  const original = JSON.stringify({ version: 1, nextId: 3, entries: [
+    { id: 1, type: 'transfer', from: 'alice', to: 'bob', amount: 10, createdAt: '2026-12-25T12:00:00.000Z' },
+    { id: 1, type: 'transfer', from: 'bob', to: 'carol', amount: 5, createdAt: '2026-12-25T12:01:00.000Z' }
+  ] });
+  fs.writeFileSync(file, original, 'utf8');
+  const ledger = createEconomyLedger(file);
+  assert.throws(() => ledger.getHistory('alice'), /Некорректная запись/);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  const backup = fs.readdirSync(dir).find(name => name.startsWith('transactions.json.recovery-'));
+  assert.ok(backup);
+  assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), original);
+});
