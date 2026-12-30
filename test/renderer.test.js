@@ -14,7 +14,7 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
  let csvExports=0,csvBlob=null,csvText='';w.URL.createObjectURL=blob=>{csvExports++;csvBlob=blob;return 'blob:test';};w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=function(){};
  const wait=()=>new Promise(r=>setImmediate(r)), $=id=>w.document.getElementById(id);
  try{
-  w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
+  w.eval(fs.readFileSync(path.join(dir,'navigation-search.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
   // Wait for the initial() promise to render viewer analytics before checking its search control.
   await wait();
   // Let the mocked initial() promise finish rendering analytics before querying its controls.
@@ -24,6 +24,12 @@ test('renderer initializes, quick toggles synchronize, diagnostics and backup wo
   const viewerSearch=$('viewerAnalytics').querySelector('input[type=search]');assert.ok(viewerSearch);viewerSearch.value='beta';viewerSearch.dispatchEvent(new w.Event('input'));assert.match($('viewerAnalytics').textContent,/beta/);assert.doesNotMatch($('viewerAnalytics').textContent,/alpha/);$('viewerAnalytics').querySelector('button').click();assert.equal(csvExports,1);assert.ok(csvBlob);const csvBytes=await new Promise((resolve,reject)=>{const reader=new w.FileReader();reader.onload=()=>resolve(Buffer.from(reader.result));reader.onerror=()=>reject(reader.error||new Error('CSV read failed'));reader.readAsArrayBuffer(csvBlob);});assert.equal(csvBytes.subarray(0,3).toString('hex'),'efbbbf');csvText=csvBytes.toString('utf8');assert.match(csvText,/\r\n/);assert.match(csvText,/\"beta\"/);
   $('openQuickActions').click();$('quickActionsQuery').value='oauth';$('quickActionsQuery').dispatchEvent(new w.Event('input'));
   assert.match($('quickActionsList').textContent,/OAuth-токен вручную/i);$('quickActionsQuery').value='!рулетка';$('quickActionsQuery').dispatchEvent(new w.Event('input'));await wait();assert.match($('quickActionsList').textContent,/!рулетка/i);$('closeQuickActions').click();
+  w.eval(fs.readFileSync(path.join(dir,'ux-enhancements.js'),'utf8'));
+  $('openQuickActions').click();$('quickActionsQuery').value='рыбалка';$('quickActionsQuery').dispatchEvent(new w.Event('input'));
+  assert.match($('quickActionsList').textContent,/Рыбалка/);
+  $('quickActionsQuery').value='аналитика';$('quickActionsQuery').dispatchEvent(new w.Event('input'));
+  assert.match($('quickActionsList').textContent,/Аналитика/);
+  $('closeQuickActions').click();
   assert.equal($('appVersion').textContent,'Версия '+require('../package.json').version);assert.equal($('quickTranslationEnabled').disabled,false);
   assert.equal($('moduleEconomy').disabled,false);$('moduleEconomy').checked=false;$('moduleEconomy').dispatchEvent(new w.Event('change'));await wait();assert.match($('commandModulesStatus').textContent,/Модули сохранены/);
   $('scheduleAction').value='stop';$('scheduleTime').value='08:15';$('scheduleDays').querySelector('input[value="1"]').checked=true;$('scheduleDays').querySelector('input[value="3"]').checked=true;$('addSchedule').click();
@@ -86,7 +92,7 @@ test('platform dashboard and multichat: account actions, filters, text-safe rend
  w.cgamer=new Proxy(mock,{get:(o,k)=>o[k]||(()=>{})});
  const $=id=>w.document.getElementById(id),wait=()=>new Promise(r=>setImmediate(r));
  try{
-  w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
+  w.eval(fs.readFileSync(path.join(dir,'navigation-search.js'),'utf8'));w.eval(fs.readFileSync(path.join(dir,'app.js'),'utf8'));await wait();
   assert.equal($('twitchLogout').disabled,false);assert.equal($('kickSubscribe').disabled,false);assert.equal($('vkLogout').disabled,true);
   chatCb({id:2,platform:'kick',username:'viewer',text:'<img src=x onerror=alert(1)>',time:new Date().toISOString()});
   assert.equal($('multiChatFeed').querySelectorAll('img').length,0);

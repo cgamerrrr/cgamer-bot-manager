@@ -1347,6 +1347,15 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
   {label:'Открыть папку данных',hint:'Настройки, профили и резервные копии',keywords:'папка файлы данные каталог',action:'openFolder',icon:'▣'},
   {label:'Создать резервную копию',hint:'Сохранить копию профилей зрителей',keywords:'backup бэкап резерв копия',action:'backupBtn',page:'settings',icon:'⬇'}
  ];
+ // Добавляем все разделы панели, включая новые страницы без ручной записи.
+ const indexedPages=new Set(entries.filter(item=>item.page&&!item.action).map(item=>item.page));
+ document.querySelectorAll('.nav[data-page]').forEach(button=>{
+  const page=button.dataset.page;
+  if(!page||indexedPages.has(page)||!$('page-'+page))return;
+  const label=button.querySelector('span')?.textContent.trim()||page;
+  entries.push({label,hint:'Раздел приложения',keywords:page,page,icon:button.querySelector('i')?.textContent||'⌂'});
+  indexedPages.add(page);
+ });
  // Индексируем реальные поля настроек и фильтры, чтобы Ctrl+K искал не только страницы.
  const indexedIds=new Set(entries.map(item=>item.targetId).filter(Boolean));
  document.querySelectorAll('.page input[id],.page select[id],.page textarea[id]').forEach(control=>{
@@ -1378,11 +1387,16 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
   close();
   if(item.page)showPage(item.page);
   if(item.targetId||item.targetElement){const target=item.targetElement||$(item.targetId);if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.focus({preventScroll:true});}return;}
-  if(item.action){const button=$(item.action);if(button){if(item.page)showPage(item.page);button.click();}}
+  if(item.action){const button=$(item.action);if(button)button.click();}
  }
  function render(){
   const term=query.value.trim().toLocaleLowerCase('ru');
-  filtered=entries.filter(item=>(item.label+' '+item.hint+' '+item.keywords).toLocaleLowerCase('ru').includes(term));
+  filtered=window.cgamerNavigationSearch.search(entries,term);
+  if(!term){
+   const recent=window.cgamerRecentPages?.()||[];
+   const priority=item=>item.page&&!item.action&&!item.targetId&&!item.targetElement&&recent.includes(item.page)?recent.indexOf(item.page):recent.length;
+   filtered.sort((a,b)=>priority(a)-priority(b));
+  }
   active=Math.min(active,Math.max(0,filtered.length-1));
   list.replaceChildren();
   if(!filtered.length){const empty=document.createElement('div');empty.className='quick-actions-empty';empty.textContent='Ничего не найдено. Попробуй другой запрос.';list.append(empty);return;}
