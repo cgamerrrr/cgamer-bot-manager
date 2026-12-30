@@ -1,0 +1,7 @@
+.settings-finder-results{margin:8px 0 16px;padding:12px;border:1px solid var(--ui-border,#34445b);border-radius:12px;background:var(--ui-panel,#151e2d)}
+.settings-finder-results[hidden]{display:none}
+.settings-finder-status{margin:0 0 8px;color:var(--ui-muted,#aab8cf);font-size:12px}
+.settings-finder-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:6px;max-height:300px;overflow:auto}
+.settings-finder-result{display:grid;gap:4px;text-align:left;padding:9px 12px;border:1px solid var(--ui-border,#34445b);border-radius:8px;color:inherit;background:var(--ui-panel-raised,#1b293b);cursor:pointer;font:inherit;overflow-wrap:anywhere}
+.settings-finder-result small{color:var(--ui-muted,#aab8cf)}
+.settings-finder-result:hover,.settings-finder-result:focus-visible{outline:2px solid var(--ui-accent,#9a8cff);outline-offset:-2px}

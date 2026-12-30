@@ -863,8 +863,6 @@ function renderDailyStats(rows){
 $('exportStats').onclick=async()=>{try{const r=await window.cgamer.exportStats();toast(r.message);}catch{toast('Не удалось экспортировать статистику.');}};
 function renderFaults(rows){const el=$('faultHistory');if(!rows?.length){el.textContent='Нет сохранённых сбоев.';return;}el.replaceChildren(...rows.slice().reverse().map(r=>{const row=document.createElement('div');row.className='fault-row';const time=document.createElement('span');time.textContent=new Date(r.time).toLocaleString('ru-RU');const name=document.createElement('b');name.textContent=({crash:'Аварийное завершение',disconnected:'Разрыв соединения','auth-error':'Ошибка авторизации'})[r.kind]||'Сбой';row.append(name,time);return row;}));}
 $('refreshFaults').onclick=async()=>{try{renderFaults(await window.cgamer.getFaults());}catch{toast('Не удалось прочитать историю.');}};
-$('findSetting').onclick=()=>{const q=$('settingsSearch').value.trim().toLowerCase();if(!q)return;for(const el of $('page-settings').querySelectorAll('label,.setting-title,.data-actions')){if(el.textContent.toLowerCase().includes(q)){el.scrollIntoView({behavior:'smooth',block:'center'});el.querySelector('input,select,button')?.focus({preventScroll:true});return;}}toast('Настройка не найдена.');};
-$('settingsSearch').onkeydown=e=>{if(e.key==='Enter')$('findSetting').click();};
 const action=(id,fn)=>{$(id).onclick=async()=>{const b=$(id);b.disabled=true;try{const r=await fn();if(r?.message)toast(r.message);}catch{toast('Операция не выполнена.');}finally{b.disabled=false;}};};
 action('settingsBackup',()=>window.cgamer.settingsBackup());
 action('runDiagnostic',async()=>{
@@ -1413,10 +1411,11 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
   {label:'Интеграции',hint:'Подключение Twitch, YouTube и других платформ',keywords:'аккаунты twitch youtube kick goodgame vk платформы',page:'platforms',icon:'▦'},
   {label:'Мультичат',hint:'Сообщения из подключённых платформ',keywords:'чат сообщения мульти чат',page:'multichat',icon:'☷'},
   {label:'Настройки',hint:'Конфигурация, тема, безопасность и обновления',keywords:'параметры конфигурация тема oauth обновление',page:'settings',icon:'⚙'},
+  {label:'Поиск настроек',hint:'Найти параметр во всех разделах · Ctrl+Shift+F',keywords:'найти поиск настройки параметры',page:'settings',targetId:'settingsSearch',icon:'⌕'},
   {label:'Запустить бота',hint:'Запустить процесс бота',keywords:'старт запуск start',action:'startBtn',icon:'▶'},
   {label:'Перезапустить бота',hint:'Перезапустить процесс бота',keywords:'рестарт перезапуск restart',action:'restartBtn',icon:'↻'},
   {label:'Остановить бота',hint:'Остановить процесс бота',keywords:'стоп остановка stop',action:'stopBtn',icon:'■'},
-  {label:'Глобальная диагностика',hint:'Проверить Twitch и посмотреть состояние всех интеграций',keywords:'диагностика токен соединение twitch eventsub youtube kick goodgame vk проверить',action:'runDiagnostic',page:'bot',icon:'✓'},
+  {label:'Глобальная диагностика',hint:'Проверить состояние всех интеграций',keywords:'диагностика соединение twitch eventsub youtube kick goodgame vk проверить',action:'runDiagnostic',page:'platforms',icon:'✓'},
   {label:'Проверить обновления',hint:'Найти новую версию приложения',keywords:'обновить версия update releases',action:'checkUpdatesBtn',page:'settings',icon:'⇧'},
   {label:'Открыть папку данных',hint:'Настройки, профили и резервные копии',keywords:'папка файлы данные каталог',action:'openFolder',icon:'▣'},
   {label:'Создать резервную копию',hint:'Сохранить копию профилей зрителей',keywords:'backup бэкап резерв копия',action:'backupBtn',page:'settings',icon:'⬇'}
@@ -1455,6 +1454,14 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
  for(const id of ['commandGrid','customCommands']){const node=$(id);if(node)commandObserver.observe(node,{childList:true,subtree:true,characterData:true});}
  refreshCommandIndex();
  let filtered=[],active=0,returnFocus=null;
+ function selectQuickAction(index,scroll=false){
+  if(index<0||index>=Math.min(filtered.length,60))return;
+  active=index;
+  list.querySelectorAll('[data-index]').forEach((button,i)=>{
+   const selected=i===active;button.classList.toggle('active',selected);button.setAttribute('aria-selected',String(selected));
+   if(selected&&scroll)button.scrollIntoView?.({block:'nearest'});
+  });
+ }
  function close(){overlay.hidden=true;document.removeEventListener('keydown',onKeys);if(returnFocus?.isConnected)returnFocus.focus();}
  function choose(index=active){
   const item=filtered[index];if(!item)return;
@@ -1471,6 +1478,7 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
    const priority=item=>item.page&&!item.action&&!item.targetId&&!item.targetElement&&recent.includes(item.page)?recent.indexOf(item.page):recent.length;
    filtered.sort((a,b)=>priority(a)-priority(b));
   }
+  filtered=filtered.slice(0,60);
   active=Math.min(active,Math.max(0,filtered.length-1));
   list.replaceChildren();
   if(!filtered.length){const empty=document.createElement('div');empty.className='quick-actions-empty';empty.textContent='Ничего не найдено. Попробуй другой запрос.';list.append(empty);return;}
@@ -1487,8 +1495,8 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
  }
  function onKeys(event){
   if(event.key==='Escape'){event.preventDefault();close();}
-  else if(event.key==='ArrowDown'&&filtered.length){event.preventDefault();active=(active+1)%filtered.length;render();}
-  else if(event.key==='ArrowUp'&&filtered.length){event.preventDefault();active=(active-1+filtered.length)%filtered.length;render();}
+  else if(event.key==='ArrowDown'&&filtered.length){event.preventDefault();selectQuickAction((active+1)%filtered.length,true);}
+  else if(event.key==='ArrowUp'&&filtered.length){event.preventDefault();selectQuickAction((active-1+filtered.length)%filtered.length,true);}
   else if(event.key==='Enter'){event.preventDefault();choose();}
  }
  $('openQuickActions').addEventListener('click',open);
@@ -1496,7 +1504,7 @@ window.cgamer.onTwitchSignedOut(()=>{$('oauth').value='';$('clearTranslations').
  overlay.addEventListener('click',event=>{if(event.target===overlay)close();});
  query.addEventListener('input',()=>{active=0;render();});
  list.addEventListener('click',event=>{const button=event.target.closest('[data-index]');if(button)choose(Number(button.dataset.index));});
- list.addEventListener('mousemove',event=>{const button=event.target.closest('[data-index]');if(!button)return;const index=Number(button.dataset.index);if(index!==active){active=index;render();}});
+ list.addEventListener('mousemove',event=>{const button=event.target.closest('[data-index]');if(!button)return;const index=Number(button.dataset.index);if(index!==active)selectQuickAction(index);});
  document.addEventListener('keydown',event=>{
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();open();}
  });
