@@ -245,3 +245,21 @@ test('preserves credentials when safeStorage availability check throws', t => {
   assert.equal(fs.readdirSync(path.dirname(f.file)).some(name =>
     name.startsWith('channel-credentials.json.recovery-')), false);
 });
+
+test('preserves existing credentials when encryption of an update fails', t => {
+  const f = fixture(t);
+  const vault = f.create();
+  assert.equal(vault.save('twitch:one', {
+    platform: 'twitch',
+    token: 'oauth:original123'
+  }).ok, true);
+  const original = fs.readFileSync(f.file, 'utf8');
+  f.safeStorage.encryptString = () => { throw new Error('encryption failed'); };
+  const result = vault.save('twitch:one', {
+    platform: 'twitch',
+    token: 'oauth:replacement123'
+  });
+  assert.equal(result.ok, false);
+  assert.equal(vault.getToken('twitch:one'), 'oauth:original123');
+  assert.equal(fs.readFileSync(f.file, 'utf8'), original);
+});
