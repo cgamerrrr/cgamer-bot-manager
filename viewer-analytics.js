@@ -20,7 +20,7 @@ function validateStore(value){
   }
   if(!viewer.daily||typeof viewer.daily!=='object'||Array.isArray(viewer.daily))throw new Error('Invalid viewer daily activity.');
   for(const [day,count] of Object.entries(viewer.daily)){
-   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||new Date(day).toISOString?.().slice(0,10)!==day||!Number.isSafeInteger(count)||count<0)throw new Error('Invalid viewer daily counter.');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||new Date(day).toISOString?.().slice(0,10)!==day||!Number.isSafeInteger(count)||count<0)throw new Error('Invalid viewer daily counter.');
   }
  }
  return value;
@@ -44,7 +44,7 @@ function dayKey(value){return new Date(value).toISOString().slice(0,10);}
 function pruneViewer(viewer,cutoff){
  const daily=viewer.daily&&typeof viewer.daily==='object'&&!Array.isArray(viewer.daily)?viewer.daily:{};
  let changed=false;
- for(const day of Object.keys(daily))if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||day<cutoff){delete daily[day];changed=true;}
+ for(const day of Object.keys(daily))if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day<cutoff){delete daily[day];changed=true;}
  viewer.daily=daily;
  return changed;
 }
