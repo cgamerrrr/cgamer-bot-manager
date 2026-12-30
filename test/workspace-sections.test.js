@@ -9,12 +9,15 @@ test('bot, platform, translation and application controls have dedicated section
  try{
   for(const [id,page] of Object.entries({
    botUsername:'bot',twitchDeviceConnect:'bot',saveTwitchSetup:'bot',autoReconnect:'bot',
-   autoStartBot:'bot',autoRestartBot:'bot',eventSubAccountSelect:'platforms',
-   kickConnect:'platforms',translationEnabled:'translations',translationProvider:'translations',
+   autoStartBot:'bot',autoRestartBot:'bot',eventSubAccountSelect:'bot',
+   kickConnect:'platforms',translationEnabled:'bot',translationProvider:'bot',
    uiDensity:'settings',launchAtLogin:'settings',updateChannel:'settings'
   })){
    assert.equal(d.querySelectorAll('#'+id).length,1,id);
    assert.equal(d.getElementById(id).closest('.page')?.id,'page-'+page,id);
+  }
+  for(const button of d.querySelectorAll('[data-twitch-section]')){
+   assert.equal(d.getElementById(button.dataset.twitchSection)?.closest('.page')?.id,'page-bot');
   }
  }finally{dom.window.close();}
 });

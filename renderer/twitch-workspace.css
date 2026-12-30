@@ -1,0 +1,4 @@
+.twitch-section-links{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.twitch-section-links .btn{font-size:12px;padding:8px 12px}
+#page-bot :is(#twitchConnectionHub,#twitchOwnerConnection,#botBehavior,#twitchModules,#twitchProcess,#twitchTranslationSettings){scroll-margin-top:16px}
+#page-bot :is(.settings-card,.control-panel):focus-visible{outline:2px solid var(--ui-accent,#9a8cff);outline-offset:3px}
