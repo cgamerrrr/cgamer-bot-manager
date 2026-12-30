@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { preserveCorruptFile } = require('./data-safety');
 
 const USERNAME = /^[a-z0-9_]{1,25}$/;
 const MAX_REWARDS = 100;
@@ -43,9 +44,12 @@ function normalizeState(value) {
 function createRewardStore(file, { now = () => new Date() } = {}) {
   if (typeof file !== 'string' || !file) throw new TypeError('Путь к магазину наград обязателен.');
 
+  let readFailure = null;
   function read() {
+    if (readFailure) throw readFailure;
     if (!fs.existsSync(file)) return emptyState();
-    return normalizeState(JSON.parse(fs.readFileSync(file, 'utf8')));
+    try { return normalizeState(JSON.parse(fs.readFileSync(file, 'utf8'))); }
+    catch (error) { preserveCorruptFile(file); readFailure = error; throw error; }
   }
 
   function write(state) {
