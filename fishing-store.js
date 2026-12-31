@@ -2,9 +2,10 @@
 const fs=require('node:fs');
 const {atomicJson}=require('./data-safety');
 const monthly=require('./fishing-game/monthly');
+const tournament=require('./fishing-game/tournament');
 const FISH=Object.freeze({'Окунь':{rarity:'Обычная',points:1},'Карась':{rarity:'Обычная',points:1},'Щука':{rarity:'Редкая',points:3},'Золотой карп':{rarity:'Эпическая',points:7},'Лунная рыба':{rarity:'Легендарная',points:15}});
 function clean(value,max=64){return String(value??'').replace(/[<>\u0000-\u001f\r\n]/g,'').trim().slice(0,max);}
-function empty(){return {format:'cgamer-fishing-game',schema:1,players:{},recentCatches:[],seenEvents:[],monthly:{},monthlyAuto:true,monthlyAnnounced:''};}
+function empty(){return {format:'cgamer-fishing-game',schema:1,players:{},recentCatches:[],seenEvents:[],monthly:{},weekly:{},monthlyAuto:true,monthlyAnnounced:''};}
 function createFishingStore({file,now=Date.now,write=atomicJson}={}){
  if(!file)throw new TypeError('A fishing game data file is required.');
  let state=empty(),writeBlocked=false;
@@ -47,7 +48,7 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
    }
    const recentCatches=Array.isArray(saved.recentCatches)?saved.recentCatches.slice(-500).filter(item=>item&&typeof item==='object').map(item=>({username:clean(item.username,24)||'Рыбак',fishName:clean(item.fishName,40),displayName:clean(item.displayName,32),emoji:clean(item.emoji,16)||'🐟',rarity:['Обычная','Редкая','Эпическая','Легендарная'].includes(item.rarity)?item.rarity:'Обычная',points:bounded(item.points,10000),platform:['twitch','goodgame','youtube','kick','vk'].includes(item.platform)?item.platform:'twitch',time:clean(item.time,40)})):[];
    const seenEvents=Array.isArray(saved.seenEvents)?[...new Set(saved.seenEvents.filter(id=>typeof id==='string').map(id=>clean(id,128)).filter(Boolean))].slice(-2000):[];
-   state={...empty(),players,recentCatches,seenEvents,monthly:monthly.normalizeMonthly(saved.monthly,recentCatches),monthlyAuto:saved.monthlyAuto!==false,monthlyAnnounced:monthly.validPeriod(saved.monthlyAnnounced)?saved.monthlyAnnounced:''};
+   state={...empty(),players,recentCatches,seenEvents,monthly:monthly.normalizeMonthly(saved.monthly,recentCatches),weekly:tournament.normalize(saved.weekly,recentCatches),monthlyAuto:saved.monthlyAuto!==false,monthlyAnnounced:monthly.validPeriod(saved.monthlyAnnounced)?saved.monthlyAnnounced:''};
   }catch{if(fs.existsSync(file))writeBlocked=!preserveRecoveryCopy();state=empty();}
  }
  function snapshot(){
@@ -55,7 +56,8 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   const fishTotals=new Map();
   for(const player of players)for(const [id,count] of Object.entries(player.fish||{}))fishTotals.set(id,(fishTotals.get(id)||0)+(Number(count)||0));
   const fishDex=Object.values(catalog).map(item=>({name:item.displayName,fishId:item.id,emoji:item.emoji,rarity:item.rarity,points:item.points,totalCaught:fishTotals.get(item.id)||0,discovered:(fishTotals.get(item.id)||0)>0}));
-  return {totalCatches:players.reduce((sum,p)=>sum+p.catches,0),totalPlayers:players.length,leaderboard:players.slice(0,10),players,recentCatches:state.recentCatches.slice(-10).reverse(),fishDex};
+  const week=tournament.weekKey(new Date(now()));
+  return {totalCatches:players.reduce((sum,p)=>sum+p.catches,0),totalPlayers:players.length,leaderboard:players.slice(0,10),players,recentCatches:state.recentCatches.slice(-10).reverse(),fishDex,tournament:{week,rows:tournament.leaderboard(state.weekly,week)}};
  }
  function recordCatch(input={}){
   if(writeBlocked)return {ok:false,message:'Не удалось сохранить резервную копию старых данных рыбалки. Запись заблокирована для защиты коллекции.'};
@@ -68,7 +70,8 @@ function createFishingStore({file,now=Date.now,write=atomicJson}={}){
   player.catches=Math.min(100000000,(Number(player.catches)||0)+1);player.points=Math.min(1000000000,(Number(player.points)||0)+fish.points);if(fish.rarity!=='Обычная')player.rareCatches=Math.min(100000000,(Number(player.rareCatches)||0)+1);
   player.lastCatchAt=time;player.fish[fishName]=Math.min(100000000,(Number(player.fish[fishName])||0)+1);players[playerKey]=player;
   const recentCatches=[...state.recentCatches,{username,fishName,displayName:fish.displayName,emoji:fish.emoji,rarity:fish.rarity,points:fish.points,platform,time}].slice(-500),seenEvents=eventId?[...state.seenEvents,eventId].slice(-2000):state.seenEvents;
-  state={...state,players,recentCatches,seenEvents,monthly:monthly.addCatch(state.monthly,{username,platform,points:fish.points,time})};try{write(file,state);}catch{state=previousState;return {ok:false,message:'Не удалось сохранить улов.'};}
+  const entry={username,platform,points:fish.points,time};
+  state={...state,players,recentCatches,seenEvents,monthly:monthly.addCatch(state.monthly,entry),weekly:tournament.addCatch(state.weekly,entry)};try{write(file,state);}catch{state=previousState;return {ok:false,message:'Не удалось сохранить улов.'};}
   return {ok:true,duplicate:false,catch:{username,platform,fishName,displayName:fish.displayName,emoji:fish.emoji,rarity:fish.rarity,points:fish.points,time},stats:snapshot()};
  }
  function monthlyStatus(){

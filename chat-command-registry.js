@@ -6,7 +6,7 @@ const COMMAND_ALIASES = Object.freeze({
   daily: ['!ежедневно', '!daily'], shop: ['!магазин', '!shop'], rewards: ['!награды', '!rewards'],
   addreward: ['!добавитьнаграду', '!addreward'], delreward: ['!удалитьнаграду', '!delreward'],
   redeem: ['!заказать', '!redeem'], myrewards: ['!моинаграды', '!myrewards'], buy: ['!купить', '!buy'],
-  top: ['!топ', '!top'], leveltop: ['!топуровней', '!leveltop'], fishtop: ['!топрыбаки', '!fishtop'], fishstats: ['!рыбстат', '!fishstats'], fishdex: ['!рыбодекс', '!fishdex'], fishrecent: ['!последниеуловы', '!fishrecent'],
+  top: ['!топ', '!top'], leveltop: ['!топуровней', '!leveltop'], fishtop: ['!топрыбаки', '!fishtop'], fishstats: ['!рыбстат', '!fishstats'], fishdex: ['!рыбодекс', '!fishdex'], fishrecent: ['!последниеуловы', '!fishrecent'], fishtournament: ['!турнир', '!fishtournament'],
   weather: ['!погода', '!weather'], time: ['!время', '!time'], rate: ['!курс', '!rate'],
   convert: ['!конверт', '!money'], translate: ['!перевод', '!translate'], 'translate-to': ['!на'],
   luck: ['!повезет', '!повезёт'], roulette: ['!рулетка'], fortune: ['!удача'], duel: ['!дуэль']

@@ -67,7 +67,13 @@ function createFishingChatCommands({ getStats = () => null, say = () => {} } = {
     say('🕒 ПОСЛЕДНИЕ УЛОВЫ: ' + entries.join(' | ').slice(0, 420));
   }
 
-  return Object.freeze({ fishStatsCommand, fishDexCommand, fishTopCommand, fishRecentCommand });
+  function fishTournamentCommand(){
+    const rows=getStats()?.tournament?.rows||[];
+    if(!rows.length){say('🏆 Недельный турнир начался. Пока нет уловов.');return;}
+    const entries=rows.slice(0,5).map((row,i)=>`${i+1}. ${clean(row.username,20)} — ${number(row.points)} оч. / ${number(row.catches)} ул.`);
+    say('🏆 ТУРНИР НЕДЕЛИ: '+entries.join(' | ').slice(0,400));
+  }
+  return Object.freeze({ fishStatsCommand, fishDexCommand, fishTopCommand, fishRecentCommand, fishTournamentCommand });
 }
 
 module.exports = { createFishingChatCommands };

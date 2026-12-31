@@ -81,6 +81,7 @@ function restoreManagerEvents(){
 }
 function emitManagerEvent(type,payload={}){
  const event=managerEvents.publish(type,payload);queueManagerEvents();
+ if(['twitch.follow','twitch.subscription','twitch.resubscription','twitch.cheer','twitch.raid'].includes(type))fishingObs.alert(type,payload);
  if(win&&!win.isDestroyed())win.webContents.send('manager-event',event);
  return event;
 }

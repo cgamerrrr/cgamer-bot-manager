@@ -49,6 +49,7 @@ function createChatCommandDispatcher({ handlers = {}, say = () => {}, parseLangu
         case 'fishstats': call('fishStatsCommand', username, platform); break;
         case 'fishdex': call('fishDexCommand'); break;
         case 'fishrecent': call('fishRecentCommand'); break;
+        case 'fishtournament': call('fishTournamentCommand'); break;
         case 'weather': await call('weatherCommand', username, args.join(' ')); break;
         case 'time': call('timeCommand', username, args.join(' ')); break;
         case 'rate':

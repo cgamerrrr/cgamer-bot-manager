@@ -120,6 +120,9 @@
   const configLink=doc.createElement('button');configLink.type='button';configLink.className='btn secondary';configLink.textContent='Профили стрима';
   configLink.addEventListener('click',()=>{win.showPage?.('settings');doc.getElementById('configurationProfiles')?.scrollIntoView?.({block:'start'});});
   center.querySelector('.live-actions').append(configLink);
+  const studioLink=doc.createElement('button');studioLink.type='button';studioLink.className='btn secondary';studioLink.textContent='Студия стримера';
+  studioLink.addEventListener('click',()=>win.showPage?.('studio'));
+  center.querySelector('.live-actions').append(studioLink);
   center.querySelector('[data-live-action]').addEventListener('click',()=>doc.getElementById('startBtn')?.click());
   function apply(){
    select.value=profile;

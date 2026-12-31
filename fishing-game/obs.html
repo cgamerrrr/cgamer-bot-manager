@@ -23,6 +23,10 @@ html,body{background:transparent!important}
 #obsTop .top-row{display:flex}
 #obsTop .top-empty{display:block}
 @media(max-width:480px){#obsTop{width:60vw;padding:9px}.scene .title strong{font-size:18px}.top-row{font-size:10px;gap:4px}}
+.custom-widget-layout [data-widget-position]{position:absolute!important;left:var(--widget-x)!important;top:var(--widget-y)!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%) scale(var(--widget-scale))!important;opacity:var(--widget-opacity)!important}
+.custom-widget-layout [data-widget-position].catch-toast:not(.show),.custom-widget-layout #obsTop:not(.show){opacity:0!important}
+#streamAlert{position:absolute;z-index:40;left:50%;top:15%;transform:translate(-50%,-50%);max-width:85vw;padding:14px 22px;border:1px solid #e8d19c;border-radius:16px;background:#102938ef;color:#fff4cd;font:700 clamp(16px,2.4vw,36px) Segoe UI,sans-serif;text-align:center;pointer-events:none}
+#streamAlert[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -36,7 +40,9 @@ html,body{background:transparent!important}
 <section class="hud"><div class="hud-head"><b>СЕЙЧАС ЛОВИТ</b><span id="queueCount">0 в очереди</span></div><div id="queue" class="queue"><span class="empty">Ожидаем рыбаков из чата…</span></div><div class="hud-foot"><span id="status">Забрасываем удочку…</span><b id="caughtCount">УЛОВ: 0</b></div></section>
 </main>
 <section id="obsTop" aria-live="polite"><h2>🏆 ТОП РЫБАКОВ</h2><ol id="obsTopList"></ol></section>
+<div id="streamAlert" hidden aria-live="polite"></div>
 <script src="/assets/catch-card.js"></script>
+<script src="/assets/widget-layout.js"></script>
 <script src="/assets/obs-display.js"></script>
 <script src="/assets/scene-3d.js"></script>
 <script src="/assets/scene-art.js"></script>

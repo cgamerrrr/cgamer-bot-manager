@@ -11,6 +11,7 @@ const FILES=Object.freeze({
  '/assets/scene-art.js':['scene-art.js','text/javascript; charset=utf-8'],
  '/assets/obs-display.js':['obs-display.js','text/javascript; charset=utf-8']
  ,'/assets/catch-card.js':['catch-card.js','text/javascript; charset=utf-8']
+ ,'/assets/widget-layout.js':['widget-layout.js','text/javascript; charset=utf-8']
 });
 function createObsServer({directory,port=17843,onClient=()=>{},revision=VERSION,clock=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}={}){
  const clients=new Set();
@@ -69,7 +70,11 @@ function createObsServer({directory,port=17843,onClient=()=>{},revision=VERSION,
  }
  function clearCatches(){if(catchTimer!==null)clearTimer(catchTimer);catchTimer=null;pendingCatches.length=0;state.catchCount=0;state.catch=null;state.catchUntil=0;}
  function reset(){state.scene={active:false,count:0,phase:'waiting',weather:'sunny',queue:[]};state.sceneUntil=clock();clearCatches();broadcast('scene',{...state.scene,until:state.sceneUntil});broadcast('catch',{value:null,until:0,count:0});}
+ function alert(type,data={}){
+  if(!['twitch.follow','twitch.subscription','twitch.resubscription','twitch.cheer','twitch.raid'].includes(type))return;
+  broadcast('stream-alert',{type,username:String(data.username||'Зритель').slice(0,50),bits:Math.max(0,Number(data.bits)||0),viewers:Math.max(0,Number(data.viewers)||0)});
+ }
  function close(){clearCatches();for(const res of clients)res.end();clients.clear();server.close();}
- return {start,close,scene,top,caught,reset,hasClients:()=>clients.size>0,status:()=>({...status})};
+ return {start,close,scene,top,caught,alert,reset,hasClients:()=>clients.size>0,status:()=>({...status})};
 }
 module.exports={createObsServer};

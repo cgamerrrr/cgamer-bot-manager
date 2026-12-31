@@ -5,6 +5,7 @@
  else {root.cgamerWorkspaceMenu=api;api.mount(root);}
 })(typeof window==='undefined'?globalThis:window,function(){
  const icons={
+  studio:'<rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 21h8m-4-4v4M7 9h4m-4 4h9"/>',
   overview:'<path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/>',
   bot:'<rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4M8 13h1m6 0h1M9 17h6"/>',
   analytics:'<path d="M4 20h16M7 16v-5m5 5V5m5 11V8"/>',
