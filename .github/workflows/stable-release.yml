@@ -1,0 +1,50 @@
+name: Publish stable Windows release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-stable]') }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Test and build
+        run: npm run build
+      - name: Verify packaged application
+        run: node scripts/verify-packaged-app.js
+      - name: Verify installer
+        run: npm run verify:release
+      - name: Read release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'A stable version is required.' }
+          "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Publish stable installer
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: CGamer Bot Manager ${{ steps.version.outputs.tag }}
+          make_latest: true
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            dist/CGamer-Bot-Manager-Setup-*.exe
+            dist/CGamer-Bot-Manager-Setup-*.exe.blockmap
+            dist/latest.yml
+          fail_on_unmatched_files: true
