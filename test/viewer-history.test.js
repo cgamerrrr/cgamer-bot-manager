@@ -37,8 +37,14 @@ test('commands have aliases, policies and varied replies', () => {
   let roll = 0;
   const commands = createRandomEventCommands({ say: x => replies.push(x), random: () => (roll++ % 5) / 5 });
   for (let i = 0; i < 5; i++) commands.skufCommand('viewer');
-  for (let i = 0; i < 5; i++) commands.biteCommand('viewer');
+  for (let i = 0; i < 5; i++) commands.biteCommand('viewer', '@friend');
   assert.equal(new Set(replies).size, 10);
+  for (const reply of replies.slice(5)) {
+    assert.match(reply, /@viewer/);
+    assert.match(reply, /@friend/);
+  }
+  commands.biteCommand('viewer');
+  assert.match(replies.at(-1), /!кусь @ник/);
 });
 
 test('stat reports known dates and handles unavailable follow information', async () => {

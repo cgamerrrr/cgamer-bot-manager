@@ -38,11 +38,12 @@ const SKUF = [
   '🧦 Скуф нашёл пару к самому загадочному носку.'
 ];
 const BITE = [
-  '🐾 Кусь! Виртуальный и совсем безобидный.',
-  '🐱 Кусь! Котик передал привет.',
-  '🐟 Кусь! Это была любопытная рыбка.',
-  '🦷 Кусь! Уровень милоты повышен.',
-  '✨ Кусь! Поймал маленькую искру удачи.'
+  'PogChamp {actor} попытался(ась) сделать кусь и укусил(а) {target} за ногу!',
+  '🐱 {actor} подкрался(ась) к {target} и сделал(а) легонький кусь за пятку!',
+  '🦷 {actor} сделал(а) шуточный кусь в сторону {target}!',
+  'PogChamp {actor} ловко поймал(а) {target} за рукав и сделал(а) кусь!',
+  '🐾 {actor} попытался(ась) кусьнуть {target} за ногу. Кусь!',
+  '✨ {actor} отправил(а) виртуальный кусь для {target}!'
 ];
 
 function createRandomEventCommands({ say, random = Math.random } = {}) {
@@ -86,7 +87,14 @@ function createRandomEventCommands({ say, random = Math.random } = {}) {
   }
 
   function skufCommand(username) { say(`@${username}, ${pick(SKUF)}`); }
-  function biteCommand(username) { say(`@${username}, ${pick(BITE)}`); }
+  function biteCommand(username, target) {
+    const match = /^@?([a-z0-9_]{1,25})$/i.exec(String(target || '').trim());
+    if (!match) {
+      say(`@${username}, укажи ник: !кусь @ник`);
+      return;
+    }
+    say(pick(BITE).replace('{actor}', '@' + username).replace('{target}', '@' + match[1]));
+  }
   return Object.freeze({ luckCommand, rouletteCommand, fortuneCommand, duelCommand, skufCommand, biteCommand });
 }
 
