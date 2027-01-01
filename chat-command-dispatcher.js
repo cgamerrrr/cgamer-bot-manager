@@ -68,7 +68,7 @@ function createChatCommandDispatcher({ handlers = {}, say = () => {}, parseLangu
         case 'roulette': call('rouletteCommand', username); break;
         case 'fortune': call('fortuneCommand', username); break;
         case 'duel': call('duelCommand', username, args[0]); break;
-        case 'skuf': call('skufCommand', username); break;
+        case 'skuf': call('skufCommand', username, args[0]); break;
         case 'bite': call('biteCommand', username, args[0]); break;
         case 'viewerstat': await call('viewerStatCommand', username, platform, channel); break;
         case 'translate-to': {

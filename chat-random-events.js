@@ -31,11 +31,11 @@ const DUEL_DRAW = [
 ];
 
 const SKUF = [
-  '☕ Скуф-режим включён. Чай заварен, тапочки на месте.',
-  '🛋️ Скуф одобряет уютный вечер и удобный диван.',
-  '🍵 Скуф выдал тебе легендарную кружку чая.',
-  '📺 Скуф проверил пульт. Можно спокойно смотреть стрим.',
-  '🧦 Скуф нашёл пару к самому загадочному носку.'
+  '☕ У {target} {percent}% скуф-режима. Чай уже заварен!',
+  '🛋️ {target} — скуф на {percent}%. Диван одобряет!',
+  '🍵 Скуфометр показывает у {target} {percent}%!',
+  '📺 У {target} целых {percent}% скуфа. Пульт на месте!',
+  '🧦 Уровень скуфа у {target} — {percent}%!'
 ];
 const BITE = [
   'PogChamp {actor} попытался(ась) сделать кусь и укусил(а) {target} за ногу!',
@@ -86,7 +86,15 @@ function createRandomEventCommands({ say, random = Math.random } = {}) {
     say(pick(DUEL_WIN).replace('{winner}', `@${winner}`).replace('{loser}', `@${loser}`));
   }
 
-  function skufCommand(username) { say(`@${username}, ${pick(SKUF)}`); }
+  function skufCommand(username, target) {
+    const match = target == null ? null : /^@?([a-z0-9_]{1,25})$/i.exec(String(target).trim());
+    if (target != null && !match) {
+      say(`@${username}, укажи ник: !скуф @ник`);
+      return;
+    }
+    const percent = Math.floor(roll() * 101);
+    say(pick(SKUF).replace('{target}', '@' + (match ? match[1] : username)).replace('{percent}', String(percent)));
+  }
   function biteCommand(username, target) {
     const match = /^@?([a-z0-9_]{1,25})$/i.exec(String(target || '').trim());
     if (!match) {

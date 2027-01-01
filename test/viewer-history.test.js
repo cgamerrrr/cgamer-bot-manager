@@ -47,6 +47,18 @@ test('commands have aliases, policies and varied replies', () => {
   assert.match(replies.at(-1), /!кусь @ник/);
 });
 
+test('skuf reports a random percentage for the caller or a mentioned viewer', () => {
+  const replies = [];
+  const low = createRandomEventCommands({ say: x => replies.push(x), random: () => 0 });
+  const high = createRandomEventCommands({ say: x => replies.push(x), random: () => 0.999999 });
+  low.skufCommand('viewer');
+  high.skufCommand('viewer', '@friend');
+  low.skufCommand('viewer', '@bad-name');
+  assert.match(replies[0], /@viewer.*0%/);
+  assert.match(replies[1], /@friend.*100%/);
+  assert.match(replies[2], /!скуф @ник/);
+});
+
 test('stat reports known dates and handles unavailable follow information', async () => {
   const replies = [];
   const command = createViewerStatCommand({
