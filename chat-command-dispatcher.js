@@ -8,7 +8,7 @@ function createChatCommandDispatcher({ handlers = {}, say = () => {}, parseLangu
     return undefined;
   };
 
-  return async function dispatchChatCommand({ username, command, commandKey, args = [], roles = {}, platform = 'twitch' }) {
+  return async function dispatchChatCommand({ username, command, commandKey, args = [], roles = {}, platform = 'twitch', channel = '' }) {
     commandKey = commandKey || resolveChatCommand(command);
     const tags = {
       username,
@@ -68,6 +68,9 @@ function createChatCommandDispatcher({ handlers = {}, say = () => {}, parseLangu
         case 'roulette': call('rouletteCommand', username); break;
         case 'fortune': call('fortuneCommand', username); break;
         case 'duel': call('duelCommand', username, args[0]); break;
+        case 'skuf': call('skufCommand', username); break;
+        case 'bite': call('biteCommand', username); break;
+        case 'viewerstat': await call('viewerStatCommand', username, platform, channel); break;
         case 'translate-to': {
           if (args.length < 2) {
             say(`@${username}, пример: !на английский Привет, как дела?`);

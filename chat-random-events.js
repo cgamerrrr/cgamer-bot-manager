@@ -30,6 +30,21 @@ const DUEL_DRAW = [
   '🎲 Равный бой: {first} и {second} не уступили друг другу.'
 ];
 
+const SKUF = [
+  '☕ Скуф-режим включён. Чай заварен, тапочки на месте.',
+  '🛋️ Скуф одобряет уютный вечер и удобный диван.',
+  '🍵 Скуф выдал тебе легендарную кружку чая.',
+  '📺 Скуф проверил пульт. Можно спокойно смотреть стрим.',
+  '🧦 Скуф нашёл пару к самому загадочному носку.'
+];
+const BITE = [
+  '🐾 Кусь! Виртуальный и совсем безобидный.',
+  '🐱 Кусь! Котик передал привет.',
+  '🐟 Кусь! Это была любопытная рыбка.',
+  '🦷 Кусь! Уровень милоты повышен.',
+  '✨ Кусь! Поймал маленькую искру удачи.'
+];
+
 function createRandomEventCommands({ say, random = Math.random } = {}) {
   if (typeof say !== 'function') throw new TypeError('Random event commands require say.');
   const pick = list => list[Math.min(list.length - 1, Math.max(0, Math.floor(random() * list.length)))];
@@ -70,7 +85,9 @@ function createRandomEventCommands({ say, random = Math.random } = {}) {
     say(pick(DUEL_WIN).replace('{winner}', `@${winner}`).replace('{loser}', `@${loser}`));
   }
 
-  return Object.freeze({ luckCommand, rouletteCommand, fortuneCommand, duelCommand });
+  function skufCommand(username) { say(`@${username}, ${pick(SKUF)}`); }
+  function biteCommand(username) { say(`@${username}, ${pick(BITE)}`); }
+  return Object.freeze({ luckCommand, rouletteCommand, fortuneCommand, duelCommand, skufCommand, biteCommand });
 }
 
 module.exports = { createRandomEventCommands };

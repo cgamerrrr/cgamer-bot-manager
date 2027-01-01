@@ -528,6 +528,11 @@ const translator = createTranslator({
 });
 if (process.connected) {
   process.on('message', message => {
+    if (message?.type === 'viewer-history-result') {
+      const finish = pendingViewerHistory.get(String(message.requestId || ''));
+      if (finish) { pendingViewerHistory.delete(String(message.requestId)); finish(message.history || null); }
+      return;
+    }
     if (message?.type === 'fishing-stats-updated' && message.stats && typeof message.stats === 'object') { fishingStatsSnapshot = message.stats; return; }
     if (message?.type === 'platform-chat-message' && message.entry) {
       const entry=message.entry;
@@ -579,7 +584,23 @@ const { currencyCommand, convertCommand, weatherCommand, timeCommand } = createU
   axios, say, cleanText, formatNumber
 });
 const { createRandomEventCommands } = require('./chat-random-events');
-const { luckCommand, rouletteCommand, fortuneCommand, duelCommand } = createRandomEventCommands({ say });
+const { luckCommand, rouletteCommand, fortuneCommand, duelCommand, skufCommand, biteCommand } = createRandomEventCommands({ say });
+const { createViewerStatCommand, createTwitchFollowLookup } = require('./chat-viewer-stat');
+const pendingViewerHistory = new Map();
+let viewerHistorySequence = 0;
+function getViewerHistory(channel, username) {
+  if (!process.connected) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const requestId = String(++viewerHistorySequence);
+    const timer = setTimeout(() => { pendingViewerHistory.delete(requestId); resolve(null); }, 2500);
+    pendingViewerHistory.set(requestId, value => { clearTimeout(timer); resolve(value); });
+    process.send({ type: 'viewer-history-request', requestId, channel, username }, () => {});
+  });
+}
+const viewerStatCommand = createViewerStatCommand({
+  say, getHistory: getViewerHistory,
+  getFollow: createTwitchFollowLookup({ axios, clientId: TWITCH_CLIENT_ID, token: EVENTSUB_OAUTH })
+});
 
 // ==================================================
 // ПОМОЩЬ
@@ -628,7 +649,7 @@ const dispatchChatCommand = createChatCommandDispatcher({
     removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand,
     topCommand, levelTopCommand, fishTopCommand, fishStatsCommand, fishDexCommand, fishRecentCommand, fishTournamentCommand, weatherCommand, timeCommand,
     currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand,
-    luckCommand, rouletteCommand, fortuneCommand, duelCommand
+    luckCommand, rouletteCommand, fortuneCommand, duelCommand, skufCommand, biteCommand, viewerStatCommand
   },
   say,
   parseLanguageAndText,

@@ -100,6 +100,7 @@ const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
+const viewerHistory = require('./viewer-history').createViewerHistory(path.join(dataDir, 'viewer-history.json'));
 const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
 const fishingObs=createObsServer({directory:path.join(__dirname,'fishing-game'),onClient:()=>checkMonthlyFishing()});
 const fishingChatRoutes=new Map();
@@ -158,6 +159,7 @@ const pendingTwitchPlatformSends=new Map();
 const unifiedChat=createUnifiedChatStore({limit:300});
 function publishChat(platform,row){
  const entry=normalChat(platform,row);if(!entry)return;
+ if(platform==='twitch')viewerHistory.recordMessage(entry.channel,entry.username,Date.parse(entry.time)||Date.now());
  if(platform==='twitch'&&entry.username){try{const file=path.join(dataDir,'viewer-analytics.json');recordViewerMessage(file,entry.username);if(!viewerAnalyticsTimer){viewerAnalyticsTimer=setTimeout(()=>{viewerAnalyticsTimer=null;try{emitManagerEvent('viewer.analytics.updated',readViewerActivity(file));}catch{log('warn','Не удалось обновить аналитику активности зрителей.');}},2000);viewerAnalyticsTimer.unref?.();}}catch{log('warn','Не удалось сохранить аналитику активности зрителей.');}}
  const safe=unifiedChat.add({...entry,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)});if(!safe)return;
  chatId=safe.id;chatBuffer=unifiedChat.list();
@@ -423,6 +425,12 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     });
     child.on('message', message => {
       if(child!==bot)return;
+      if(message?.type==='viewer-history-request'){
+       const requestId=String(message.requestId||'');
+       if(/^[0-9]{1,40}$/.test(requestId)&&child.connected)
+        child.send({type:'viewer-history-result',requestId,history:viewerHistory.get(message.channel,message.username)},()=>{});
+       return;
+      }
       if(message?.type==='fishing-stats-request'){if(child.connected)child.send({type:'fishing-stats-updated',stats:fishingStore.getStats()},()=>{});return;}
       if(message?.type==='chat'){if(!stoppingByUser&&!twitchSigningOut)publishChat('twitch',message.entry);return;}
        if(message?.type==='twitch-chat-incoming'){
@@ -443,7 +451,15 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
          .catch(()=>{if(child===bot&&child.connected)child.send({type:'platform-chat-send-result',requestId,ok:false},()=>{});});
         return;
        }
-      if(message?.type==='twitch-event'){const event=normalizeTwitchEvent(message.event?.type,message.event?.payload);if(event){try{const totals=recordTwitchEvent(path.join(dataDir,'stream-statistics.json'),event);if(totals)emitManagerEvent('twitch.analytics.updated',totals);}catch{log('warn','Не удалось сохранить статистику событий Twitch.');}emitManagerEvent(event.type,event.payload);dispatchFishingEvent(event);}return;}
+      if(message?.type==='twitch-event'){
+       const event=normalizeTwitchEvent(message.event?.type,message.event?.payload);
+       if(event){
+        if(event.type==='twitch.follow')viewerHistory.recordFollow(event.payload.channel,event.payload.username,event.payload.followedAt);
+        try{const totals=recordTwitchEvent(path.join(dataDir,'stream-statistics.json'),event);if(totals)emitManagerEvent('twitch.analytics.updated',totals);}catch{log('warn','Не удалось сохранить статистику событий Twitch.');}
+        emitManagerEvent(event.type,event.payload);dispatchFishingEvent(event);
+       }
+       return;
+      }
       if(message?.type==='metrics'){const next={};for(const k of ['messages','participants','commands','translations','ignored','timers','requests','characters','cacheHits','fallbacks','reconnects','latency']){const v=message.stats?.[k];if(Number.isFinite(v)&&v>=0)next[k]=v;else if(k==='latency')next[k]=null;}metrics=next;try{recordMetricSample(path.join(dataDir,'stream-statistics.json'),metrics,lastMetricSample||{});lastMetricSample={...metrics};}catch{log('warn','Не удалось сохранить дневную статистику.');}sendMetrics();return;}
       if(message?.type==='eventsub-status'){eventSubStatus=['ready','connecting','error','stopped'].includes(message.status)?message.status:'connecting';publishPlatforms();return;}
       if(message?.type==='room-status'){roomJoined=message.joined===true;return;}
@@ -1318,6 +1334,7 @@ app.on('before-quit', e => {
    // Persistence is best-effort; it must never block application exit.
    try{flushJournal();}catch{}
    try{flushManagerEvents();}catch{}
+   try{viewerHistory.flush();}catch{try{log('warn','Не удалось сохранить историю зрителей.');}catch{}}
    try{if(viewerAnalyticsTimer)clearTimeout(viewerAnalyticsTimer);viewerAnalyticsTimer=null;flushViewerActivity(path.join(dataDir,'viewer-analytics.json'));}catch{try{log('warn','Не удалось сохранить аналитику зрителей перед выходом.');}catch{}}
   }finally{
    completeShutdown=null;
