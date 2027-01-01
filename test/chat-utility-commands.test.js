@@ -73,15 +73,15 @@ test('weather and time commands handle missing input and unknown cities', async 
   const { calls, replies, commands } = fixture({});
 
   await commands.weatherCommand('viewer', '');
-  commands.timeCommand('viewer', 'Неизвестный город');
+  await commands.timeCommand('viewer', 'Неизвестный город');
 
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
   assert.match(replies[0], /напиши город/);
-  assert.match(replies[1], /отсутствует в списке часовых поясов/);
+  assert.match(replies[1], /город не найден/);
 });
 
-test('time command formats a supported city in its configured time zone', () => {
+test('time command formats a supported city in its configured time zone', async () => {
   const { replies, commands } = fixture({});
-  commands.timeCommand('viewer', 'Лондон');
+  await commands.timeCommand('viewer', 'Лондон');
   assert.match(replies[0], /🕒 Лондон: \d{2}:\d{2}:\d{2}, \d{2}\.\d{2}\.\d{4}\./);
 });

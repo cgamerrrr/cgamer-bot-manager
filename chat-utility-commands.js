@@ -1,4 +1,5 @@
 'use strict';
+const {createCityResolver,normalizeCity}=require('./city-locations');
 
 function createUtilityCommands({ axios, say, cleanText = value => String(value || '').trim(), formatNumber = value => Number(value).toLocaleString('ru-RU') } = {}) {
   if (!axios || typeof axios.get !== 'function' || typeof say !== 'function') {
@@ -125,7 +126,7 @@ function createUtilityCommands({ axios, say, cleanText = value => String(value |
   // ==================================================
   
   async function weatherCommand(username, city) {
-    city = cleanText(city);
+    city = normalizeCity(cleanText(city));
   
     if (!city) {
       say(`@${username}, напиши город. Пример: !погода Москва`);
@@ -158,8 +159,19 @@ function createUtilityCommands({ axios, say, cleanText = value => String(value |
       say(`🌤️ ${city}: ${description}, температура ${current.temp_C}°C, ощущается как ${current.FeelsLikeC}°C, влажность ${current.humidity}%, ветер ${current.windspeedKmph} км/ч.`);
   
     } catch (error) {
-      console.error('Ошибка погоды:', 'Сервис недоступен.');
-      say(`@${username}, не удалось получить погоду для ${city}.`);
+      try {
+        const place=await locations.resolve(city,{coordinates:true});
+        if(!place||!Number.isFinite(place.latitude)||!Number.isFinite(place.longitude))throw new Error('Город не найден');
+        const response=await axios.get('https://api.open-meteo.com/v1/forecast',{
+          params:{latitude:place.latitude,longitude:place.longitude,current:'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code'},timeout:8000
+        });
+        const c=response.data?.current;
+        if(!Number.isFinite(c?.temperature_2m))throw new Error('Нет данных');
+        const description=weatherDescription(c.weather_code);
+        say(`🌤️ ${place.name}: ${description}, температура ${c.temperature_2m}°C, ощущается как ${c.apparent_temperature}°C, влажность ${c.relative_humidity_2m}%, ветер ${c.wind_speed_10m} км/ч.`);
+      } catch {
+        say(`@${username}, не удалось получить погоду для ${city}. Уточни город и страну или попробуй позже.`);
+      }
     }
   }
   
@@ -229,6 +241,44 @@ function createUtilityCommands({ axios, say, cleanText = value => String(value |
     'рим': 'Europe/Rome',
     'мадрид': 'Europe/Madrid',
     'стамбул': 'Europe/Istanbul',
+    'берн': 'Europe/Zurich',
+    'кишинёв': 'Europe/Chisinau',
+    'кишинев': 'Europe/Chisinau',
+    'тбилиси': 'Asia/Tbilisi',
+    'ереван': 'Asia/Yerevan',
+    'баку': 'Asia/Baku',
+    'бишкек': 'Asia/Bishkek',
+    'душанбе': 'Asia/Dushanbe',
+    'белград': 'Europe/Belgrade',
+    'барселона': 'Europe/Madrid',
+    'милан': 'Europe/Rome',
+    'мюнхен': 'Europe/Berlin',
+    'гамбург': 'Europe/Berlin',
+    'франкфурт': 'Europe/Berlin',
+    'лос анджелес': 'America/Los_Angeles',
+    'сан-франциско': 'America/Los_Angeles',
+    'вашингтон': 'America/New_York',
+    'майами': 'America/New_York',
+    'бостон': 'America/New_York',
+    'денвер': 'America/Denver',
+    'мехико-сити': 'America/Mexico_City',
+    'лима': 'America/Lima',
+    'богота': 'America/Bogota',
+    'сантьяго': 'America/Santiago',
+    'каир': 'Africa/Cairo',
+    'касабланка': 'Africa/Casablanca',
+    'йоханнесбург': 'Africa/Johannesburg',
+    'кейптаун': 'Africa/Johannesburg',
+    'найроби': 'Africa/Nairobi',
+    'катманду': 'Asia/Kathmandu',
+    'коломбо': 'Asia/Colombo',
+    'куала-лумпур': 'Asia/Kuala_Lumpur',
+    'ханой': 'Asia/Ho_Chi_Minh',
+    'хошимин': 'Asia/Ho_Chi_Minh',
+    'окленд': 'Pacific/Auckland',
+    'веллингтон': 'Pacific/Auckland',
+    'брисбен': 'Australia/Brisbane',
+    'аделаида': 'Australia/Adelaide',
   
     'нью-йорк': 'America/New_York',
     'лос-анджелес': 'America/Los_Angeles',
@@ -267,24 +317,35 @@ function createUtilityCommands({ axios, say, cleanText = value => String(value |
   // ВРЕМЯ
   // ==================================================
   
-  function timeCommand(username, city) {
-    city = cleanText(city);
+  const locations=createCityResolver({axios,knownZones:cityTimeZones});
+
+  function weatherDescription(code){
+    if(code===0)return 'Ясно';
+    if(code===1||code===2)return 'Переменная облачность';
+    if(code===3)return 'Пасмурно';
+    if(code===45||code===48)return 'Туман';
+    if(code>=51&&code<=57)return 'Морось';
+    if(code>=61&&code<=67)return 'Дождь';
+    if(code>=71&&code<=77)return 'Снег';
+    if(code>=80&&code<=82)return 'Ливень';
+    if(code===85||code===86)return 'Снегопад';
+    if(code>=95&&code<=99)return 'Гроза';
+    return 'Погодные условия неизвестны';
+  }
+
+  async function timeCommand(username, city) {
+    city = normalizeCity(cleanText(city));
   
     if (!city) {
       say(`@${username}, укажи город. Пример: !время Москва`);
       return;
     }
   
-    const key = city.toLowerCase();
-    const timeZone = cityTimeZones[key];
-  
-    if (!timeZone) {
-      say(`@${username}, город пока отсутствует в списке часовых поясов.`);
-      return;
-    }
-  
     try {
-      const now = new Date();
+      const place=await locations.resolve(city);
+      if(!place){say(`@${username}, город не найден. Укажи город и страну или часовой пояс, например Europe/Berlin.`);return;}
+      const timeZone=place.timezone;
+      const now = new Date(Date.now()+(place.offsetMinutes||0)*60000);
   
       const time = new Intl.DateTimeFormat('ru-RU', {
         timeZone,
@@ -301,11 +362,11 @@ function createUtilityCommands({ axios, say, cleanText = value => String(value |
         year: 'numeric'
       }).format(now);
   
-      say(`🕒 ${city}: ${time}, ${date}.`);
+      const label=place.country?`${place.name}, ${place.country}`:city;
+      say(`🕒 ${label}: ${time}, ${date}.`);
   
     } catch (error) {
-      console.error('Ошибка времени:', 'Сервис недоступен.');
-      say('Не удалось определить время.');
+      say(`@${username}, не удалось определить время. Попробуй позже или укажи часовой пояс, например Europe/Berlin.`);
     }
   }
 

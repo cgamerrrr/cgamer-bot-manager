@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.44.0",
+  "version": "1.44.1",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -91,6 +91,7 @@
       "chat-game-reward-commands.js",
       "chat-ranking-commands.js",
       "chat-utility-commands.js",
+      "city-locations.js",
       "chat-translation-commands.js",
       "twitch-chat-adapter.js",
       "diagnostic-github.js",

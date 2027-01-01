@@ -51,7 +51,7 @@ function createChatCommandDispatcher({ handlers = {}, say = () => {}, parseLangu
         case 'fishrecent': call('fishRecentCommand'); break;
         case 'fishtournament': call('fishTournamentCommand'); break;
         case 'weather': await call('weatherCommand', username, args.join(' ')); break;
-        case 'time': call('timeCommand', username, args.join(' ')); break;
+        case 'time': await call('timeCommand', username, args.join(' ')); break;
         case 'rate':
           if (!args[0]) say(`@${username}, пример: !курс USD`);
           else await call('currencyCommand', username, args[0]);
