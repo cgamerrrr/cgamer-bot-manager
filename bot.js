@@ -54,6 +54,7 @@ const MANUAL_TRANSLATE_COOLDOWN = 5000;
 
 let isShuttingDown = false;
 let fishingStatsSnapshot = null;
+let chatWatchTracker = null;
 
 if (!OAUTH) {
   console.error('ОШИБКА: добавь TWITCH_OAUTH в переменные окружения Render.');
@@ -734,6 +735,15 @@ async function connectTwitch(){
  if (!eventSubClient && EVENTSUB_OAUTH) {
   const eventValidation=await validateTwitchToken(axios,EVENTSUB_OAUTH,EVENTSUB_USERNAME,['channel:read:subscriptions','bits:read','moderator:read:followers','channel:read:redemptions']);
   if(eventValidation.ok&&eventValidation.userId){
+   if(!chatWatchTracker && EVENTSUB_USERNAME===CHANNEL && eventValidation.scopes?.includes('moderator:read:chatters')){
+    const { createChatWatchTracker } = require('./chat-watch-tracker');
+    chatWatchTracker=createChatWatchTracker({
+     axios,clientId:TWITCH_CLIENT_ID,token:EVENTSUB_OAUTH,broadcasterId:eventValidation.userId,
+     isConnected:()=>roomJoined&&!isShuttingDown,
+     onSample:(usernames,time)=>{if(process.connected&&!isShuttingDown)process.send({type:'viewer-presence',channel:CHANNEL,usernames,time},()=>{});}
+    });
+    chatWatchTracker.start();
+   }
    const requiredScopes=['channel:read:subscriptions','bits:read','moderator:read:followers','channel:read:redemptions'];
    const missing=requiredScopes.filter(scope=>!eventValidation.scopes?.includes(scope));
    if(!missing.length){
@@ -802,6 +812,7 @@ void reconnect.start();
 // ==================================================
 
 function shutdown(signal) {
+  chatWatchTracker?.stop();
   if (isShuttingDown) return;
 
   isShuttingDown = true;

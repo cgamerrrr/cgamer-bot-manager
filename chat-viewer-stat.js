@@ -8,6 +8,13 @@ function formatDate(value) {
   const time = Date.parse(value);
   return Number.isFinite(time) ? formatter.format(time) + ' МСК' : null;
 }
+function formatDuration(seconds, includeDays = false) {
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  const minutes = Math.floor(seconds / 60);
+  const days = includeDays ? Math.floor(minutes / 1440) : 0;
+  const hours = Math.floor((minutes - days * 1440) / 60);
+  return (days ? days + ' дн. ' : '') + hours + ' ч. ' + (minutes % 60) + ' мин.';
+}
 function createViewerStatCommand({ say, getHistory, getFollow }) {
   return async function viewerStatCommand(username, platform, channel) {
     if (platform !== 'twitch') {
@@ -18,9 +25,13 @@ function createViewerStatCommand({ say, getHistory, getFollow }) {
     try { history = await getHistory(channel, username); } catch {}
     try { followedAt = await getFollow(channel, username); } catch {}
     const first = formatDate(history?.firstMessageAt || '');
-    const follow = formatDate(followedAt || history?.followedAt || '');
+    const followAt = followedAt || history?.followedAt || '';
+    const follow = formatDate(followAt);
+    const since = follow ? formatDuration(Math.max(0, (Date.now() - Date.parse(followAt)) / 1000), true) : null;
+    const watch = history?.watchMeasured ? formatDuration(history.watchSeconds) : null;
     say('@' + username + ', первое замеченное сообщение: ' + (first || 'неизвестно') +
-      ' | Подписка на канал: ' + (follow || 'дата неизвестна') + '.');
+      ' | Фолловит с: ' + (follow || 'дата неизвестна') + (since ? ' (' + since + ')' : '') +
+      ' | В чате эфира ~ ' + (watch || 'пока нет данных') + '.');
   };
 }
 function createTwitchFollowLookup({ axios, clientId, token }) {
@@ -50,4 +61,4 @@ function createTwitchFollowLookup({ axios, clientId, token }) {
     return value;
   };
 }
-module.exports = { createViewerStatCommand, createTwitchFollowLookup, formatDate };
+module.exports = { createViewerStatCommand, createTwitchFollowLookup, formatDate, formatDuration };

@@ -425,6 +425,11 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     });
     child.on('message', message => {
       if(child!==bot)return;
+      if(message?.type==='viewer-presence'){
+       if(!stoppingByUser&&!twitchSigningOut&&Array.isArray(message.usernames))
+        viewerHistory.recordPresence(message.channel,message.usernames,message.time);
+       return;
+      }
       if(message?.type==='viewer-history-request'){
        const requestId=String(message.requestId||'');
        if(/^[0-9]{1,40}$/.test(requestId)&&child.connected)
@@ -978,7 +983,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
  if(deviceAuthBusy)return {ok:false,message:'Авторизация Twitch уже выполняется.'};
  deviceAuthBusy=true;
  try{
-  const scopes='channel:read:subscriptions bits:read moderator:read:followers channel:read:redemptions';
+  const scopes='channel:read:subscriptions bits:read moderator:read:followers channel:read:redemptions moderator:read:chatters';
   const device=await axios.post('https://id.twitch.tv/oauth2/device',new URLSearchParams({client_id:TWITCH_CLIENT_ID,scopes}),{timeout:15000,maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
   const d=device.data||{};if(!d.device_code||!d.user_code||!d.verification_uri)throw new Error('Twitch не вернул код устройства.');
   await shell.openExternal(d.verification_uri);
@@ -987,9 +992,9 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
   while(Date.now()<deadline){await new Promise(r=>setTimeout(r,interval*1000));
    try{const token=await axios.post('https://id.twitch.tv/oauth2/token',new URLSearchParams({client_id:TWITCH_CLIENT_ID,device_code:d.device_code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'}),{timeout:15000,maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
     const a=token.data||{};if(!a.access_token||!a.refresh_token)throw new Error('Неполный ответ Twitch.');
-    const access='oauth:'+a.access_token;const valid=await validateTwitchToken(axios,access,'',['channel:read:subscriptions','bits:read','moderator:read:followers']);
+    const access='oauth:'+a.access_token;const valid=await validateTwitchToken(axios,access,'',['channel:read:subscriptions','bits:read','moderator:read:followers','moderator:read:chatters']);
     if(!valid.ok)return {ok:false,message:valid.message};
-    const required=['channel:read:subscriptions','bits:read','moderator:read:followers'];
+    const required=['channel:read:subscriptions','bits:read','moderator:read:followers','moderator:read:chatters'];
     const missing=required.filter(scope=>!valid.scopes?.includes(scope));
     if(missing.length)return {ok:false,message:'Twitch не выдал необходимые разрешения: '+missing.join(', ')+'. Повтори подключение и подтверди все разрешения.'};
     const previous=settings;const username=String(valid.login).toLowerCase();const accessEncrypted=encryptSecret(access),refreshEncrypted=encryptSecret(a.refresh_token);const accounts=(settings.eventsubAccounts||[]).filter(x=>String(x.username).toLowerCase()!==username);accounts.push({username,accessEncrypted,refreshEncrypted});settings={...settings,eventsubAccounts:accounts,activeEventSubUsername:username,eventsubOAuthEncrypted:accessEncrypted,eventsubOAuthRefreshEncrypted:refreshEncrypted};

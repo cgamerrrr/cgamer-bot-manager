@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createViewerHistory } = require('../viewer-history');
-const { createViewerStatCommand, createTwitchFollowLookup } = require('../chat-viewer-stat');
+const { createViewerStatCommand, createTwitchFollowLookup, formatDuration } = require('../chat-viewer-stat');
+const { createChatWatchTracker } = require('../chat-watch-tracker');
 const { createRandomEventCommands } = require('../chat-random-events');
 const { resolveChatCommand } = require('../chat-command-registry');
 const { commandPolicy, normalizeRuntime } = require('../runtime-config');
@@ -83,4 +84,44 @@ test('follow lookup filters by user and caches results', async () => {
   assert.equal(await lookup('channel', 'viewer'), '2024-01-01T00:00:00Z');
   await lookup('channel', 'viewer');
   assert.equal(requests, 2);
+});
+
+test('live chat presence accumulates only between nearby samples and survives restart', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-history-'));
+  try {
+    const file = path.join(dir, 'history.json'), history = createViewerHistory(file);
+    const start = Date.now() - 600000;
+    history.recordPresence('channel', ['viewer', 'viewer'], start);
+    history.recordPresence('channel', ['viewer'], start + 120000);
+    history.recordPresence('channel', ['viewer'], start + 480000);
+    assert.equal(history.get('channel', 'viewer').watchSeconds, 120);
+    history.flush();
+    const restored = createViewerHistory(file);
+    restored.recordPresence('channel', ['viewer'], start + 590000);
+    assert.equal(restored.get('channel', 'viewer').watchSeconds, 120);
+    restored.flush();
+    assert.equal(formatDuration(3660), '1 ч. 1 мин.');
+    assert.equal(formatDuration(90000, true), '1 дн. 1 ч. 0 мин.');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('tracker samples paginated chat only while the stream is live', async () => {
+  const samples = [];
+  let live = false;
+  const axios = { get: async (url, options) => {
+    if (url.endsWith('/streams')) return { data: { data: live ? [{}] : [] } };
+    return { data: options.params.after
+      ? { data: [{ user_login: 'second' }], pagination: {} }
+      : { data: [{ user_login: 'first' }], pagination: { cursor: 'next' } } };
+  } };
+  const tracker = createChatWatchTracker({ axios, clientId: 'test', token: 'oauth:test', broadcasterId: '123',
+    onSample: names => samples.push(names) });
+  await tracker.sample();
+  assert.equal(samples.length, 0);
+  live = true;
+  await tracker.sample();
+  assert.deepEqual(samples, [['first', 'second']]);
+  tracker.stop();
+  await tracker.sample();
+  assert.equal(samples.length, 1);
 });
