@@ -585,7 +585,7 @@ const { currencyCommand, convertCommand, weatherCommand, timeCommand } = createU
   axios, say, cleanText, formatNumber
 });
 const { createRandomEventCommands } = require('./chat-random-events');
-const { luckCommand, rouletteCommand, fortuneCommand, duelCommand, skufCommand, biteCommand } = createRandomEventCommands({ say });
+const { luckCommand, rouletteCommand, fortuneCommand, duelCommand, skufCommand, biteCommand } = createRandomEventCommands({ say, botUsername: BOT_USERNAME });
 const { createViewerStatCommand, createTwitchFollowLookup } = require('./chat-viewer-stat');
 const pendingViewerHistory = new Map();
 let viewerHistorySequence = 0;

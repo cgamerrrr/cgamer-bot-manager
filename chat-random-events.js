@@ -45,8 +45,16 @@ const BITE = [
   '🐾 {actor} попытался(ась) кусьнуть {target} за ногу. Кусь!',
   '✨ {actor} отправил(а) виртуальный кусь для {target}!'
 ];
+const BITE_BOT = [
+  'PogChamp {actor} попытался(ась) сделать кусь @{bot} и сломал(а) зубы!',
+  '🦷 {actor} куснул(а) @{bot}. Железный бот выиграл, зубы проиграли!',
+  '🤖 @{bot} увернулся! {actor} остался(ась) с виртуальным сломанным зубом.',
+  'PogChamp {actor} попробовал(а) кусь, но @{bot} оказался крепче зубов!',
+  '🔧 {actor} сделал(а) кусь @{bot}. Зубы отправились на виртуальный ремонт!',
+  '🐾 @{bot} получил попытку кусь от {actor}. Кусь отскочил от брони!'
+];
 
-function createRandomEventCommands({ say, random = Math.random } = {}) {
+function createRandomEventCommands({ say, random = Math.random, botUsername = '' } = {}) {
   if (typeof say !== 'function') throw new TypeError('Random event commands require say.');
   const pick = list => list[Math.min(list.length - 1, Math.max(0, Math.floor(random() * list.length)))];
   const roll = () => Math.min(0.999999999, Math.max(0, Number(random()) || 0));
@@ -99,6 +107,11 @@ function createRandomEventCommands({ say, random = Math.random } = {}) {
     const match = /^@?([a-z0-9_]{1,25})$/i.exec(String(target || '').trim());
     if (!match) {
       say(`@${username}, укажи ник: !кусь @ник`);
+      return;
+    }
+    const bot = String(botUsername || '').trim().replace(/^@/, '');
+    if (bot && match[1].toLowerCase() === bot.toLowerCase()) {
+      say(pick(BITE_BOT).replace('{actor}', '@' + username).replace('{bot}', bot));
       return;
     }
     say(pick(BITE).replace('{actor}', '@' + username).replace('{target}', '@' + match[1]));

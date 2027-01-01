@@ -48,6 +48,22 @@ test('commands have aliases, policies and varied replies', () => {
   assert.match(replies.at(-1), /!кусь @ник/);
 });
 
+test('biting the configured bot chooses bot-specific replies regardless of case', () => {
+  const replies = [];
+  let roll = 0;
+  const commands = createRandomEventCommands({
+    say: x => replies.push(x), botUsername: 'Moobot', random: () => (roll++ % 6) / 6
+  });
+  for (let i = 0; i < 6; i++) commands.biteCommand('viewer', '@moobot');
+  assert.equal(new Set(replies).size, 6);
+  for (const reply of replies) {
+    assert.match(reply, /@viewer/);
+    assert.match(reply, /@Moobot/);
+  }
+  commands.biteCommand('viewer', '@friend');
+  assert.match(replies.at(-1), /@friend/);
+});
+
 test('skuf reports a random percentage for the caller or a mentioned viewer', () => {
   const replies = [];
   const low = createRandomEventCommands({ say: x => replies.push(x), random: () => 0 });
