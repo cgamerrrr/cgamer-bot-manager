@@ -691,6 +691,8 @@ $('addTimer').onclick=()=>addRow('timers','timer',10);
 $('addEventRule').onclick=()=>addRow('eventRules','event',20);
 for(const id of ['saveAutomation','saveCustom'])$(id).onclick=()=>{if(ready)$('saveSettings').click();};
 function populateExtra(s){
+ $('followThanksEnabled').checked=s.followThanksEnabled!==false;
+ $('followThanksLanguage').value=['ru','en','both'].includes(s.followThanksLanguage)?s.followThanksLanguage:'both';
  for(const id of ['antiSpam','ignoreLinks','greetEnabled','wordFilterEnabled','translationToChat','closeToTray'])$(id).checked=!!s[id];
  $('blockedWords').value=(s.blockedWords||[]).join('\n');
  for(const id of ['greetText','translationMinLength','fallbackProvider','theme','zoom'])$(id).value=s[id];
@@ -950,6 +952,7 @@ $('saveSettings').addEventListener('click', async () => {
   if(saving||quickBusy||!ready)return;
   saving=true;lockQuick();
   const input = {
+    followThanksEnabled:$('followThanksEnabled').checked,followThanksLanguage:$('followThanksLanguage').value,
     commandsEnabled:quickValues.commandsEnabled,timersEnabled:quickValues.timersEnabled,
     customCommands:readRows('customCommands'),timers:readRows('timers'),eventRules:readRows('eventRules'),
     schedules:readSchedules(),

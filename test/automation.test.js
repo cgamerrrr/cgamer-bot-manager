@@ -6,6 +6,23 @@ const {validateTwitchToken}=require('../token-check');
 const {exportPreferences,importPreferences,validateProfiles,redact,atomicJson,readJson}=require('../data-safety');
 const {createTranslator,LIMITS}=require('../translator');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+
+test('follow thanks supports repeated follows, deduplicates deliveries and respects language',()=>{
+ const replies=[],controller=createAutomation({channel:'room',send:text=>replies.push(text)});
+ const follow=(at,channel='room')=>({type:'twitch.follow',payload:{channel,username:'viewer',followedAt:at}});
+ controller.event(follow('2026-01-01T00:00:00Z'));
+ controller.event(follow('2026-01-01T00:00:00Z'));
+ controller.event(follow('2026-01-02T00:00:00Z'));
+ controller.event(follow('2026-01-03T00:00:00Z','other'));
+ assert.equal(replies.length,2);
+ assert.match(replies[0],/Спасибо.*@viewer.*Thank you/);
+ controller.configure({followThanksLanguage:'ru'});
+ controller.event(follow('2026-01-04T00:00:00Z'));
+ assert.doesNotMatch(replies.at(-1),/Thank you/);
+ controller.configure({followThanksEnabled:false});
+ controller.event(follow('2026-01-05T00:00:00Z'));
+ assert.equal(replies.length,3);
+});
 test('custom command validation, reserved aliases and permission levels',()=>{
  const config=normalizeAutomation({customCommands:[{name:'!hello',reply:'Hello @{user}',role:'moderator'},{name:'!help',reply:'bad'},{name:'!hello',reply:'duplicate'},{name:'!bad',reply:'/ban somebody'}]});
  assert.equal(config.customCommands.length,1);
@@ -78,8 +95,8 @@ test('event automation validates rules, renders Twitch placeholders and applies 
  const automation=createAutomation({now:()=>now,channel:'streamer',send:message=>{sent.push(message);return true;},initial:{eventRules:[{type:'twitch.follow',reply:'Спасибо, {user}! Добро пожаловать в {channel}! ({event})',enabled:true,cooldown:30000},{type:'unknown',reply:'invalid',enabled:true}]}});
  assert.equal(automation.event({type:'twitch.follow',payload:{username:'viewer',channel:'streamer'}}),true);
  assert.deepEqual(sent,['Спасибо, viewer! Добро пожаловать в streamer! (twitch.follow)']);
- automation.event({type:'twitch.follow',payload:{username:'viewer2'}});assert.equal(sent.length,1);
- now+=30001;automation.event({type:'twitch.follow',payload:{username:'viewer3'}});assert.equal(sent.length,2);
+ automation.event({type:'twitch.follow',payload:{username:'viewer2',channel:'streamer'}});assert.equal(sent.length,1);
+ now+=30001;automation.event({type:'twitch.follow',payload:{username:'viewer3',channel:'streamer'}});assert.equal(sent.length,2);
 });
 
 
