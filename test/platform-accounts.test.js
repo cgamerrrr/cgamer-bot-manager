@@ -183,3 +183,27 @@ test('Kick send failures stay safe and the sender recovers after the cooldown',a
  assert.equal((await manager.send('retry')).ok,true);
  assert.equal(attempts,2);
 });
+
+test('backs up corrupted platform credentials before allowing replacement', t => {
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-platform-corrupt-'));
+ const file=path.join(dir,'accounts.json'),original='{"kick":broken';
+ fs.writeFileSync(file,original);
+ const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>Buffer.from(b).toString()};
+ const manager=createPlatformAccounts({axios:{get:async()=>{throw Error('unused');}},safeStorage:storage,file});
+ t.after(()=>{manager.shutdown();fs.rmSync(dir,{recursive:true,force:true});});
+ assert.equal(manager.logout('vk').ok,true);
+ const backup=fs.readdirSync(dir).find(name=>name.startsWith('accounts.json.recovery-'));
+ assert.ok(backup);
+ assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+});
+test('blocks platform credential writes when corrupted data cannot be backed up', t => {
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-platform-blocked-'));
+ const file=path.join(dir,'accounts.json'),original='do-not-overwrite';
+ fs.writeFileSync(file,original);
+ const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('backup failure');};
+ const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>Buffer.from(b).toString()};
+ let manager;try{manager=createPlatformAccounts({axios:{get:async()=>{throw Error('unused');}},safeStorage:storage,file});}finally{fs.copyFileSync=copy;}
+ t.after(()=>{manager.shutdown();fs.rmSync(dir,{recursive:true,force:true});});
+ assert.equal(manager.logout('vk').ok,false);
+ assert.equal(fs.readFileSync(file,'utf8'),original);
+});

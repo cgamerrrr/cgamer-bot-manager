@@ -3,7 +3,7 @@ const { app, BrowserWindow, Tray, Menu, screen, ipcMain, nativeImage, safeStorag
 const axios=require('axios');
 const {createPlatformAccounts,normalChat,channelName}=require('./platform-accounts');
 const {normalizeAutomation}=require('./automation');
-const {preferences,redact,readJson,atomicJson,validateProfiles,exportPreferences,importPreferences}=require('./data-safety');
+const {preferences,redact,readJson,readJsonRecover,atomicJson,validateProfiles,validateSettingsDocument,validateFishingSettingsDocument,validateConfigProfilesDocument,exportPreferences,importPreferences}=require('./data-safety');
 const {quickPatch,safePreferences,backupSettings,loadLogs,saveLogs,diagnosis,restoreProfiles}=require('./manager-resilience');
 const {validateTwitchToken}=require('./token-check');
 const {validateGoodGameToken}=require('./goodgame-oauth');
@@ -62,7 +62,7 @@ let twitchConnected = false;
 let connectionState='stopped';
 let eventSubStatus='stopped';
 let connectionDetail={};
-let logId=0, logTimer=null, logWriteWarned=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
+let logId=0, logTimer=null, logWriteWarned=false, journalWriteBlocked=false, roomJoined=false, activeConnectionSettings=null, lastDiagnosticAt=0, diagnosticBusy=false;
 let metrics={}, lastMetricSample=null, connectionSince=null, faults=[], lastTest=0, secretValues=[], quitReady=false, exitPromise=null;
 let completeShutdown=null;
 const managerEvents=createEventBus({maxHistory:500});
@@ -140,17 +140,26 @@ function applyWidget(){
  publishWidget();
 }
 const fishingSettingsPath=path.join(dataDir,'fishing-settings.json');
-let fishingSettings=(()=>{try{return normalizeFishingSettings(readJson(fishingSettingsPath));}catch{return normalizeFishingSettings();}})();
+let fishingSettingsWriteBlocked=false;
+const fishingSettingsLoad=readJsonRecover(fishingSettingsPath,10*1024*1024,Date.now,validateFishingSettingsDocument);
+let fishingSettings=fishingSettingsLoad.ok&&fishingSettingsLoad.exists?normalizeFishingSettings(fishingSettingsLoad.value):normalizeFishingSettings();
+fishingSettingsWriteBlocked=fishingSettingsLoad.writeBlocked;
 fishingStore.setFishCatalog(fishingSettings.fishCatalog);
-try{atomicJson(fishingSettingsPath,fishingSettings);}catch{log('warn','Не удалось сохранить настройки рыбалки по умолчанию.');}
+if(!fishingSettingsLoad.exists||(fishingSettingsLoad.recoveryFile&&!fishingSettingsWriteBlocked)){
+ try{atomicJson(fishingSettingsPath,fishingSettings);}catch{fishingSettingsWriteBlocked=true;log('warn','Не удалось сохранить настройки рыбалки по умолчанию.');}
+}
+const fishingSettingsRecoveryFile=fishingSettingsLoad.recoveryFile;
 const diagnosticGitHub = createDiagnosticGitHub({ axios, safeStorage, dataDir, openExternal: url => shell.openExternal(url) });
 const channelRegistry = createChannelRegistry({ file: path.join(dataDir, 'channels.json') });
 const journalPath=path.join(dataDir,'events.json');
 const managerEventPath=path.join(dataDir,'manager-events.json');
 let managerEventTimer=null,managerEventWriteWarned=false;
+if(fishingSettingsRecoveryFile)log('warn','Повреждённый файл настроек рыбалки сохранён в резервной копии: '+path.basename(fishingSettingsRecoveryFile));
+if(fishingSettingsWriteBlocked)log('error','Запись настроек рыбалки заблокирована: исходный файл не удалось сохранить в резервную копию.');
 const configPath = path.join(dataDir, 'settings.json');
 const profilesPath = path.join(dataDir, 'fish_data.json');
 const configProfilesPath = path.join(dataDir, 'configuration-profiles.json');
+let settingsWriteBlocked=false,configProfilesWriteBlocked=false;
 let settings = {oauthEncrypted:'',oauthRefreshEncrypted:'',eventsubOAuthEncrypted:'',eventsubOAuthRefreshEncrypted:'',eventsubAccounts:[],activeEventSubUsername:'',providerKeys:{},...preferences()};
 let twitchSigningOut=false, platformAccounts=null, youtubeAccounts=null, goodGameChat=null, platformRuntime=null, channelConnections=null, channelCredentials=null, chatBuffer=[], chatId=0, viewerAnalyticsTimer=null;
 let twitchPlatformSendSequence=0;
@@ -213,6 +222,7 @@ function clearPlatformChat(platform){unifiedChat.clear(platform);chatBuffer=unif
 
 function flushJournal(){
  clearTimeout(logTimer);logTimer=null;
+ if(journalWriteBlocked)return;
  try{saveLogs(journalPath,logBuffer,secretValues);logWriteWarned=false;}
  catch{if(!logWriteWarned){logWriteWarned=true;const entry={id:++logId,time:new Date().toISOString(),level:'warn',message:'Не удалось сохранить журнал на диск. Проверь доступное место и права записи.'};logBuffer.push(entry);logBuffer=logBuffer.slice(-MAX_LOG_LINES);if(win&&!win.isDestroyed())win.webContents.send('log-entry',entry);}}
 }
@@ -299,9 +309,10 @@ function runAutomationSchedules(now=new Date()){
  }
 }
 function loadSettings() {
-  try {
-    if (fs.existsSync(configPath)) settings = { ...settings, ...JSON.parse(fs.readFileSync(configPath, 'utf8')) };
-  } catch (e) { log('error', `Не удалось прочитать настройки: ${e.message}`); }
+  const loaded=readJsonRecover(configPath,10*1024*1024,Date.now,validateSettingsDocument);
+  if(loaded.ok&&loaded.exists)settings={...settings,...loaded.value};
+  else if(loaded.writeBlocked){settingsWriteBlocked=true;log('error','Настройки повреждены, а резервную копию создать не удалось. Запись настроек заблокирована для защиты исходного файла.');}
+  else if(loaded.recoveryFile)log('error','Повреждённые настройки сохранены в резервной копии: '+path.basename(loaded.recoveryFile));
   settings = { ...settings, ...preferences(settings) };
   if(!Array.isArray(settings.eventsubAccounts))settings.eventsubAccounts=[];
   if(!settings.eventsubAccounts.length&&settings.eventsubOAuthEncrypted){const legacyName=String(settings.twitchChannel||'').trim().toLowerCase();if(legacyName)settings.eventsubAccounts=[{username:legacyName,accessEncrypted:settings.eventsubOAuthEncrypted,refreshEncrypted:settings.eventsubOAuthRefreshEncrypted||''}];}
@@ -314,9 +325,10 @@ function loadSettings() {
    try{if(fs.existsSync(file)){const old=readJson(file);if(old?.format!=='cgamer-preferences')atomicJson(file,safePreferences(old,secretValues));}}catch{log('warn','Не удалось обновить формат старой копии настроек.');}
   }
   try{const previous=loadLogs(journalPath,secretValues);const early=logBuffer;logBuffer=previous;logId=previous.length;for(const entry of early)logBuffer.push({...entry,id:++logId,message:redact(entry.message,secretValues)});logBuffer=logBuffer.slice(-MAX_LOG_LINES);saveLogs(journalPath,logBuffer,secretValues);}
-  catch{log('warn','Не удалось прочитать сохранённый журнал.');}
+  catch(error){if(error?.writeBlocked)journalWriteBlocked=true;log('warn','Не удалось прочитать сохранённый журнал.');if(journalWriteBlocked)log('error','Запись журнала заблокирована: повреждённый файл не удалось сохранить в резервную копию.');}
 }
 function saveSettings() {
+  if(settingsWriteBlocked)throw Error('Сохранение заблокировано: исходный файл настроек не удалось сохранить в резервную копию.');
   let previous={};
   if(fs.existsSync(configPath)){try{previous=readJson(configPath);atomicJson(path.join(dataDir,'settings-previous.json'),safePreferences(previous,secretValues));}catch{log('warn','Не удалось сохранить предыдущую конфигурацию.');}}
   atomicJson(configPath,settings);
@@ -667,7 +679,7 @@ safeHandle('fishing-catch-record',(_event,payload)=>{
 });
 safeHandle('fishing-stats-get',()=>({ok:true,stats:fishingStore.getStats()}));
 safeHandle('fishing-settings-get',()=>({ok:true,settings:{...fishingSettings}}));
-safeHandle('fishing-settings-save',(_event,input)=>{const next=normalizeFishingSettings(input);atomicJson(fishingSettingsPath,next);fishingSettings=next;fishingStore.setFishCatalog(fishingSettings.fishCatalog);if(win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',fishingStore.getStats());if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);return {ok:true,settings:{...fishingSettings}};});
+safeHandle('fishing-settings-save',(_event,input)=>{if(fishingSettingsWriteBlocked)return {ok:false,message:'Сохранение заблокировано: повреждённый файл настроек не удалось сохранить в резервную копию.'};const next=normalizeFishingSettings(input);try{atomicJson(fishingSettingsPath,next);}catch{return {ok:false,message:'Не удалось сохранить настройки рыбалки.'};}fishingSettings=next;fishingStore.setFishCatalog(fishingSettings.fishCatalog);if(win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',fishingStore.getStats());if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-settings-updated',fishingSettings);return {ok:true,settings:{...fishingSettings}};});
 function readBuildInfo(){
  try{
   const info=JSON.parse(fs.readFileSync(path.join(__dirname,'build-info.json'),'utf8'));
@@ -684,11 +696,17 @@ safeHandle('get-initial', () => ({
   profileFile: profilesPath, configProfiles:readConfigProfiles(), commandGroups:COMMAND_GROUPS, platforms:platformSnapshot(), platformChat:chatBuffer
 }));
 function readConfigProfiles(){
- try{return normalizeProfiles(readJson(configProfilesPath,2*1024*1024),{allowEmpty:true});}
- catch{return normalizeProfiles({},{allowEmpty:true});}
+ const loaded=readJsonRecover(configProfilesPath,2*1024*1024,Date.now,validateConfigProfilesDocument);
+ if(!loaded.ok){
+  if(loaded.writeBlocked){configProfilesWriteBlocked=true;log('error','Файл конфигурационных профилей повреждён, резервную копию создать не удалось. Запись профилей заблокирована.');}
+  else if(loaded.recoveryFile)log('warn','Повреждённые конфигурационные профили сохранены в резервной копии: '+path.basename(loaded.recoveryFile));
+  return normalizeProfiles({},{allowEmpty:true});
+ }
+ return normalizeProfiles(loaded.exists?loaded.value:{},{allowEmpty:true});
 }
 safeHandle('config-profiles-list',()=>readConfigProfiles());
 safeHandle('config-profiles-save',(_e,input={})=>{
+ if(configProfilesWriteBlocked)return {ok:false,message:'Сохранение заблокировано: повреждённый файл профилей не удалось сохранить в резервную копию.'};
  const name=String(input.name||'').trim().slice(0,40);
  if(!name)return {ok:false,message:'Укажи название профиля.'};
  const current=readConfigProfiles();
@@ -700,6 +718,7 @@ safeHandle('config-profiles-save',(_e,input={})=>{
  return {ok:true,message:'Профиль конфигурации сохранён без OAuth-токенов и API-ключей.',profiles:next};
 });
 safeHandle('config-profiles-apply',(_e,id)=>{
+ if(configProfilesWriteBlocked)return {ok:false,message:'Применение заблокировано: повреждённый файл профилей не удалось сохранить в резервную копию.'};
  const current=readConfigProfiles(),profile=current.profiles.find(item=>item.id===String(id||''));
  if(!profile)return {ok:false,message:'Профиль не найден.'};
  const previous=settings,previousChannel=updates.getState().channel||'latest';
@@ -723,6 +742,7 @@ safeHandle('config-profiles-apply',(_e,id)=>{
  return {ok:true,message:restartRequired?'Профиль применён. Для обновления подключения перезапусти бота.':'Профиль применён.',profiles:updated,settings:preferences(settings),restartRequired};
 });
 safeHandle('config-profiles-delete',(_e,id)=>{
+ if(configProfilesWriteBlocked)return {ok:false,message:'Удаление заблокировано: повреждённый файл профилей не удалось сохранить в резервную копию.'};
  const current=readConfigProfiles(),profiles=current.profiles.filter(item=>item.id!==String(id||''));
  if(profiles.length===current.profiles.length)return {ok:false,message:'Профиль не найден.'};
  const next=normalizeProfiles({profiles,activeId:current.activeId===id?profiles[0]?.id:current.activeId},{allowEmpty:true});

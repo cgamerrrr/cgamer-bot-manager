@@ -8,12 +8,23 @@ const FLUSH_DELAY_MS=1500;
 const PRUNE_INTERVAL_MS=60*60*1000;
 const NAME=/^[a-z0-9_]{1,25}$/;
 const stores=new Map();
+const blockedFiles=new Set();
 
+function validViewerStore(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ for(const [name,viewer] of Object.entries(value)){
+  if(!NAME.test(name)||!viewer||typeof viewer!=='object'||Array.isArray(viewer)||!viewer.daily||typeof viewer.daily!=='object'||Array.isArray(viewer.daily))return false;
+  if(viewer.totalMessages!==undefined&&(!Number.isFinite(viewer.totalMessages)||viewer.totalMessages<0))return false;
+  for(const [day,count] of Object.entries(viewer.daily))if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(count)||count<0)return false;
+ }
+ return true;
+}
 function readStore(file){
  try{
   const value=JSON.parse(fs.readFileSync(file,'utf8'));
-  return value&&typeof value==='object'&&!Array.isArray(value)?value:{};
- }catch{return {};}
+  if(!validViewerStore(value))throw Error('Invalid viewer analytics document.');
+  return value;
+ }catch{if(fs.existsSync(file)){const {preserveCorruptFile}=require('./data-safety');if(!preserveCorruptFile(file))blockedFiles.add(file);}return {};}
 }
 function stateFor(file){
  let state=stores.get(file);
@@ -29,6 +40,7 @@ function pruneViewer(viewer,cutoff){
  return changed;
 }
 function writeStore(file,store){
+ if(blockedFiles.has(file))throw Error('Viewer analytics recovery copy could not be preserved; writes are blocked.');
  fs.mkdirSync(path.dirname(file),{recursive:true});
  const temp=file+'.tmp';
  fs.writeFileSync(temp,JSON.stringify(store,null,2),'utf8');
@@ -42,7 +54,7 @@ function scheduleFlush(file,state){
 }
 function flushViewerActivity(file){
  const state=stores.get(file);
- if(!state||!state.dirty)return false;
+ if(!state||!state.dirty||blockedFiles.has(file))return false;
  if(state.timer){clearTimeout(state.timer);state.timer=null;}
  writeStore(file,state.data);
  state.dirty=false;

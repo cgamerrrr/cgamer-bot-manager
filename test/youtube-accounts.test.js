@@ -195,3 +195,27 @@ test('backs off after transient YouTube live-chat polling errors and resumes nor
   assert.equal(timers[1].delay, 1200);
   assert.equal(accounts.snapshot().chatStatus, 'receiving');
 });
+
+test('backs up corrupted YouTube credentials before accepting replacement auth', t => {
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-youtube-corrupt-'));
+ const file=path.join(dir,'youtube.json'),original='{"accessEncrypted":';
+ fs.writeFileSync(file,original);
+ const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>Buffer.from(b).toString()};
+ const accounts=createYouTubeAccounts({axios:{},safeStorage:storage,file});
+ t.after(()=>{accounts.shutdown();fs.rmSync(dir,{recursive:true,force:true});});
+ assert.equal(accounts.logout().ok,true);
+ const backup=fs.readdirSync(dir).find(name=>name.startsWith('youtube.json.recovery-'));
+ assert.ok(backup);
+ assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+});
+test('blocks YouTube credential writes when corrupted data cannot be backed up', t => {
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-youtube-blocked-'));
+ const file=path.join(dir,'youtube.json'),original='do-not-overwrite';
+ fs.writeFileSync(file,original);
+ const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('backup failure');};
+ const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>Buffer.from(b).toString()};
+ let accounts;try{accounts=createYouTubeAccounts({axios:{},safeStorage:storage,file});}finally{fs.copyFileSync=copy;}
+ t.after(()=>{accounts.shutdown();fs.rmSync(dir,{recursive:true,force:true});});
+ assert.equal(accounts.logout().ok,false);
+ assert.equal(fs.readFileSync(file,'utf8'),original);
+});

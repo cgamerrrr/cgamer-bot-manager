@@ -1,6 +1,6 @@
 'use strict';
 const http=require('node:http'),crypto=require('node:crypto');
-const {atomicJson,readJson}=require('./data-safety');
+const {atomicJson,readJson,preserveCorruptFile}=require('./data-safety');
 const PLATFORM_NAMES=Object.freeze({twitch:'Twitch',kick:'Kick',vk:'VK Видео Live',youtube:'YouTube',goodgame:'GoodGame'});
 const KICK='https://api.kick.com/public/v1';
 const VK='https://api.live.vkvideo.ru/v1';
@@ -32,12 +32,12 @@ async function findVideoIdInOnlineChannels(axios,token,channel){
 }
 function publicAccount(account){return {hasToken:!!account?.encrypted,username:clean(account?.username,70),channel:clean(account?.channel,80),targetId:id(account?.targetId),videoId:clean(account?.videoId,30)};}
 function createPlatformAccounts({axios,safeStorage,file,onChat=()=>{},onChange=()=>{},onSecret=()=>{},port=WEBHOOK_PORT,now=Date.now}){
- let records={};let server=null,active=false,busy=false,closed=false,lastSend=-Infinity,listenerStatus='stopped';const seen=new Map();
- function load(){try{const raw=readJson(file,65536);for(const [stored,key] of [['kick','kick'],['vk','vk'],['vkBot','vkBot']]){const a=raw?.[stored];if(typeof a?.encrypted==='string'&&a.encrypted.length<25000){records[key]={encrypted:a.encrypted,username:clean(a.username,70),channel:channelName(a.channel),targetId:id(a.targetId),videoId:/^\d{1,30}$/.test(String(a.videoId||''))?String(a.videoId):''};const token=getToken(key);if(token)onSecret(token);}}}catch{}}
+ let records={};let writeBlocked=false;let server=null,active=false,busy=false,closed=false,lastSend=-Infinity,listenerStatus='stopped';const seen=new Map();
+ function load(){try{const raw=readJson(file,65536);if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid platform account document');for(const [stored,key] of [['kick','kick'],['vk','vk'],['vkBot','vkBot']]){const a=raw[stored];if(a===undefined)continue;if(!a||typeof a!=='object'||Array.isArray(a)||typeof a.encrypted!=='string'||a.encrypted.length>25000)throw Error('Invalid platform account record');records[key]={encrypted:a.encrypted,username:clean(a.username,70),channel:channelName(a.channel),targetId:id(a.targetId),videoId:/^\d{1,30}$/.test(String(a.videoId||''))?String(a.videoId):''};const token=getToken(key);if(token)onSecret(token);}}catch{records={};if(file&&require('node:fs').existsSync(file))writeBlocked=!preserveCorruptFile(file);}}
  function getToken(platform){const key=platform==='vk-bot'?'vkBot':platform;try{return safeStorage.isEncryptionAvailable()&&records[key]?.encrypted?safeStorage.decryptString(Buffer.from(records[key].encrypted,'base64')):'';}catch{return '';}}
  function snapshot(){return {kick:{...publicAccount(records.kick),listenerStatus,listenerPort:server?.address()?.port||null},vk:{...publicAccount(records.vk),botAccount:publicAccount(records.vkBot)}};}
  function changed(){onChange(snapshot());}
- function commit(next){atomicJson(file,next);records=next;changed();}
+ function commit(next){if(writeBlocked)throw Error('Platform account recovery copy could not be preserved.');atomicJson(file,next);records=next;changed();}
  function requestOptions(token){return {headers:{Authorization:'Bearer '+token},timeout:10000,maxRedirects:0,maxContentLength:512*1024};}
  async function connect(platform,input={}){
   if(closed||busy)return {ok:false,message:'Дождитесь завершения операции.'};

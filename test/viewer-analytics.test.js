@@ -46,3 +46,22 @@ test('retains only 90 days of daily activity in summaries',()=>{
   assert.equal(result.topViewers[0].last7Days,1);
  }finally{f.cleanup();}
 });
+
+test('preserves corrupted viewer analytics before recording new activity',()=>{
+ const f=fixture();try{
+  const original='not-viewer-json';fs.writeFileSync(f.file,original);
+  assert.equal(recordViewerMessage(f.file,'viewer',Date.parse('2026-12-25T12:00:00Z')),true);
+  assert.equal(flushViewerActivity(f.file),true);
+  const backup=fs.readdirSync(path.dirname(f.file)).find(name=>name.startsWith('viewers.json.recovery-'));
+  assert.ok(backup);assert.equal(fs.readFileSync(path.join(path.dirname(f.file),backup),'utf8'),original);
+ }finally{f.cleanup();}
+});
+test('does not overwrite corrupted viewer analytics when recovery backup fails',()=>{
+ const f=fixture();try{
+  const original='preserve-viewers';fs.writeFileSync(f.file,original);
+  const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('backup failed');};
+  try{recordViewerMessage(f.file,'viewer',Date.parse('2026-12-25T12:00:00Z'));}finally{fs.copyFileSync=copy;}
+  assert.equal(flushViewerActivity(f.file),false);
+  assert.equal(fs.readFileSync(f.file,'utf8'),original);
+ }finally{f.cleanup();}
+});

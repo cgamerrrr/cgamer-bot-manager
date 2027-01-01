@@ -82,3 +82,43 @@ test('capability metadata does not imply that linked channels are authenticated'
   assert.equal(youtube.capabilities.chatRead, true);
   assert.equal(youtube.authenticated, false);
 });
+
+test('preserves a corrupt channel registry before accepting replacement data', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-channels-corrupt-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'channels.json');
+  const original = '{broken channel data';
+  fs.writeFileSync(file, original);
+  const registry = createChannelRegistry({ file });
+  assert.deepEqual(registry.list(), []);
+  assert.equal(registry.add({ url: 'https://twitch.tv/recovered' }).ok, true);
+  const backup = fs.readdirSync(dir).find(name => name.startsWith('channels.json.recovery-'));
+  assert.ok(backup);
+  assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), original);
+});
+test('blocks channel registry writes if corrupt data cannot be backed up', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-channels-blocked-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'channels.json');
+  const original = '{broken channel data';
+  fs.writeFileSync(file, original);
+  const copy = fs.copyFileSync;
+  fs.copyFileSync = () => { throw Error('simulated backup failure'); };
+  let registry;
+  try { registry = createChannelRegistry({ file }); } finally { fs.copyFileSync = copy; }
+  assert.equal(registry.add({ url: 'https://twitch.tv/blocked' }).ok, false);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+});
+test('preserves a structurally invalid channel registry before rewriting', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-channels-invalid-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'channels.json');
+  const original = JSON.stringify([{ id: 'broken', platform: 'unknown', url: 'https://example.test' }]);
+  fs.writeFileSync(file, original);
+  const registry = createChannelRegistry({ file });
+  assert.equal(registry.list().length, 0);
+  assert.equal(registry.add({ url: 'https://twitch.tv/recovered' }).ok, true);
+  const backup = fs.readdirSync(dir).find(name => name.startsWith('channels.json.recovery-'));
+  assert.ok(backup);
+  assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), original);
+});

@@ -204,3 +204,15 @@ test('preserves unsupported fishing data before writing a fresh schema',()=>{
   assert.equal(JSON.parse(fs.readFileSync(f.file,'utf8')).schema,1);
  }finally{f.cleanup();}
 });
+
+test('does not overwrite corrupted fishing collection when recovery backup fails',()=>{
+ const f=fixture();
+ try{
+  const original='keep-fishing-original';fs.writeFileSync(f.file,original);
+  const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('backup failed');};
+  let store;try{store=createFishingStore({file:f.file,now:()=>12345});}finally{fs.copyFileSync=copy;}
+  const result=store.recordCatch({username:'viewer',fishName:'Окунь'});
+  assert.equal(result.ok,false);
+  assert.equal(fs.readFileSync(f.file,'utf8'),original);
+ }finally{f.cleanup();}
+});

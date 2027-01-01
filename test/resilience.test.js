@@ -45,7 +45,17 @@ test('settings backups and logs retain only bounded, validated data and redact c
   assert.equal(fs.readdirSync(path.dirname(file)).length,7);assert.deepEqual(readJson(file),payload);
   file=path.join(dir,'events.json');const entries=Array.from({length:2005},(_,i)=>({time:new Date(1700000000000+i).toISOString(),level:'info',message:'oauth:abc123 https://host/?api_key=private key-1234'}));
   saveLogs(file,entries,['key-1234']);const loaded=loadLogs(file);assert.equal(loaded.length,2000);assert.equal(loaded[0].id,1);assert.equal(loaded.at(-1).id,2000);assert.ok(!JSON.stringify(loaded).match(/abc123|private|key-1234/));
-  fs.writeFileSync(file,'bad');assert.throws(()=>loadLogs(file));
+  fs.writeFileSync(file,'bad');
+  assert.deepEqual(loadLogs(file),[]);
+  const recovery=fs.readdirSync(dir).find(name=>name.startsWith('events.json.recovery-'));
+  assert.ok(recovery);
+  assert.equal(fs.readFileSync(path.join(dir,recovery),'utf8'),'bad');
+  const blockedFile=path.join(dir,'blocked-events.json');
+  fs.writeFileSync(blockedFile,'{broken');
+  const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('simulated backup failure');};
+  try{assert.throws(()=>loadLogs(blockedFile),error=>error.writeBlocked===true);}
+  finally{fs.copyFileSync=copy;}
+  assert.equal(fs.readFileSync(blockedFile,'utf8'),'{broken');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('Twitch diagnostics distinguish token validity, socket connection and confirmed chat join',()=>{
@@ -91,4 +101,16 @@ test('redacts credentials in JSON, query strings, camelCase settings and authori
  const output=samples.map(value=>redact(value)).join(' ');
  for(const secret of ['access-secret','refresh-secret','client-secret','camel-refresh-secret','camel-api-secret','header-secret','query-secret'])assert.ok(!output.includes(secret),'secret leaked: '+secret);
  assert.equal(redact('ordinary message without credentials'),'ordinary message without credentials');
+});
+
+test('profile restore keeps only the seven newest recovery copies',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-restore-retention-'));
+ try{
+  const source=path.join(dir,'source.json'),destination=path.join(dir,'fish_data.json'),backups=path.join(dir,'backups');
+  fs.writeFileSync(source,JSON.stringify({viewer:{level:1,xp:0,coins:0}}));
+  fs.writeFileSync(destination,JSON.stringify({viewer:{level:0,xp:0,coins:0}}));
+  for(let i=0;i<9;i++)restoreProfiles({sourceFile:source,destinationFile:destination,backupDir:backups,now:1700000000000+i*1000});
+  const retained=fs.readdirSync(backups).filter(name=>/^fish_data-(?:before-restore|corrupt)-.*\.json$/.test(name));
+  assert.equal(retained.length,7);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

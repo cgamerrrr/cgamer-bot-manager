@@ -12,6 +12,7 @@ const { languageCode, parseLanguageAndText } = require('./translation-config');
 const { createTranslator, createMyMemoryRequester, chatMessage, validText, MAX_TRANSLATE_LENGTH, IGNORED_USERS } = require('./translator');
 const { createEconomyLedger } = require('./economy-ledger');
 const { createRewardStore } = require('./reward-store');
+const { preserveCorruptFile, atomicJson } = require('./data-safety');
 const { attachTwitchEvents } = require('./twitch-events');
 const { createEventSubClient } = require('./eventsub-client');
 const TWITCH_CLIENT_ID = 'jfyzw9dhqkylp02jke4fijxvrcglej';
@@ -240,6 +241,7 @@ const automationTimer=setInterval(()=>automation.tick(),1000);automationTimer.un
 // ==================================================
 
 let profiles = Object.create(null);
+let profilesWriteBlocked = false;
 
 function createProfile() {
   return {
@@ -333,15 +335,14 @@ function loadProfiles() {
   } catch (error) {
     console.error('Ошибка загрузки профилей:', error.message);
 
-    const backupFile = `${DATA_FILE}.corrupted-${Date.now()}`;
-
-    try {
-      if (fs.existsSync(DATA_FILE)) {
-        fs.copyFileSync(DATA_FILE, backupFile);
-        console.log(`Резервная копия: ${backupFile}`);
+    if (fs.existsSync(DATA_FILE)) {
+      const backupFile = preserveCorruptFile(DATA_FILE);
+      if (backupFile) {
+        console.log(`Резервная копия повреждённых профилей: ${backupFile}`);
+      } else {
+        profilesWriteBlocked = true;
+        console.error('Не удалось сохранить повреждённый файл профилей. Запись профилей заблокирована для защиты исходных данных.');
       }
-    } catch (backupError) {
-      console.error('Ошибка резервного копирования:', backupError.message);
     }
 
     profiles = Object.create(null);
@@ -349,22 +350,12 @@ function loadProfiles() {
 }
 
 function saveProfiles() {
+  if (profilesWriteBlocked) {
+    console.error('Запись профилей заблокирована: повреждённый исходный файл не удалось сохранить в резервную копию.');
+    return false;
+  }
   try {
-    const directory = path.dirname(DATA_FILE);
-
-    fs.mkdirSync(directory, {
-      recursive: true
-    });
-
-    const tempFile = `${DATA_FILE}.${process.pid}.tmp`;
-
-    fs.writeFileSync(
-      tempFile,
-      JSON.stringify(profiles, null, 2),
-      'utf8'
-    );
-
-    fs.renameSync(tempFile, DATA_FILE);
+    atomicJson(DATA_FILE, profiles);
     return true;
 
   } catch (error) {

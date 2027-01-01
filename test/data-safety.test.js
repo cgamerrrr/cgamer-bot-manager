@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateProfiles, preferences } = require('../data-safety');
+const { validateProfiles, preferences, readJsonRecover, validateSettingsDocument, validateFishingSettingsDocument, validateConfigProfilesDocument } = require('../data-safety');
 
 test('validates legacy viewer profile keys', () => {
   const profiles = { viewer_1: { level: 1, xp: 5, coins: 100 } };
@@ -34,3 +34,80 @@ test('preferences normalize weekly bot schedules and reject invalid entries',()=
 });
 
 test('preferences preserve only supported update channels',()=>{assert.equal(preferences({updateChannel:'beta'}).updateChannel,'beta');assert.equal(preferences({updateChannel:'unknown'}).updateChannel,'latest');});
+
+test('preserves corrupt JSON before allowing a replacement', t => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { readJsonRecover } = require('../data-safety');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-recovery-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'settings.json');
+  const original = '{"broken":';
+  fs.writeFileSync(file, original);
+  const result = readJsonRecover(file, 1024, () => 1234);
+  assert.equal(result.ok, false);
+  assert.equal(result.writeBlocked, false);
+  assert.equal(fs.readFileSync(result.recoveryFile, 'utf8'), original);
+  assert.equal(fs.existsSync(file), true);
+});
+test('blocks writes when corrupt JSON cannot be preserved', t => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { readJsonRecover } = require('../data-safety');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-recovery-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'settings.json');
+  fs.writeFileSync(file, '{"broken":');
+  const copy = fs.copyFileSync;
+  fs.copyFileSync = () => { throw Error('simulated copy failure'); };
+  let result;
+  try { result = readJsonRecover(file, 1024, () => 1234); } finally { fs.copyFileSync = copy; }
+  assert.equal(result.ok, false);
+  assert.equal(result.writeBlocked, true);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"broken":');
+});
+test('returns defaults signal for a missing JSON file without creating a recovery copy', t => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { readJsonRecover } = require('../data-safety');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-recovery-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const result = readJsonRecover(path.join(dir, 'missing.json'));
+  assert.deepEqual(result, { exists: false, ok: true, value: null, recoveryFile: '', writeBlocked: false });
+});
+
+test('rejects syntactically valid settings with malformed nested structures', () => {
+  assert.equal(validateSettingsDocument({ twitchChannel: 'creator', providerKeys: { deepl: 'secret' }, eventsubAccounts: [{ username: 'creator', accessEncrypted: 'cipher' }] }), true);
+  assert.equal(validateSettingsDocument({ providerKeys: [] }), false);
+  assert.equal(validateSettingsDocument({ eventsubAccounts: [{ username: 42 }] }), false);
+  assert.equal(validateSettingsDocument({ schedules: {} }), false);
+  assert.equal(validateSettingsDocument({ commandCooldowns: { '!help': 'slow' } }), false);
+});
+test('backs up structurally invalid settings before recovery', t => {
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-structure-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'settings.json'),original=JSON.stringify({providerKeys:[],eventsubAccounts:[{username:42}]});
+  fs.writeFileSync(file,original);
+  const result=readJsonRecover(file,1024,()=>5678,validateSettingsDocument);
+  assert.equal(result.ok,false);assert.equal(result.writeBlocked,false);
+  assert.equal(fs.readFileSync(result.recoveryFile,'utf8'),original);
+  assert.equal(fs.readFileSync(file,'utf8'),original);
+});
+test('validates fishing settings nested data before normalization', () => {
+  assert.equal(validateFishingSettingsDocument({command:'!рыба',fishWeights:{Окунь:10},fishCatalog:{Окунь:{points:1}}}),true);
+  assert.equal(validateFishingSettingsDocument({fishWeights:[]}),false);
+  assert.equal(validateFishingSettingsDocument({customFish:[null]}),false);
+  assert.equal(validateFishingSettingsDocument({fishCatalog:{Окунь:'broken'}}),false);
+});
+
+test('validates configuration profile document structure', () => {
+  const valid = { profiles: [{ id: 'profile-one', name: 'Основной', settings: {}, channels: [] }], activeId: 'profile-one' };
+  assert.equal(validateConfigProfilesDocument(valid), true);
+  assert.equal(validateConfigProfilesDocument({ profiles: 'broken' }), false);
+  assert.equal(validateConfigProfilesDocument({ profiles: [{ settings: [] }] }), false);
+  assert.equal(validateConfigProfilesDocument({ profiles: [{ channels: [{ channel: 42 }] }] }), false);
+});

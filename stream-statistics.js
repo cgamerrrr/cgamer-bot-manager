@@ -1,6 +1,8 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
+const {preserveCorruptFile}=require('./data-safety');
+const blockedFiles=new Set();
 const METRICS=['messages','participants','commands','translations','follows','subscriptions','resubscriptions','giftedSubscriptions','giftBombs','cheers','bits','raids','raidViewers'];
 const ADDITIVE_METRICS=['messages','commands','translations'];
 const EVENT_DELTAS={
@@ -13,8 +15,20 @@ const EVENT_DELTAS={
  'twitch.follow':event=>({follows:1})
 };
 function safeCount(value,max=100000000){const n=Number(value);return Number.isSafeInteger(n)&&n>=0&&n<=max?n:0;}
-function readDailyStats(file){try{const value=JSON.parse(fs.readFileSync(file,'utf8'));return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}}
+function validDailyStats(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ for(const [day,metrics] of Object.entries(value)){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!metrics||typeof metrics!=='object'||Array.isArray(metrics))return false;
+  for(const [key,count] of Object.entries(metrics))if(!METRICS.includes(key)||!Number.isFinite(count)||count<0)return false;
+ }
+ return true;
+}
+function readDailyStats(file){
+ try{const value=JSON.parse(fs.readFileSync(file,'utf8'));if(!validDailyStats(value))throw Error('Invalid statistics document.');return value;}
+ catch{if(fs.existsSync(file)&&!preserveCorruptFile(file))blockedFiles.add(file);return {};}
+}
 function writeStats(file,all){
+ if(blockedFiles.has(file))throw Error('Statistics recovery copy could not be preserved; writes are blocked.');
  const days=Object.keys(all).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort().slice(-365);
  const output=Object.fromEntries(days.map(x=>[x,all[x]]));
  fs.mkdirSync(path.dirname(file),{recursive:true});
