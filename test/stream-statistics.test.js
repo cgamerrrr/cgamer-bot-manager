@@ -62,3 +62,66 @@ test('Twitch event analytics persist subscriptions, gifts, Bits and raids by day
   assert.match(csv,/2026-12-25;0;0;0;0;2;1;1;1;1;1;250;1;42/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('preserves corrupt daily analytics before writing fresh statistics',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-corrupt-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json'),original='{broken stats';fs.writeFileSync(file,original);
+ recordDailySnapshot(file,{messages:3},new Date('2026-12-25T10:00:00Z'));
+ const backup=fs.readdirSync(dir).find(name=>name.startsWith('stats.json.recovery-'));
+ assert.ok(backup);assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+ assert.equal(readDailyStats(file)['2026-12-25'].messages,3);
+});
+test('blocks statistics writes if corrupt data cannot be backed up',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-blocked-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json'),original='{broken stats';fs.writeFileSync(file,original);
+ const copy=fs.copyFileSync;fs.copyFileSync=()=>{throw Error('simulated backup failure');};
+ try{assert.throws(()=>recordDailySnapshot(file,{messages:3},new Date('2026-12-25T10:00:00Z')),/резервную копию/);}finally{fs.copyFileSync=copy;}
+ assert.equal(fs.readFileSync(file,'utf8'),original);
+});
+test('preserves structurally invalid daily statistics before replacement',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-invalid-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json'),original=JSON.stringify({'2026-12-25':{messages:-4}});fs.writeFileSync(file,original);
+ recordDailySnapshot(file,{messages:3},new Date('2026-12-25T10:00:00Z'));
+ const backup=fs.readdirSync(dir).find(name=>name.startsWith('stats.json.recovery-'));
+ assert.ok(backup);assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+});
+
+test('preserves daily statistics with impossible dates or invalid counters',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-invalid-values-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ for(const [name,value] of [
+  ['impossible-date',{'2026-99-99':{messages:2}}],
+  ['fractional-counter',{'2026-12-25':{messages:1.5}}],
+  ['unknown-counter',{'2026-12-25':{unexpectedMetric:2}}]
+ ]){
+  const file=path.join(dir,name+'.json'),original=JSON.stringify(value);fs.writeFileSync(file,original);
+  recordDailySnapshot(file,{messages:3},new Date('2026-12-26T10:00:00Z'));
+  const backup=fs.readdirSync(dir).find(entry=>entry.startsWith(name+'.json.recovery-'));
+  assert.ok(backup, name+' recovery copy missing');
+  assert.equal(fs.readFileSync(path.join(dir,backup),'utf8'),original);
+ }
+});
+
+
+test('generated analytics counters remain valid for large totals and reject fractional inputs',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-counter-bounds-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json'),day=new Date('2026-12-27T10:00:00Z');
+ recordDailySnapshot(file,{messages:100000001,commands:1.5},day);
+ assert.deepEqual(readDailyStats(file)['2026-12-27'],{messages:100000001});
+ recordMetricSample(file,{messages:Number.MAX_SAFE_INTEGER,commands:2.5},{messages:0,commands:0},day);
+ assert.equal(readDailyStats(file)['2026-12-27'].messages,Number.MAX_SAFE_INTEGER);
+ assert.equal(readDailyStats(file)['2026-12-27'].commands,undefined);
+ recordTwitchEvent(file,{type:'twitch.cheer',payload:{bits:Number.MAX_SAFE_INTEGER}},day);
+ recordTwitchEvent(file,{type:'twitch.cheer',payload:{bits:1}},day);
+ assert.equal(readDailyStats(file)['2026-12-27'].bits,Number.MAX_SAFE_INTEGER);
+});
+
+
+test('creates only one recovery copy while unchanged corrupt statistics are read repeatedly',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cgamer-stats-recovery-repeat-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'stats.json');fs.writeFileSync(file,'{broken stats');
+ assert.deepEqual(readDailyStats(file),{});
+ assert.deepEqual(readDailyStats(file),{});
+ assert.equal(fs.readdirSync(dir).filter(name=>name.startsWith('stats.json.recovery-')).length,1);
+ fs.writeFileSync(file,JSON.stringify({'2026-12-25':{messages:4}}));
+ assert.equal(readDailyStats(file)['2026-12-25'].messages,4);
+});

@@ -2,9 +2,19 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { preserveCorruptFile } = require('./data-safety');
 
 const DEFAULT_MAX_ENTRIES = 5000;
 const USERNAME = /^[a-z0-9_]{1,25}$/;
+
+function hasUniqueIds(items) {
+  const ids = new Set();
+  for (const item of items) {
+    if (ids.has(item.id)) return false;
+    ids.add(item.id);
+  }
+  return true;
+}
 
 function emptyState() {
   return { version: 1, nextId: 1, entries: [] };
@@ -16,13 +26,20 @@ function normalizeState(value, maxEntries) {
       value.nextId < 1 || !Array.isArray(value.entries)) {
     throw new Error('Некорректный формат журнала экономики.');
   }
-  const entries = value.entries.filter(entry =>
+  const validEntries = value.entries.filter(entry =>
     entry && Number.isSafeInteger(entry.id) && entry.id > 0 &&
     typeof entry.from === 'string' && USERNAME.test(entry.from) &&
     typeof entry.to === 'string' && USERNAME.test(entry.to) &&
     Number.isSafeInteger(entry.amount) && entry.amount > 0 &&
     typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
-  ).map(entry => ({ ...entry, scope: typeof entry.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(entry.scope) ? entry.scope : 'legacy' })).slice(-maxEntries);
+  );
+  if (validEntries.length !== value.entries.length || !hasUniqueIds(validEntries)) {
+    throw new Error('Некорректная запись в журнале экономики.');
+  }
+  const entries = validEntries.map(entry => ({
+    ...entry,
+    scope: typeof entry.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(entry.scope) ? entry.scope : 'legacy'
+  })).slice(-maxEntries);
   return { version: 1, nextId: Math.max(value.nextId, ...entries.map(entry => entry.id + 1), 1), entries };
 }
 
@@ -30,9 +47,12 @@ function createEconomyLedger(file, { maxEntries = DEFAULT_MAX_ENTRIES, now = () 
   if (typeof file !== 'string' || !file) throw new TypeError('Путь к журналу обязателен.');
   const limit = Number.isInteger(maxEntries) ? Math.max(1, Math.min(50000, maxEntries)) : DEFAULT_MAX_ENTRIES;
 
+  let readFailure = null;
   function read() {
+    if (readFailure) throw readFailure;
     if (!fs.existsSync(file)) return emptyState();
-    return normalizeState(JSON.parse(fs.readFileSync(file, 'utf8')), limit);
+    try { return normalizeState(JSON.parse(fs.readFileSync(file, 'utf8')), limit); }
+    catch (error) { preserveCorruptFile(file); readFailure = error; throw error; }
   }
 
   function write(state) {

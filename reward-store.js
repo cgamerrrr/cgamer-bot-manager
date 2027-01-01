@@ -2,11 +2,21 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { preserveCorruptFile } = require('./data-safety');
 
 const USERNAME = /^[a-z0-9_]{1,25}$/;
 const MAX_REWARDS = 100;
 const MAX_REDEMPTIONS = 5000;
 const MAX_PRICE = 1000000;
+
+function hasUniqueIds(items) {
+  const ids = new Set();
+  for (const item of items) {
+    if (ids.has(item.id)) return false;
+    ids.add(item.id);
+  }
+  return true;
+}
 
 function emptyState() {
   return { version: 1, nextRewardId: 1, nextRedemptionId: 1, rewards: [], redemptions: [] };
@@ -19,18 +29,27 @@ function normalizeState(value) {
       !Array.isArray(value.rewards) || !Array.isArray(value.redemptions)) {
     throw new Error('Некорректный формат магазина наград.');
   }
-  const rewards = value.rewards.filter(item =>
+  const validRewards = value.rewards.filter(item =>
     item && Number.isSafeInteger(item.id) && item.id > 0 &&
     typeof item.name === 'string' && item.name.length >= 2 && item.name.length <= 60 &&
     Number.isSafeInteger(item.price) && item.price > 0 && item.price <= MAX_PRICE
-  ).slice(-MAX_REWARDS);
-  const redemptions = value.redemptions.filter(item =>
+  );
+  const validRedemptions = value.redemptions.filter(item =>
     item && Number.isSafeInteger(item.id) && item.id > 0 &&
     typeof item.username === 'string' && USERNAME.test(item.username) &&
     Number.isSafeInteger(item.rewardId) && item.rewardId > 0 &&
     typeof item.rewardName === 'string' && Number.isSafeInteger(item.price) && item.price > 0 &&
     typeof item.createdAt === 'string' && Number.isFinite(Date.parse(item.createdAt))
-  ).map(item => ({ ...item, scope: typeof item.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(item.scope) ? item.scope : 'legacy' })).slice(-MAX_REDEMPTIONS);
+  );
+  if (validRewards.length !== value.rewards.length || validRedemptions.length !== value.redemptions.length ||
+      !hasUniqueIds(validRewards) || !hasUniqueIds(validRedemptions)) {
+    throw new Error('Некорректная запись в магазине наград.');
+  }
+  const rewards = validRewards.slice(-MAX_REWARDS);
+  const redemptions = validRedemptions.map(item => ({
+    ...item,
+    scope: typeof item.scope === 'string' && /^[a-z0-9:._-]{1,160}$/i.test(item.scope) ? item.scope : 'legacy'
+  })).slice(-MAX_REDEMPTIONS);
   return {
     version: 1,
     nextRewardId: Math.max(value.nextRewardId, ...rewards.map(item => item.id + 1), 1),
@@ -43,9 +62,12 @@ function normalizeState(value) {
 function createRewardStore(file, { now = () => new Date() } = {}) {
   if (typeof file !== 'string' || !file) throw new TypeError('Путь к магазину наград обязателен.');
 
+  let readFailure = null;
   function read() {
+    if (readFailure) throw readFailure;
     if (!fs.existsSync(file)) return emptyState();
-    return normalizeState(JSON.parse(fs.readFileSync(file, 'utf8')));
+    try { return normalizeState(JSON.parse(fs.readFileSync(file, 'utf8'))); }
+    catch (error) { preserveCorruptFile(file); readFailure = error; throw error; }
   }
 
   function write(state) {

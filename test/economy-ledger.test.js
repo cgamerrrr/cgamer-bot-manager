@@ -50,5 +50,61 @@ test('does not silently replace a corrupt journal', t => {
   fs.writeFileSync(file, '{broken', 'utf8');
   const ledger = createEconomyLedger(file);
   assert.throws(() => ledger.recordTransfer('viewer', 'other', 5));
+  assert.throws(() => ledger.getHistory('viewer'), SyntaxError);
   assert.equal(fs.readFileSync(file, 'utf8'), '{broken');
+  const backup = fs.readdirSync(dir).find(name => name.startsWith('transactions.json.recovery-'));
+  assert.ok(backup);
+  assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), '{broken');
+});
+
+test('blocks economy-ledger writes when recovery backup fails', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-ledger-backup-failure-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'transactions.json');
+  const original = '{broken';
+  fs.writeFileSync(file, original, 'utf8');
+  const ledger = createEconomyLedger(file);
+  const copy = fs.copyFileSync;
+  fs.copyFileSync = () => { throw new Error('simulated backup failure'); };
+  try { assert.throws(() => ledger.getHistory('viewer')); } finally { fs.copyFileSync = copy; }
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.deepEqual(fs.readdirSync(dir), ['transactions.json']);
+});
+
+test('preserves the complete economy journal when one entry is structurally invalid', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-ledger-invalid-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'transactions.json');
+  const original = JSON.stringify({
+    version: 1,
+    nextId: 3,
+    entries: [
+      { id: 1, type: 'transfer', from: 'alice', to: 'bob', amount: 10, scope: 'legacy', createdAt: '2026-12-25T12:00:00.000Z' },
+      { id: 2, type: 'transfer', from: 'alice', to: 'bob', amount: -5, scope: 'legacy', createdAt: '2026-12-25T12:01:00.000Z' }
+    ]
+  });
+  fs.writeFileSync(file, original, 'utf8');
+  const ledger = createEconomyLedger(file);
+  assert.throws(() => ledger.getHistory('alice'), /Некорректная запись/);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  const backup = fs.readdirSync(dir).find(name => name.startsWith('transactions.json.recovery-'));
+  assert.ok(backup);
+  assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), original);
+});
+
+test('preserves the economy journal when transaction IDs are duplicated', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgamer-ledger-duplicate-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'transactions.json');
+  const original = JSON.stringify({ version: 1, nextId: 3, entries: [
+    { id: 1, type: 'transfer', from: 'alice', to: 'bob', amount: 10, createdAt: '2026-12-25T12:00:00.000Z' },
+    { id: 1, type: 'transfer', from: 'bob', to: 'carol', amount: 5, createdAt: '2026-12-25T12:01:00.000Z' }
+  ] });
+  fs.writeFileSync(file, original, 'utf8');
+  const ledger = createEconomyLedger(file);
+  assert.throws(() => ledger.getHistory('alice'), /Некорректная запись/);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  const backup = fs.readdirSync(dir).find(name => name.startsWith('transactions.json.recovery-'));
+  assert.ok(backup);
+  assert.equal(fs.readFileSync(path.join(dir, backup), 'utf8'), original);
 });
