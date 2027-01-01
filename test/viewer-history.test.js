@@ -85,6 +85,7 @@ test('stat reports known dates and handles unavailable follow information', asyn
   });
   await command('viewer', 'twitch', 'channel');
   assert.match(replies[0], /01\.01\.2025/);
+  assert.match(replies[0], /назад\)/);
   assert.match(replies[0], /дата неизвестна/);
 });
 

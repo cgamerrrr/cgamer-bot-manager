@@ -25,11 +25,12 @@ function createViewerStatCommand({ say, getHistory, getFollow }) {
     try { history = await getHistory(channel, username); } catch {}
     try { followedAt = await getFollow(channel, username); } catch {}
     const first = formatDate(history?.firstMessageAt || '');
+    const firstAge = first ? formatDuration(Math.max(0, (Date.now() - Date.parse(history.firstMessageAt)) / 1000), true) : null;
     const followAt = followedAt || history?.followedAt || '';
     const follow = formatDate(followAt);
     const since = follow ? formatDuration(Math.max(0, (Date.now() - Date.parse(followAt)) / 1000), true) : null;
     const watch = history?.watchMeasured ? formatDuration(history.watchSeconds) : null;
-    say('@' + username + ', первое замеченное сообщение: ' + (first || 'неизвестно') +
+    say('@' + username + ', первое замеченное сообщение: ' + (first || 'неизвестно') + (firstAge ? ' (' + firstAge + ' назад)' : '') +
       ' | Фолловит с: ' + (follow || 'дата неизвестна') + (since ? ' (' + since + ')' : '') +
       ' | В чате эфира ~ ' + (watch || 'пока нет данных') + '.');
   };
