@@ -1,6 +1,9 @@
 'use strict';
 (function(root,factory){
- const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else api.mount(root);
+ const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else {
+  api.mount(root);
+  const script=root.document.createElement('script');script.src='studio-pro-ui.js';root.document.body.append(script);
+ }
 })(typeof window==='undefined'?globalThis:window,function(){
  const metricLabels={messages:'Сообщения',commands:'Команды',translations:'Переводы',follows:'Фолловеры',subscriptions:'Подписки',bits:'Bits',raids:'Рейды'};
  function totalsBetween(before={},after={}){

@@ -1,6 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cgamer', {
+  studioPro:input=>ipcRenderer.invoke('studio-pro-action',input),
   fishingMonthlyGet: ()=>ipcRenderer.invoke('fishing-monthly-get'),
   fishingMonthlyAuto: enabled=>ipcRenderer.invoke('fishing-monthly-auto',enabled),
   fishingMonthlyShow: ()=>ipcRenderer.invoke('fishing-monthly-show'),

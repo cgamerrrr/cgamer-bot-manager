@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, screen, ipcMain, nativeImage, safeStorage, dialog, Notification, shell, clipboard } = require('electron');
+const { app, BrowserWindow, Tray, Menu, screen, ipcMain, nativeImage, safeStorage, dialog, Notification, shell, clipboard, globalShortcut } = require('electron');
 const axios=require('axios');
 const {createPlatformAccounts,normalChat,channelName}=require('./platform-accounts');
 const {normalizeAutomation}=require('./automation');
@@ -80,6 +80,8 @@ function restoreManagerEvents(){
  catch{log('warn','Не удалось восстановить историю центра событий; будет создана новая история.');}
 }
 function emitManagerEvent(type,payload={}){
+ if(studioPro&&['twitch.follow','twitch.subscription','twitch.resubscription','twitch.subscription.gift','twitch.subscription.gift-bomb','twitch.cheer','twitch.raid'].includes(type))
+  recordStudioEvent(type,payload);
  const event=managerEvents.publish(type,payload);queueManagerEvents();
  if(['twitch.follow','twitch.subscription','twitch.resubscription','twitch.cheer','twitch.raid'].includes(type))fishingObs.alert(type,payload);
  if(win&&!win.isDestroyed())win.webContents.send('manager-event',event);
@@ -100,6 +102,26 @@ const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
+let studioPro=null,studioOverlay=null,studioTimer=null,studioObsSeenLive=false,studioClipAt=0;
+let studioCompactWindow=null,studioPollBusy=false,studioStopped=false;
+const studioDonationKeyFile=path.join(dataDir,'studio-donation-key.bin');
+function getStudioDonationKey(){
+ if(!safeStorage.isEncryptionAvailable())throw Error('Защищённое хранилище недоступно.');
+ if(fs.existsSync(studioDonationKeyFile))return safeStorage.decryptString(fs.readFileSync(studioDonationKeyFile));
+ const key=require('node:crypto').randomBytes(32).toString('base64url');
+ fs.writeFileSync(studioDonationKeyFile,safeStorage.encryptString(key),{mode:0o600});return key;
+}
+const studioObs=require('./obs-control').createObsControl();
+const studioOverlayService=require('./studio-overlay').createStudioOverlay;
+studioPro=require('./studio-pro').createStudioPro({
+ load:()=>{try{return readJson(path.join(dataDir,'studio-pro.json'));}catch{return null;}},
+ save:state=>atomicJson(path.join(dataDir,'studio-pro.json'),state),
+ notify:body=>notify('Календарь эфиров',body,'studio-calendar-'+body)
+});
+const studioGames=require('./studio-games').createStudioGames({
+ load:()=>{try{return readJson(path.join(dataDir,'studio-games.json'));}catch{return null;}},
+ save:state=>atomicJson(path.join(dataDir,'studio-games.json'),state)
+});
 const viewerHistory = require('./viewer-history').createViewerHistory(path.join(dataDir, 'viewer-history.json'));
 const fishingStore = createFishingStore({file:path.join(dataDir,'fishing-game.json')});
 const fishingObs=createObsServer({directory:path.join(__dirname,'fishing-game'),onClient:()=>checkMonthlyFishing()});
@@ -159,6 +181,7 @@ const pendingTwitchPlatformSends=new Map();
 const unifiedChat=createUnifiedChatStore({limit:300});
 function publishChat(platform,row){
  const entry=normalChat(platform,row);if(!entry)return;
+ studioPro?.activity();
  if(platform==='twitch')viewerHistory.recordMessage(entry.channel,entry.username,Date.parse(entry.time)||Date.now());
  if(platform==='twitch'&&entry.username){try{const file=path.join(dataDir,'viewer-analytics.json');recordViewerMessage(file,entry.username);if(!viewerAnalyticsTimer){viewerAnalyticsTimer=setTimeout(()=>{viewerAnalyticsTimer=null;try{emitManagerEvent('viewer.analytics.updated',readViewerActivity(file));}catch{log('warn','Не удалось обновить аналитику активности зрителей.');}},2000);viewerAnalyticsTimer.unref?.();}}catch{log('warn','Не удалось сохранить аналитику активности зрителей.');}}
  const safe=unifiedChat.add({...entry,username:redact(entry.username,secretValues),text:redact(entry.text,secretValues),channel:redact(entry.channel,secretValues)});if(!safe)return;
@@ -227,6 +250,10 @@ function log(level, message) {
   queueJournal();
   if(win&&!win.isDestroyed())win.webContents.send('log-entry',entry);
   emitManagerEvent('log.created',entry);
+  if(studioPro&&level==='error'){
+   const advice=require('./studio-pro').faultAdvice(text);
+   recordStudioEvent('fault',{detail:advice});notify('Сбой CGamer',advice,'studio-fault-'+advice);
+  }
   if(level==='error'&&/критическая ошибка|ошибка запуска процесса/i.test(text))notify('Ошибка CGamer Bot',text,'bot-error');
 }
 function handleConnection(state,detail={}){
@@ -425,6 +452,13 @@ async function startBot(isAutomaticRestart = false, tokenAlreadyRotated = false)
     });
     child.on('message', message => {
       if(child!==bot)return;
+      if(message?.type==='studio-game-request'){
+       const commands={studioCollection:'collection',studioShop:'shop',studioBuy:'buy',studioTeam:'team',studioSeason:'season'};
+       let reply=null;
+       try{if(commands[message.command])reply=studioGames.command(commands[message.command],message.username,message.platform,message.args);}catch{}
+       if(child.connected)child.send({type:'studio-game-result',id:String(message.id||''),reply},()=>{});
+       return;
+      }
       if(message?.type==='viewer-presence'){
        if(!stoppingByUser&&!twitchSigningOut&&Array.isArray(message.usernames))
         viewerHistory.recordPresence(message.channel,message.usernames,message.time);
@@ -613,6 +647,117 @@ const updates = createUpdateController({
 function safeHandle(channel,handler){
  ipcMain.handle(channel,async(...args)=>{try{return await handler(...args);}catch{log('error','Не удалось выполнить операцию менеджера.');return {ok:false,message:'Операция не выполнена. Проверь журнал и повтори попытку.'};}});
 }
+function recordStudioEvent(type,payload={}){
+ if(!studioPro)return;
+ const entry=studioPro.event(type,payload);if(!entry)return;
+ const config=studioPro.config();
+ if(type!=='fault')studioOverlay?.broadcast(entry,config);
+ if(config.autoClips&&config.clipEvents.includes(type))void createStudioClip(false);
+}
+function publishStudioWidgets(){
+ if(!studioOverlay)return;
+ const rows=fishingStore.getStats().leaderboard.slice(0,5).map(p=>({username:p.username,points:p.points}));
+ studioOverlay.broadcast({type:'studio.stats',rows,live:studioObsSeenLive},studioPro.config());
+}
+async function createStudioClip(manual=true){
+ if(!manual&&Date.now()-studioClipAt<300000)return {ok:false,message:'Пауза между автоклипами.'};
+ const token=getEventSubToken(),channel=String(settings.activeEventSubUsername||settings.twitchChannel||'').toLowerCase();
+ if(!token||!/^\w{1,25}$/.test(channel))return {ok:false,message:'Подключи аккаунт владельца Twitch с разрешением clips:edit.'};
+ studioClipAt=Date.now();
+ try{
+  const headers={'Client-ID':TWITCH_CLIENT_ID,Authorization:'Bearer '+token.replace(/^oauth:/i,'')};
+  const users=await axios.get('https://api.twitch.tv/helix/users',{headers,params:{login:channel},timeout:10000});
+  const id=users.data?.data?.[0]?.id;if(!id)throw Error();
+  const result=await axios.post('https://api.twitch.tv/helix/clips',null,{headers,params:{broadcaster_id:id},timeout:10000});
+  const clip=result.data?.data?.[0];if(!clip?.id)throw Error();
+  const timer=setTimeout(async()=>{
+   try{
+    const check=await axios.get('https://api.twitch.tv/helix/clips',{headers,params:{id:clip.id},timeout:10000});
+    const saved=check.data?.data?.[0];
+    if(saved)recordStudioEvent('clip.created',{detail:saved.url||'Клип создан'});
+    else notify('Клип Twitch','Twitch ещё не подтвердил создание клипа. Проверь панель автора.','studio-clip-pending');
+   }catch{notify('Клип Twitch','Не удалось проверить клип в Twitch.','studio-clip-check');}
+  },20000);timer.unref?.();
+  return {ok:true,url:typeof clip.edit_url==='string'&&clip.edit_url.startsWith('https://clips.twitch.tv/')?clip.edit_url:'',message:'Запрос на создание клипа отправлен.'};
+ }catch{
+  if(!manual)notify('Автоклип Twitch','Проверь, что эфир идёт и аккаунт владельца имеет разрешение clips:edit.','studio-clip-error');
+  return {ok:false,message:'Twitch не создал клип. Проверь эфир, разрешение clips:edit и настройки клипов.'};
+ }
+}
+let studioKeys=new Set();
+function installStudioKeys(){
+ for(const key of studioKeys)globalShortcut.unregister(key);studioKeys.clear();
+ const failed=[];
+ for(const [action,key] of Object.entries(studioPro.config().hotkeys)){
+  try{if(globalShortcut.register(key,()=>{void runStudioScenario(action);}))studioKeys.add(key);else failed.push(key);}catch{failed.push(key);}
+ }
+ return failed;
+}
+async function runStudioScenario(action){
+ if(action==='start'){studioPro.start();if(!bot?.connected&&getToken())await startBot();}
+ else if(action==='break')studioPro.mark('Перерыв');
+ else if(action==='mark')studioPro.mark();
+ else if(action==='end')studioPro.end();
+ else throw Error('Неизвестный сценарий.');
+}
+safeHandle('studio-pro-action',async(_event,input={})=>{
+ try{
+  switch(input.action){
+   case 'snapshot':return {ok:true,studio:studioPro.snapshot(),games:studioGames.snapshot(),obsReady:studioObs.isReady(),overlay:studioOverlay?.url()||'',checks:[
+    {name:'Токен чат-бота',ok:!!getToken(),hint:'Подключи чат-бота в разделе Twitch.'},
+    {name:'Бот запущен',ok:!!bot?.connected,hint:'Запусти бота.'},
+    {name:'Чат Twitch',ok:roomJoined,hint:'Проверь канал и токен Twitch.'},
+    {name:'OBS WebSocket',ok:studioObs.isReady(),hint:'Включи WebSocket в OBS и подключись ниже.'},
+    {name:'Источник виджетов',ok:!!studioOverlay?.url(),hint:'Проверь локальный сервер виджетов.'}]};
+   case 'config':{
+    const config=studioPro.configure(input.config||{}),failed=installStudioKeys();
+    return {ok:true,config,failed};
+   }
+   case 'scenario':await runStudioScenario(input.scenario);return {ok:true};
+   case 'mark':studioPro.mark(input.label||'Интересный момент');return {ok:true};
+   case 'donation':recordStudioEvent('donation',{username:String(input.name||'Зритель').slice(0,25),detail:String(input.detail||'Донат').slice(0,120)});return {ok:true};
+   case 'donation-setup':{
+    const key=getStudioDonationKey();studioOverlay?.setDonationKey(key);
+    return {ok:true,key,url:(studioOverlay?.url()||'').replace(/\/overlay$/,'/donation')};
+   }
+   case 'obs-connect':await studioObs.connect({port:input.port,password:String(input.password||'').slice(0,200)});return {ok:true,obs:await studioObs.snapshot()};
+   case 'obs-disconnect':studioObs.disconnect();return {ok:true};
+   case 'obs-snapshot':return {ok:true,obs:await studioObs.snapshot()};
+   case 'obs-action':return {ok:true,result:await studioObs.action(input.operation)};
+   case 'obs-theme':return {ok:true,result:await studioObs.createThemeScene(input.theme,studioOverlay?.url()||'')};
+   case 'clip':return await createStudioClip(true);
+   case 'open-clip':{
+    const url=new URL(String(input.url||''));if(url.protocol!=='https:'||url.hostname!=='clips.twitch.tv')throw Error('Некорректная ссылка клипа.');
+    await shell.openExternal(url.href);return {ok:true};
+   }
+   case 'media':{
+    if(!['image','sound'].includes(input.kind))throw Error('Неизвестный тип файла.');
+    const chosen=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:input.kind==='image'?'Изображение':'Звук',extensions:input.kind==='image'?['png','jpg','jpeg','gif','webp']:['mp3','wav','ogg']}]});
+    if(chosen.canceled)return {ok:false,message:'Выбор отменён.'};
+    studioOverlay.setMedia(input.kind,chosen.filePaths[0]);return {ok:true};
+   }
+   case 'preview':studioOverlay?.broadcast({type:'fishing.catch',user:'Зритель',detail:'Тестовое уведомление'}, {...studioPro.config(),alerts:true});return {ok:true};
+   case 'compact':{
+    if(studioCompactWindow&&!studioCompactWindow.isDestroyed()){studioCompactWindow.show();return {ok:true};}
+    studioCompactWindow=new BrowserWindow({width:390,height:520,minWidth:300,minHeight:320,title:'CGamer · Панель эфира',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false}});
+    studioCompactWindow.loadFile(path.join(__dirname,'renderer','studio-compact.html'));
+    studioCompactWindow.on('closed',()=>{studioCompactWindow=null;});return {ok:true};
+   }
+   case 'tournament-start':studioGames.startTournament(input.minutes,input.prizes);return {ok:true};
+   case 'tournament-end':studioGames.finishTournament();return {ok:true};
+   case 'team-start':studioGames.startTeam(input.goal,input.reward);return {ok:true};
+   case 'shop-save':studioGames.setItems(input.items);return {ok:true};
+   case 'reward-fulfill':studioGames.fulfill(Number(input.index));return {ok:true};
+   case 'report-export':{
+    const report=studioPro.snapshot().reports[Number(input.index)];if(!report)throw Error('Отчёт не найден.');
+    const result=await dialog.showSaveDialog(win,{defaultPath:'cgamer-stream-report.html',filters:[{name:'HTML',extensions:['html']}]});
+    if(result.canceled)return {ok:false,message:'Экспорт отменён.'};
+    fs.writeFileSync(result.filePath,require('./studio-pro').reportHtml(report),'utf8');return {ok:true};
+   }
+   default:throw Error('Неизвестное действие студии.');
+  }
+ }catch(error){return {ok:false,message:String(error.message||'Операция не выполнена.').slice(0,200)};}
+});
 safeHandle('fishing-overlay-open',()=>openFishingOverlay());
 safeHandle('fishing-window-action',(_event,action)=>{
  if(!fishingWindow||fishingWindow.isDestroyed())return {ok:false};
@@ -673,6 +818,9 @@ ipcMain.on('fishing-demo-result',(event,value)=>{
 safeHandle('fishing-catch-record',(_event,payload)=>{
  const result=fishingStore.recordCatch(payload||{});
  if(result.ok&&!result.duplicate){
+  try{studioGames.catchFish(result.catch);}catch{log('warn','Не удалось сохранить прогресс студии.');}
+  recordStudioEvent('fishing.catch',{username:result.catch.username,detail:result.catch.displayName});
+  publishStudioWidgets();
   fishingObs.caught({...result.catch,image:fishingSettings.fishCatalog?.[result.catch.fishName]?.image});
   if(fishingWindow&&!fishingWindow.isDestroyed())fishingWindow.webContents.send('fishing-stats-updated',result.stats);
   if(win&&!win.isDestroyed())win.webContents.send('fishing-stats-updated',result.stats);
@@ -983,7 +1131,7 @@ safeHandle('twitch-eventsub-device-connect',async()=>{
  if(deviceAuthBusy)return {ok:false,message:'Авторизация Twitch уже выполняется.'};
  deviceAuthBusy=true;
  try{
-  const scopes='channel:read:subscriptions bits:read moderator:read:followers channel:read:redemptions moderator:read:chatters';
+  const scopes='channel:read:subscriptions bits:read moderator:read:followers channel:read:redemptions moderator:read:chatters clips:edit';
   const device=await axios.post('https://id.twitch.tv/oauth2/device',new URLSearchParams({client_id:TWITCH_CLIENT_ID,scopes}),{timeout:15000,maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
   const d=device.data||{};if(!d.device_code||!d.user_code||!d.verification_uri)throw new Error('Twitch не вернул код устройства.');
   await shell.openExternal(d.verification_uri);
@@ -1310,6 +1458,22 @@ app.whenReady().then(() => {
     }
   }
   createWindow(); createTray(); setLoginStartup(settings.launchAtLogin);
+  studioOverlay=studioOverlayService({directory:path.join(__dirname,'renderer'),mediaDirectory:path.join(dataDir,'studio-media'),onDonation:p=>recordStudioEvent('donation',p)});
+  try{if(fs.existsSync(studioDonationKeyFile))studioOverlay.setDonationKey(getStudioDonationKey());}catch{}
+  publishStudioWidgets();
+  installStudioKeys();
+  studioTimer=setInterval(async()=>{
+   if(studioPollBusy)return;studioPollBusy=true;
+   try{
+    studioPro.tick();studioGames.tick();
+    if(studioObs.isReady()&&studioPro.config().autoReport){
+     const status=await studioObs.streamStatus();
+     if(status.outputActive&&!studioObsSeenLive){studioObsSeenLive=true;studioPro.start();}
+     else if(!status.outputActive&&studioObsSeenLive){studioObsSeenLive=false;studioPro.end();}
+    }
+    publishStudioWidgets();
+   }catch{}finally{studioPollBusy=false;}
+  },30000);studioTimer.unref?.();
   startBackupSchedule();
   clearInterval(scheduleTimer);scheduleTimer=setInterval(()=>runAutomationSchedules(),15000);scheduleTimer.unref?.();
   updates.start();
@@ -1317,6 +1481,11 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else { win.show(); win.focus(); } });
 });
 app.on('before-quit', e => {
+ if(!studioStopped){
+  studioStopped=true;clearInterval(studioTimer);studioObs.disconnect();studioOverlay?.close();
+  for(const key of studioKeys)globalShortcut.unregister(key);
+  try{studioPro.flush();}catch{}
+ }
  console.error('[shutdown-trace] before-quit', {quitReady,quitting,hasFinalizer:typeof completeShutdown==='function'});
  clearInterval(scheduleTimer);scheduleTimer=null;
  if(quitReady){console.error('[shutdown-trace] already ready; requesting quit');app.quit();return;}

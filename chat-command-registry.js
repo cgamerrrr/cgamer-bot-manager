@@ -10,7 +10,8 @@ const COMMAND_ALIASES = Object.freeze({
   weather: ['!погода', '!weather'], time: ['!время', '!time'], rate: ['!курс', '!rate'],
   convert: ['!конверт', '!money'], translate: ['!перевод', '!translate'], 'translate-to': ['!на'],
   luck: ['!повезет', '!повезёт'], roulette: ['!рулетка'], fortune: ['!удача'], duel: ['!дуэль'],
-  skuf: ['!скуф', '!skuf'], bite: ['!кусь', '!kus'], viewerstat: ['!стат', '!stats', '!статистика']
+  skuf: ['!скуф', '!skuf'], bite: ['!кусь', '!kus'], viewerstat: ['!стат', '!stats', '!статистика'],
+  studioCollection:['!коллекция'],studioShop:['!витрина'],studioBuy:['!обмен'],studioTeam:['!команда'],studioSeason:['!сезон']
 });
 const ALIAS_TO_COMMAND = new Map(Object.entries(COMMAND_ALIASES).flatMap(([key, aliases]) => aliases.map(alias => [alias, key])));
 function resolveChatCommand(command) {

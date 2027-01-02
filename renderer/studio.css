@@ -9,6 +9,13 @@
 .studio-cards article p{margin:6px 0 10px}
 .studio-controls{align-items:end}
 .studio-controls label,.studio-url{display:grid;gap:6px;min-width:0}
+#studioProPanel .studio-details{margin:12px 0}
+#studioProPanel summary{cursor:pointer;font-weight:700;padding:4px}
+#studioProPanel .studio-details[open] summary{margin-bottom:12px}
+#proCanvas article{border:2px solid #55c9b5;background:#173d42;color:#eafffa}
+#proCanvas[data-theme=neon] article{border-color:#ef70ff;background:#301342}
+#proCanvas[data-theme=minimal] article{border-color:#aaa;background:#282c32}
+#proCanvas[data-theme=space] article{border-color:#86a9ff;background:#17254c}
 .studio-controls label{flex:1 1 155px}
 .studio-url input{width:100%;min-width:0}
 .studio-canvas{position:relative;aspect-ratio:16/9;overflow:hidden;border:1px solid #547783;border-radius:14px;background:linear-gradient(155deg,#263d59 0%,#416d80 42%,#407f87 43%,#214657 100%);margin:14px 0;touch-action:none}

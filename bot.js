@@ -529,6 +529,11 @@ const translator = createTranslator({
 });
 if (process.connected) {
   process.on('message', message => {
+    if(message?.type==='studio-game-result'){
+      const finish=pendingStudioGames.get(String(message.id||''));
+      if(finish){pendingStudioGames.delete(String(message.id));finish(message.reply||null);}
+      return;
+    }
     if (message?.type === 'viewer-history-result') {
       const finish = pendingViewerHistory.get(String(message.requestId || ''));
       if (finish) { pendingViewerHistory.delete(String(message.requestId)); finish(message.history || null); }
@@ -602,6 +607,17 @@ const viewerStatCommand = createViewerStatCommand({
   say, getHistory: getViewerHistory,
   getFollow: createTwitchFollowLookup({ axios, clientId: TWITCH_CLIENT_ID, token: EVENTSUB_OAUTH })
 });
+const pendingStudioGames=new Map();
+let studioGameSequence=0;
+async function studioGameCommand(command,username,platform,args){
+ if(!process.connected){say('@'+username+', студия недоступна.');return;}
+ const reply=await new Promise(resolve=>{
+  const id=String(++studioGameSequence),timer=setTimeout(()=>{pendingStudioGames.delete(id);resolve(null);},3000);
+  pendingStudioGames.set(id,value=>{clearTimeout(timer);resolve(value);});
+  process.send({type:'studio-game-request',id,command,username,platform,args:args.slice(0,2)},()=>{});
+ });
+ say(reply||'@'+username+', студия временно недоступна.');
+}
 
 // ==================================================
 // ПОМОЩЬ
@@ -650,7 +666,7 @@ const dispatchChatCommand = createChatCommandDispatcher({
     removeRewardCommand, redeemRewardCommand, myRewardsCommand, buyRodCommand,
     topCommand, levelTopCommand, fishTopCommand, fishStatsCommand, fishDexCommand, fishRecentCommand, fishTournamentCommand, weatherCommand, timeCommand,
     currencyCommand, convertCommand, manualTranslateCommand, translateFromRussianCommand,
-    luckCommand, rouletteCommand, fortuneCommand, duelCommand, skufCommand, biteCommand, viewerStatCommand
+    luckCommand, rouletteCommand, fortuneCommand, duelCommand, skufCommand, biteCommand, viewerStatCommand, studioGameCommand
   },
   say,
   parseLanguageAndText,

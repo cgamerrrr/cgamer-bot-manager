@@ -3,13 +3,17 @@ const {FISHING_COMMANDS}=require('./fishing-game/game-engine');
 
 const DEFAULTS = Object.freeze({
   autoCatch:true,weatherMode:'auto',bitsMinimum:100,rewardKeywords:'рыбалка, fishing, удочка, cast',cooldownSeconds:30,command:'!рыба',queueLimit:50,castDurationMs:2600,biteDurationMs:1600,enableChatCommands:true,enableChannelPoints:true,enableBits:true,enableSubscriptions:true,enableGiftSubscriptions:true,
-  fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3},
+ fishWeights:{'Окунь':35,'Карась':35,'Щука':18,'Золотой карп':9,'Лунная рыба':3,'Ледяной голец':8,'Весенний линь':8,'Солнечный тунец':8,'Медный лосось':8},
   fishCatalog:{
     'Окунь':{displayName:'Окунь',emoji:'🐟',rarity:'Обычная',points:1},
     'Карась':{displayName:'Карась',emoji:'🐠',rarity:'Обычная',points:1},
     'Щука':{displayName:'Щука',emoji:'🐡',rarity:'Редкая',points:3},
     'Золотой карп':{displayName:'Золотой карп',emoji:'🐠',rarity:'Эпическая',points:7},
-    'Лунная рыба':{displayName:'Лунная рыба',emoji:'🌟',rarity:'Легендарная',points:15}
+    'Лунная рыба':{displayName:'Лунная рыба',emoji:'🌟',rarity:'Легендарная',points:15},
+    'Ледяной голец':{displayName:'Ледяной голец',emoji:'❄️',rarity:'Редкая',points:4},
+    'Весенний линь':{displayName:'Весенний линь',emoji:'🌱',rarity:'Редкая',points:4},
+    'Солнечный тунец':{displayName:'Солнечный тунец',emoji:'☀️',rarity:'Редкая',points:4},
+    'Медный лосось':{displayName:'Медный лосось',emoji:'🍂',rarity:'Редкая',points:4}
   }
 });
 const RARITIES=['Обычная','Редкая','Эпическая','Легендарная'];
@@ -48,7 +52,7 @@ function normalizeFishingSettings(input={}){
   const fallback=DEFAULTS.fishWeights[id]??clamp(custom?.weight,1,0,1000);
   fishWeights[id]=clamp(source.fishWeights?.[id],fallback,0,1000);
  }
- if(Object.values(fishWeights).every(v=>v===0))Object.assign(fishWeights,DEFAULTS.fishWeights);
+ if(Object.values(fishWeights).every(v=>v===0)||(source.fishWeights&&Object.keys(source.fishWeights).length&&Object.values(source.fishWeights).every(v=>Number(v)===0)))Object.assign(fishWeights,DEFAULTS.fishWeights);
  return {autoCatch:source.autoCatch!==false,weatherMode:['auto','sunny','cloudy','rain','night'].includes(source.weatherMode)?source.weatherMode:'auto',enableChatCommands:source.enableChatCommands!==false,enableChannelPoints:source.enableChannelPoints!==false,enableBits:source.enableBits!==false,enableSubscriptions:source.enableSubscriptions!==false,enableGiftSubscriptions:source.enableGiftSubscriptions!==false,bitsMinimum:clamp(source.bitsMinimum,100,1,100000),rewardKeywords:keywords.length?keywords.join(', '):DEFAULTS.rewardKeywords,cooldownSeconds:clamp(source.cooldownSeconds,30,0,3600),command:/^![a-zа-яё0-9_]{1,24}$/i.test(command)?command:DEFAULTS.command,queueLimit:clamp(source.queueLimit,50,1,500),castDurationMs:clamp(source.castDurationMs,2600,500,15000),biteDurationMs:clamp(source.biteDurationMs,1600,300,10000),fishWeights,fishCatalog,customFish:Object.entries(fishCatalog).filter(([id])=>!Object.hasOwn(DEFAULTS.fishCatalog,id)).map(([id,item])=>({id,...item,weight:fishWeights[id]}))};
 }
 function isFishingJoinCommand(text,settings={}){const command=String(text||'').trim().split(/\s+/,1)[0].toLocaleLowerCase('ru-RU');return FISHING_COMMANDS.includes(command)||command===String(settings.command||DEFAULTS.command).toLocaleLowerCase('ru-RU');}

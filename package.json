@@ -1,6 +1,6 @@
 {
   "name": "cgamer-bot-manager",
-  "version": "1.44.8",
+  "version": "1.45.0",
   "description": "Windows desktop manager for cgamer_bot with GitHub auto-updates",
   "main": "main.js",
   "author": "CGamer",
@@ -65,6 +65,10 @@
       "token-check.js",
       "manager-resilience.js",
       "manager-features.js",
+      "studio-games.js",
+      "studio-pro.js",
+      "obs-control.js",
+      "studio-overlay.js",
       "platform-accounts.js",
       "event-bus.js",
       "twitch-events.js",

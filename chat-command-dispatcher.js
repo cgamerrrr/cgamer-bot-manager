@@ -71,6 +71,8 @@ function createChatCommandDispatcher({ handlers = {}, say = () => {}, parseLangu
         case 'skuf': call('skufCommand', username, args[0]); break;
         case 'bite': call('biteCommand', username, args[0]); break;
         case 'viewerstat': await call('viewerStatCommand', username, platform, channel); break;
+        case 'studioCollection': case 'studioShop': case 'studioBuy': case 'studioTeam': case 'studioSeason':
+          await call('studioGameCommand',commandKey,username,platform,args);break;
         case 'translate-to': {
           if (args.length < 2) {
             say(`@${username}, пример: !на английский Привет, как дела?`);

@@ -13,7 +13,13 @@
   }
   const entries=catalog&&typeof catalog==='object'?Object.entries(catalog).map(([id,item])=>({name:id,emoji:item?.emoji||'🐟',rarity:item?.rarity||'Обычная',weight:Number(item?.points)||1})):FISH.map(item=>({...item}));
   if(weights&&typeof weights==='object'){
-   const values=entries.map(item=>Math.max(0,Math.min(1000,Math.round(Number(weights[item.name])||0)))),total=values.reduce((sum,v)=>sum+v,0);
+   const seasonFish=['Ледяной голец','Весенний линь','Солнечный тунец','Медный лосось'];
+   const season=Math.floor(((new Date().getMonth()+1)%12)/3);
+   const values=entries.map(item=>{
+    const index=seasonFish.indexOf(item.name);
+    if(index>=0&&index!==season)return 0;
+    return Math.max(0,Math.min(1000,Math.round(Number(weights[item.name])||0)));
+   }),total=values.reduce((sum,v)=>sum+v,0);
    if(total>0){let roll=Math.max(0,Math.min(.999999999,Number(random())||0))*total;for(let i=0;i<entries.length;i++){roll-=values[i];if(roll<0)return entries[i];}return entries[entries.length-1];}
   }
   const total=entries.reduce((sum,item)=>sum+Math.max(0,item.weight||1),0);let roll=Math.max(0,Math.min(.999999999,Number(random())||0))*total;

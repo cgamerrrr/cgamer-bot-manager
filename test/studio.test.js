@@ -32,7 +32,7 @@ test('studio panels and assets exist in the application',()=>{
  try{
   const d=dom.window.document;
   assert.ok(d.querySelector('.nav[data-page="studio"]'));
-  assert.equal(d.querySelectorAll('#page-studio [data-studio-panel]').length,7);
+  assert.equal(d.querySelectorAll('#page-studio [data-studio-panel]').length,8);
   for(const file of ['renderer/studio.js','renderer/studio.css','fishing-game/widget-layout.js'])assert.ok(fs.existsSync(path.join(root,file)));
  }finally{dom.window.close();}
 });
