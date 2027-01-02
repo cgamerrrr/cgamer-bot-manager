@@ -103,7 +103,7 @@ const MAX_AUTO_BACKUPS = 7;
 
 const dataDir = app.getPath('userData');
 let studioPro=null,studioOverlay=null,studioTimer=null,studioObsSeenLive=false,studioClipAt=0;
-let studioCompactWindow=null,studioPollBusy=false,studioStopped=false;
+let studioCompactWindow=null,studioPollBusy=false,studioStopped=false,studioAutoSession=null;
 const studioDonationKeyFile=path.join(dataDir,'studio-donation-key.bin');
 function getStudioDonationKey(){
  if(!safeStorage.isEncryptionAvailable())throw Error('Защищённое хранилище недоступно.');
@@ -747,7 +747,7 @@ safeHandle('studio-pro-action',async(_event,input={})=>{
    case 'tournament-end':studioGames.finishTournament();return {ok:true};
    case 'team-start':studioGames.startTeam(input.goal,input.reward);return {ok:true};
    case 'shop-save':studioGames.setItems(input.items);return {ok:true};
-   case 'reward-fulfill':studioGames.fulfill(Number(input.index));return {ok:true};
+   case 'reward-fulfill':studioGames.fulfill(String(input.id||''));return {ok:true};
    case 'report-export':{
     const report=studioPro.snapshot().reports[Number(input.index)];if(!report)throw Error('Отчёт не найден.');
     const result=await dialog.showSaveDialog(win,{defaultPath:'cgamer-stream-report.html',filters:[{name:'HTML',extensions:['html']}]});
@@ -1468,9 +1468,10 @@ app.whenReady().then(() => {
     studioPro.tick();studioGames.tick();
     if(studioObs.isReady()&&studioPro.config().autoReport){
      const status=await studioObs.streamStatus();
-     if(status.outputActive&&!studioObsSeenLive){studioObsSeenLive=true;studioPro.start();}
-     else if(!status.outputActive&&studioObsSeenLive){studioObsSeenLive=false;studioPro.end();}
-    }
+     if(status.outputActive&&!studioObsSeenLive){studioObsSeenLive=true;studioAutoSession=studioPro.currentSession()?.source==='obs'?studioPro.currentSession():studioPro.currentSession()?null:studioPro.start('obs');}
+     else if(!status.outputActive&&studioObsSeenLive){studioObsSeenLive=false;if(studioPro.isCurrentSession(studioAutoSession))studioPro.end();studioAutoSession=null;}
+     else if(!status.outputActive&&studioPro.currentSession()?.source==='obs'){studioPro.end();studioAutoSession=null;}
+    }else if(!studioPro.config().autoReport){studioObsSeenLive=false;studioAutoSession=null;}
     publishStudioWidgets();
    }catch{}finally{studioPollBusy=false;}
   },30000);studioTimer.unref?.();

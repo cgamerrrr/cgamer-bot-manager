@@ -126,7 +126,7 @@
    if(x.type!=='reward'||x.done)return;
    const row=document.createElement('div'),b=document.createElement('button');row.className='studio-report-row';
    row.append(document.createTextNode('Запрос · '+x.name+' · '+x.item));b.className='btn secondary';b.textContent='Выполнено';
-   b.onclick=run(async()=>{await api('reward-fulfill',{index:x.index});await refresh();status('Запрос выполнен.');});row.append(b);gameBox.append(row);
+   b.onclick=run(async()=>{await api('reward-fulfill',{id:x.id});await refresh();status('Запрос выполнен.');});row.append(b);gameBox.append(row);
   });
   renderUrl();
  }

@@ -11,6 +11,7 @@ function cleanName(v){const s=String(v||'').replace(/^@/,'').toLowerCase();retur
 const DEFAULT_ITEMS=[{id:'title',name:'Титул «Моряк»',price:25,type:'title'},{id:'reward',name:'Запрос стримеру',price:50,type:'reward'}];
 function createStudioGames({load=()=>null,save=()=>{},now=Date.now}={}){
  let state={players:{},items:DEFAULT_ITEMS.map(x=>({...x})),seasons:{},tournament:null,team:null,redemptions:[],...(load()||{})};
+ state.redemptions.forEach((r,i)=>{if(!r.id)r.id='legacy-'+i+'-'+r.time;});
  const persist=()=>save(state);
  function player(name,platform='twitch'){
   const user=cleanName(name),p=['twitch','kick','youtube','goodgame','vk'].includes(platform)?platform:'twitch';
@@ -49,7 +50,7 @@ function createStudioGames({load=()=>null,save=()=>{},now=Date.now}={}){
   const amounts=[0,1,2].map(i=>Math.max(0,Math.min(100000,Math.round(Number(prizes?.[i])||0))));
   state.tournament={start:now(),end:now()+duration*60000,prizes:amounts,scores:{},finished:false};persist();
  }
- function startTeam(goal,reward){state.team={goal:Math.max(1,Math.min(100000,Math.round(Number(goal)||20))),reward:Math.max(0,Math.min(10000,Math.round(Number(reward)||10))),progress:0,complete:false};for(const p of Object.values(state.players))p.team=false;persist();}
+ function startTeam(goal,reward){state.team={goal:Math.max(1,Math.min(100000,Math.round(Number(goal)||20))),reward:Math.max(0,Math.min(10000,Math.round(Number.isFinite(Number(reward))?Number(reward):10))),progress:0,complete:false};for(const p of Object.values(state.players))p.team=false;persist();}
  function setItems(items){
   if(!Array.isArray(items)||!items.length||items.length>30)throw Error('Укажи от 1 до 30 товаров.');
   const next=items.map((x,i)=>({id:'item'+(i+1),name:String(x.name||'').replace(/[<>\x00-\x1f]/g,'').trim().slice(0,60),price:Math.max(1,Math.min(100000,Math.round(Number(x.price)||1))),type:x.type==='reward'?'reward':'title'}));
@@ -61,9 +62,12 @@ function createStudioGames({load=()=>null,save=()=>{},now=Date.now}={}){
   if(cmd==='shop'){const page=Math.max(1,Math.min(6,Number(args[0])||1)),start=(page-1)*5;return '@'+name+' · Витрина '+page+': '+(state.items.slice(start,start+5).map((x,i)=>(start+i+1)+'. '+x.name+' — '+x.price).join(' | ')||'пусто')+' · !обмен номер';}
   if(cmd==='buy'){
    const item=state.items[Number(args[0])-1];if(!item)return '@'+name+', укажи номер из !витрина.';
+   if(item.type==='reward'&&state.redemptions.filter(r=>r.type==='reward'&&!r.done).length>=200)return '@'+name+', очередь наград заполнена. Попробуй позже.';
    if(p.coins<item.price)return '@'+name+', мало монет рыбалки.';
    p.coins-=item.price;if(item.type!=='reward')p.titles=[...new Set([...p.titles,item.name])];
-   state.redemptions.push({name,platform,item:item.name,time:now(),type:item.type||'title',done:item.type!=='reward'});state.redemptions=state.redemptions.slice(-200);persist();
+   state.redemptions.push({id:require('node:crypto').randomUUID(),name,platform,item:item.name,time:now(),type:item.type||'title',done:item.type!=='reward'});
+   if(state.redemptions.length>400){const done=state.redemptions.filter(r=>r.done).slice(-200),pending=state.redemptions.filter(r=>!r.done);state.redemptions=[...done,...pending].sort((a,b)=>a.time-b.time);}
+   persist();
    return item.type==='reward'?'@'+name+', запрос «'+item.name+'» передан стримеру.':'@'+name+' получил(а) '+item.name+'!';
   }
   if(cmd==='team'){
@@ -73,8 +77,8 @@ function createStudioGames({load=()=>null,save=()=>{},now=Date.now}={}){
   if(cmd==='season')return '@'+name+' · Сезон '+seasonAt(new Date(now())).name+' · Рыба сезона: '+seasonAt(new Date(now())).fish+' · Топ: '+(ranking(state.seasons[seasonKey(new Date(now()))]).slice(0,3).map(r=>r.id.split(':')[1]+' '+r.score).join(', ')||'нет уловов');
   return '';
  }
- function fulfill(index){const r=state.redemptions[index];if(!r||r.type!=='reward')throw Error('Запрос не найден.');r.done=true;persist();}
+ function fulfill(id){const r=typeof id==='number'?state.redemptions[id]:state.redemptions.find(r=>r.id===id);if(!r||r.type!=='reward')throw Error('Запрос не найден.');r.done=true;persist();}
  return {catchFish,command,startTournament,finishTournament:finish,startTeam,setItems,tick,fulfill,
-  snapshot(){tick();return JSON.parse(JSON.stringify({season:seasonAt(new Date(now())),seasonRanking:ranking(state.seasons[seasonKey(new Date(now()))]).slice(0,10),tournament:state.tournament,team:state.team,items:state.items,redemptions:state.redemptions.slice(-20).map((r,i)=>({...r,index:Math.max(0,state.redemptions.length-20)+i})),ranking:ranking(state.tournament?.scores).slice(0,10)}));}};
+  snapshot(){tick();return JSON.parse(JSON.stringify({season:seasonAt(new Date(now())),seasonRanking:ranking(state.seasons[seasonKey(new Date(now()))]).slice(0,10),tournament:state.tournament,team:state.team,items:state.items,redemptions:state.redemptions.map((r,index)=>({...r,index})).filter((r,i)=>i>=state.redemptions.length-20||(r.type==='reward'&&!r.done)),ranking:ranking(state.tournament?.scores).slice(0,10)}));}};
 }
 module.exports={SEASONS,seasonAt,seasonKey,createStudioGames};

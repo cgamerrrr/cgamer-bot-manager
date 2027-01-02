@@ -58,13 +58,47 @@ test('OBS identifies and sends scene requests through the websocket',async()=>{
  obs.disconnect();assert.equal(obs.isReady(),false);assert.ok(socket);
 });
 
-test('reward fulfillment uses the original index for recent requests',()=>{
+test('reward fulfillment uses a stable ID for a recent request',()=>{
  let state;const g=createStudioGames({save:x=>{state=x;}});
  g.catchFish({username:'alice',platform:'twitch',fishName:'Окунь',points:100});
  g.setItems([{name:'Запрос',price:1,type:'reward'}]);
  for(let i=0;i<25;i++)g.command('buy','alice','twitch',['1']);
- const recent=g.snapshot().redemptions[0];assert.equal(recent.index,5);
- g.fulfill(recent.index);assert.equal(state.redemptions[5].done,true);assert.equal(state.redemptions[0].done,false);
+ const recent=g.snapshot().redemptions[5];assert.ok(recent.id);
+ g.fulfill(recent.id);assert.equal(state.redemptions[5].done,true);assert.equal(state.redemptions[0].done,false);
+});
+
+test('pending rewards stay visible and are fulfilled by stable ID',()=>{
+ const g=createStudioGames();g.catchFish({username:'alice',platform:'twitch',fishName:'Окунь',points:100});
+ g.setItems([{name:'Запрос',price:1,type:'reward'}]);
+ for(let i=0;i<25;i++)g.command('buy','alice','twitch',['1']);
+ const first=g.snapshot().redemptions[0];assert.ok(first.id);assert.equal(g.snapshot().redemptions.length,25);
+ g.fulfill(first.id);assert.equal(g.snapshot().redemptions.length,24);
+ g.startTeam(1,0);assert.equal(g.snapshot().team.reward,0);
+});
+
+test('automatic session ownership does not include manually restarted sessions',()=>{
+ const s=createStudioPro(),first=s.start();assert.equal(s.isCurrentSession(first),true);
+ s.end();const next=s.start();assert.equal(s.isCurrentSession(first),false);assert.equal(s.isCurrentSession(next),true);
+});
+
+test('OBS session origin survives a restart',()=>{
+ let saved;const s=createStudioPro({save:x=>{saved=JSON.parse(JSON.stringify(x));}});s.start('obs');
+ const restored=createStudioPro({load:()=>saved});assert.equal(restored.currentSession().source,'obs');
+});
+
+test('studio management panel renders a real snapshot and submits reward IDs',async()=>{
+ const fs=require('node:fs'),path=require('node:path'),{JSDOM}=require('jsdom');
+ const root=path.resolve(__dirname,'..'),dom=new JSDOM(fs.readFileSync(path.join(root,'renderer/index.html'),'utf8'),{url:'https://localhost',runScripts:'outside-only'});
+ const w=dom.window,d=w.document,g=createStudioGames();g.catchFish({username:'alice',platform:'twitch',fishName:'Окунь',points:100});
+ g.setItems([{name:'Запрос',price:1,type:'reward'}]);g.command('buy','alice','twitch',['1']);
+ let submitted;w.cgamer={studioPro:async input=>{if(input.action==='reward-fulfill'){submitted=input.id;g.fulfill(input.id);return {ok:true};}
+  return {ok:true,studio:createStudioPro().snapshot(),games:g.snapshot(),checks:[],overlay:'http://127.0.0.1:17844/overlay'};}};
+ try{
+  w.eval(fs.readFileSync(path.join(root,'renderer/studio-pro-ui.js'),'utf8'));
+  d.querySelector('[data-studio-tab="pro"]').click();await new Promise(r=>setImmediate(r));
+  assert.match(d.getElementById('proSeason').textContent,/рыба сезона/);
+  const id=g.snapshot().redemptions[0].id;d.querySelector('#proGameStatus button').click();await new Promise(r=>setImmediate(r));assert.equal(submitted,id);
+ }finally{w.close();}
 });
 
 test('donation webhook requires a key and deduplicates events',async()=>{

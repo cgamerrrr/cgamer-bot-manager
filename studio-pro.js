@@ -43,7 +43,7 @@ function createStudioPro({load=()=>null,save=()=>{},now=Date.now,notify=()=>{},o
   const s=state.session;s.chatMessages=(s.chatMessages||0)+1;s.chatBuckets=s.chatBuckets||{};
   const hour=Math.floor((now()-s.start)/3600000);s.chatBuckets[hour]=(s.chatBuckets[hour]||0)+1;later();
  }
- function start(){if(state.session)return state.session;state.session={start:now(),events:[],marks:[],chatMessages:0,chatBuckets:{}};changed();return state.session;}
+ function start(source='manual'){if(state.session)return state.session;state.session={source:source==='obs'?'obs':'manual',start:now(),events:[],marks:[],chatMessages:0,chatBuckets:{}};changed();return state.session;}
  function mark(label='Интересный момент'){
   if(!state.session)start();state.session.marks.push({time:now(),label:text(label,80)});state.session.marks=state.session.marks.slice(-200);changed();
  }
@@ -59,7 +59,7 @@ function createStudioPro({load=()=>null,save=()=>{},now=Date.now,notify=()=>{},o
   for(const r of due){r.reminded=true;notify('Скоро эфир: '+r.title);}
   if(due.length)changed();
  }
- return {event,activity,start,end,mark,tick,flush:persist,
+ return {event,activity,start,end,mark,tick,currentSession:()=>state.session,isCurrentSession:session=>!!session&&state.session===session,flush:persist,
   config:()=>JSON.parse(JSON.stringify(state.config)),
   configure(v){state.config=normalizeStudioConfig(v);changed();return this.config();},
   snapshot(){return JSON.parse(JSON.stringify(state));}};
